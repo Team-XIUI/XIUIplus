@@ -2017,12 +2017,16 @@ namespace xiui
                 this->SetEditing(true);
                 return true;
             }
+            const auto element = std::find_if(native_hud_options.begin(), native_hud_options.end(), [&](const auto& option) { return key == option.key; });
             if (action == "show" && key == "all")
                 this->game_hud_.ShowAll();
             else if (action == "hide" && key == "all")
                 this->game_hud_.HideAll();
-            else if ((action != "show" && action != "hide") || !this->game_hud_.SetShown(key, action == "show"))
+            else if ((action != "show" && action != "hide") || element == native_hud_options.end())
                 message = "[XIUI+] Use /xiuiplus gamehud or gamehud show|hide <element|all>.";
+            // Showing one element leaves Apply visibility choices as it is; hiding one turns it on, as the Edit Mode button does.
+            else if (action == "show") this->game_hud_.SetShown(key, true);
+            else this->game_hud_.SetWindowShown(static_cast<size_t>(element - native_hud_options.begin()), false);
             if (message == nullptr)
             {
                 this->SaveSettings();

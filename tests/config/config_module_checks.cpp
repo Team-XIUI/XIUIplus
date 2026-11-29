@@ -1729,9 +1729,16 @@ namespace xiui
         runtime.HandleControllerConfig(controller_action::confirm, false);
         if (!check(!runtime.IsVisible() && runtime.NativeHudHiddenMask() == allNative, "controller hides both HUDs even with native controls paused")) return false;
         runtime.HandleCommand("toggleui");
-        return check(runtime.IsVisible() && runtime.NativeHudHiddenMask() == 0 && !*runtime.game_hud_.Option(0).toggle &&
+        if (!check(runtime.IsVisible() && runtime.NativeHudHiddenMask() == 0 && !*runtime.game_hud_.Option(0).toggle &&
             !*runtime.game_hud_.Option(1).toggle && *runtime.game_hud_.Option(2).toggle,
-            "toggle command restores the native master switch and individual preferences");
+            "toggle command restores the native master switch and individual preferences")) return false;
+
+        // With Apply visibility choices off and a choice paused, showing one element changes nothing visible; hiding one applies.
+        runtime.HandleCommand("gamehud show clock");
+        if (!check(!*runtime.game_hud_.Option(0).toggle && runtime.game_hud_.HiddenMask() == 0, "gamehud show <element> keeps paused choices paused")) return false;
+        runtime.HandleCommand("gamehud hide clock");
+        return check(*runtime.game_hud_.Option(0).toggle && (runtime.game_hud_.HiddenMask() & NativeHudBit(native_hud_element::clock)) != 0,
+            "gamehud hide <element> applies even with Apply visibility choices off");
     }
 
     auto config_input_test::PetTabs(void) -> bool
