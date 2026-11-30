@@ -3686,5 +3686,13 @@
   "Monstrosity Variants": "モンストロス亜種",
   "Monstrosity Instinct Selection": "モンストロス本能選択",
   "%u new messages": "新着メッセージ %u件",
-  "Older messages": "過去のメッセージ"
+  "Older messages": "過去のメッセージ",
+  "[XIUI+] %s shown.": "[XIUI+] %sを表示しました。",
+  "[XIUI+] %s hidden.": "[XIUI+] %sを非表示にしました。",
+  "[XIUI+] Unknown module: %s. Use one of: %s.": "[XIUI+] 不明なモジュールです: %s。次のいずれかを指定してください: %s。",
+  "[XIUI+] Unknown native window: %s. Use one of: %s, or window.<name> for another dialog.": "[XIUI+] 不明な標準ウィンドウです: %s。次のいずれか、または他のダイアログには window.<name> を指定してください: %s。",
+  "[XIUI+] Use /xiuiplus gamehud or gamehud show|hide|toggle <element|all>.": "[XIUI+] /xiuiplus gamehud、または gamehud show|hide|toggle <element|all> を使用してください。",
+  "[XIUI+] Native menu visibility updated.": "[XIUI+] 標準メニューの表示設定を更新しました。",
+  "[XIUI+] Show or hide one part: /xiuiplus <module> show|hide|toggle; /xiuiplus nativeui show|hide|toggle <window>; /xiuiplus gamehud show|hide|toggle <element|all>. An unknown module or window name lists the valid ones.": "[XIUI+] 個別の表示・非表示: /xiuiplus <module> show|hide|toggle、/xiuiplus nativeui show|hide|toggle <window>、/xiuiplus gamehud show|hide|toggle <element|all>。不明なモジュール名やウィンドウ名を指定すると有効な名前の一覧を表示します。",
+  "[XIUI+] Use /xiuiplus nativeui show|hide|toggle <window>.": "[XIUI+] /xiuiplus nativeui show|hide|toggle <window> を使用してください。"
 }

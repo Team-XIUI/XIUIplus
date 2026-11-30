@@ -223,6 +223,15 @@ namespace xiui
             const char* action = command + 11;
             while (std::isspace(static_cast<unsigned char>(*action)) != 0) ++action;
             const auto request = std::string{"readycheck "} + (*action == '\0' ? "start" : action);
+            // show, hide, on, off and toggle belong to /xiuiplus readycheck, which switches the module itself.
+            std::string verb{action};
+            verb.erase(std::find_if(verb.begin(), verb.end(), [](const unsigned char value) { return std::isspace(value) != 0; }), verb.end());
+            std::transform(verb.begin(), verb.end(), verb.begin(), [](const unsigned char value) { return static_cast<char>(std::tolower(value)); });
+            if (verb == "show" || verb == "hide" || verb == "on" || verb == "off" || verb == "toggle")
+            {
+                this->WriteChat("[XIUI+] /readycheck [yes|no|close|status]; /xiuiplus readycheck for settings");
+                return true;
+            }
             this->runtime_.SetVisible(true);
             if (!this->runtime_.HandleCommand(request.c_str())) this->WriteChat("[XIUI+] Ready Check is unavailable.");
             return true;
@@ -316,6 +325,7 @@ namespace xiui
             this->WriteChat("[XIUI+] /xiuiplus commands; /xiuiplus commands status; /xiuiplus theme status");
             this->WriteChat("[XIUI+] /readycheck [yes|no|close|status]; /xiuiplus readycheck for settings");
             this->WriteChat("[XIUI+] /xiuiplus rings status|host|capture [stop|status]");
+            this->WriteChat(i18n::Text("[XIUI+] Show or hide one part: /xiuiplus <module> show|hide|toggle; /xiuiplus nativeui show|hide|toggle <window>; /xiuiplus gamehud show|hide|toggle <element|all>. An unknown module or window name lists the valid ones."));
             return true;
         }
 

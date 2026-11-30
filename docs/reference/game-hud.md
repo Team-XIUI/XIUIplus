@@ -55,8 +55,11 @@ Development commands:
 - `/xiuiplus nativeui move <key> <x> <y>` and `/xiuiplus nativeui restore <key>` place or restore one window by its settings key (`equipment`, `window.cmbmenu`) for live checks.
 - `/xiuiplus gamehud show all` restores every element.
 - `/xiuiplus gamehud hide all` hides every supported element and enables Apply visibility choices.
-- `/xiuiplus gamehud hide <element>` hides one supported element.
-- `/xiuiplus gamehud show <element>` restores one element.
+- `/xiuiplus gamehud toggle all` runs `show all` while any element is hidden and `hide all` otherwise; both overwrite the individual choices.
+- `/xiuiplus gamehud hide <element>` hides one supported element and turns on Apply visibility choices, as the Edit Mode button does.
+- `/xiuiplus gamehud show <element>` restores one element and leaves Apply visibility choices as it is.
+- `/xiuiplus gamehud toggle <element>` shows a hidden element and hides a shown one.
+- `/xiuiplus nativeui show|hide|toggle <window>` sets one native window's saved Show/Hide choice by its settings key (the element keys below, `merchant`, `window.<name>`), also while Native UI Edit Mode is open. See [show and hide commands](general.md#show-and-hide-commands).
 - `/xiuiplus gamehud status` reports supported controls, active hides, and suppressed draws.
 
 Element keys are `player`, `party`, `alliance1`, `alliance2`, `target`, `castbar`, `status`, `compass`, `clock`, `connection`, `title`, `help`, `chat1`, `chat2`, and `chatlog`.

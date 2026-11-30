@@ -3686,5 +3686,13 @@
   "Monstrosity Variants": "Monstrosity Variants",
   "Monstrosity Instinct Selection": "Monstrosity Instinct Selection",
   "%u new messages": "%u new messages",
-  "Older messages": "Older messages"
+  "Older messages": "Older messages",
+  "[XIUI+] %s shown.": "[XIUI+] %s shown.",
+  "[XIUI+] %s hidden.": "[XIUI+] %s hidden.",
+  "[XIUI+] Unknown module: %s. Use one of: %s.": "[XIUI+] Unknown module: %s. Use one of: %s.",
+  "[XIUI+] Unknown native window: %s. Use one of: %s, or window.<name> for another dialog.": "[XIUI+] Unknown native window: %s. Use one of: %s, or window.<name> for another dialog.",
+  "[XIUI+] Use /xiuiplus gamehud or gamehud show|hide|toggle <element|all>.": "[XIUI+] Use /xiuiplus gamehud or gamehud show|hide|toggle <element|all>.",
+  "[XIUI+] Native menu visibility updated.": "[XIUI+] Native menu visibility updated.",
+  "[XIUI+] Show or hide one part: /xiuiplus <module> show|hide|toggle; /xiuiplus nativeui show|hide|toggle <window>; /xiuiplus gamehud show|hide|toggle <element|all>. An unknown module or window name lists the valid ones.": "[XIUI+] Show or hide one part: /xiuiplus <module> show|hide|toggle; /xiuiplus nativeui show|hide|toggle <window>; /xiuiplus gamehud show|hide|toggle <element|all>. An unknown module or window name lists the valid ones.",
+  "[XIUI+] Use /xiuiplus nativeui show|hide|toggle <window>.": "[XIUI+] Use /xiuiplus nativeui show|hide|toggle <window>."
 }

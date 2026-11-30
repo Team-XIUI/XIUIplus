@@ -631,6 +631,17 @@ namespace xiui
         this->settings_changed_ = true;
     }
 
+    auto actionbars_module::SetBarEnabled(const size_t bar, const bool enabled) -> void
+    {
+        auto& state = this->BarState(bar);
+        const bool disabling = state.enabled && !enabled;
+        state.enabled = enabled;
+        if (disabling) this->SuspendInput();
+        this->ApplyGlobalVisuals();
+        for (size_t index = 0; index < this->bars_.size(); ++index) this->Layout(index);
+        this->settings_changed_ = true;
+    }
+
     auto actionbars_module::SyncStorage(void) -> void
     {
         if (this->store_) { this->storage_scope_ = static_cast<int>(this->store_->Scope(this->Surface(), this->ConfigBar())); this->storage_pet_ = this->store_->PetAware(this->Surface(), this->ConfigBar()); }

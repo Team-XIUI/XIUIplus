@@ -315,6 +315,14 @@
       "requires_arguments": false
     },
     {
+      "name": "module-commands",
+      "target": "xiui_config_input_smoke",
+      "arguments": [
+        "--module-commands-only"
+      ],
+      "requires_arguments": false
+    },
+    {
       "name": "enabled-modules",
       "target": "xiui_config_input_smoke",
       "arguments": [

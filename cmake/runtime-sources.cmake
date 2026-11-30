@@ -115,6 +115,7 @@ set(XIUI_HUD_SOURCES
     src/runtime/design_system.hpp
     src/runtime/hud/hud_runtime.cpp
     src/runtime/hud/hud_runtime_satchel.cpp
+    src/runtime/hud/hud_runtime_module_commands.cpp
     src/runtime/hud/hud_runtime_actionbars.cpp
     src/runtime/hud/hud_runtime_controller.cpp
     src/runtime/hud/hud_runtime_controller_config.cpp
