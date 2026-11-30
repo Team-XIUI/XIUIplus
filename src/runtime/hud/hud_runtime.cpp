@@ -1311,6 +1311,11 @@ namespace xiui
 
     auto hud_runtime::HandleCommand(const char* command) -> bool
     {
+        if (const auto reply = command != nullptr ? this->HandleModuleCommand(command, false) : std::nullopt)
+        {
+            if (this->core_ != nullptr && this->core_->GetChatManager() != nullptr) this->core_->GetChatManager()->Write(1, false, reply->c_str());
+            return true;
+        }
         if (command != nullptr && this->HandleActionBarsCommand(command)) return true;
         if (command != nullptr && this->HandleSatchelCommand(command)) return true;
         if (command == nullptr)
@@ -1949,13 +1954,6 @@ namespace xiui
             if (this->core_ != nullptr && this->core_->GetChatManager() != nullptr) this->core_->GetChatManager()->Write(1, false, report.c_str());
             return true;
         }
-        else if (::_stricmp(command, "chat show") == 0 || ::_stricmp(command, "chat hide") == 0)
-        {
-            this->chat_.State().enabled = ::_stricmp(command, "chat show") == 0;
-            if (!this->chat_.State().enabled) this->ReleaseChatInput();
-            this->SaveSettings();
-            return true;
-        }
         else if (::_stricmp(command, "enemylist") == 0)
         {
             this->config_.module = &this->enemy_list_;
@@ -2018,19 +2016,23 @@ namespace xiui
                 return true;
             }
             const auto element = std::find_if(native_hud_options.begin(), native_hud_options.end(), [&](const auto& option) { return key == option.key; });
-            if (action == "show" && key == "all")
+            const auto index = static_cast<size_t>(element - native_hud_options.begin());
+            const bool shown = action == "toggle" ? (key == "all" ? this->game_hud_.HiddenMask() != 0 : (this->game_hud_.HiddenMask() & (uint32_t{1} << index)) != 0) : action == "show";
+            if (action != "show" && action != "hide" && action != "toggle")
+                message = i18n::Text("[XIUI+] Use /xiuiplus gamehud or gamehud show|hide|toggle <element|all>.");
+            else if (key == "all" && shown)
                 this->game_hud_.ShowAll();
-            else if (action == "hide" && key == "all")
+            else if (key == "all")
                 this->game_hud_.HideAll();
-            else if ((action != "show" && action != "hide") || element == native_hud_options.end())
-                message = "[XIUI+] Use /xiuiplus gamehud or gamehud show|hide <element|all>.";
+            else if (element == native_hud_options.end())
+                message = i18n::Text("[XIUI+] Use /xiuiplus gamehud or gamehud show|hide|toggle <element|all>.");
             // Showing one element leaves Apply visibility choices as it is; hiding one turns it on, as the Edit Mode button does.
-            else if (action == "show") this->game_hud_.SetShown(key, true);
-            else this->game_hud_.SetWindowShown(static_cast<size_t>(element - native_hud_options.begin()), false);
+            else if (shown) this->game_hud_.SetShown(key, true);
+            else this->game_hud_.SetWindowShown(index, false);
             if (message == nullptr)
             {
                 this->SaveSettings();
-                message = "[XIUI+] Native menu visibility updated.";
+                message = i18n::Text("[XIUI+] Native menu visibility updated.");
             }
         }
         else if (::_stricmp(command, "notify test") == 0)
@@ -2048,6 +2050,11 @@ namespace xiui
         else if (::_stricmp(command, "container") == 0 || ::_stricmp(command, "container preview") == 0 || ::_stricmp(command, "container show") == 0 || ::_stricmp(command, "container hide") == 0)
         {
             message = i18n::Text("[XIUI+] The container demo has been removed. Configure windows under Global > Appearance > Window.");
+        }
+        else if (const auto reply = this->HandleModuleCommand(command, true))
+        {
+            if (this->core_ != nullptr && this->core_->GetChatManager() != nullptr) this->core_->GetChatManager()->Write(1, false, reply->c_str());
+            return true;
         }
         else
             return false;

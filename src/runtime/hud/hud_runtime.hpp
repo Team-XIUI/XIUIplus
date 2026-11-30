@@ -580,6 +580,8 @@ namespace xiui
         auto SuspendSatchelInput(void) -> void;
         auto UpdateSatchel(uint64_t now) -> void;
         auto HandleSatchelCommand(std::string_view command) -> bool;
+        auto ModuleCommandNames(void) const -> std::vector<std::string>;
+        auto HandleModuleCommand(std::string_view command, bool reportUnknown) -> std::optional<std::string>;
         auto HandleSatchelKey(WPARAM key, LPARAM flags, bool blocked) -> bool;
         auto TreasureInputAvailable(bool pointer = false) const -> bool;
         auto UpdateTreasure(uint64_t now) -> void;

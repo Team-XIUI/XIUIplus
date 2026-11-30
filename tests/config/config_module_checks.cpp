@@ -1741,6 +1741,185 @@ namespace xiui
             "gamehud hide <element> applies even with Apply visibility choices off");
     }
 
+    auto config_input_test::ModuleCommands(void) -> bool
+    {
+        const auto root = std::filesystem::temp_directory_path() / ("xiui-module-commands-" + std::to_string(::GetCurrentProcessId()) + "-" + std::to_string(::GetTickCount64()));
+        std::filesystem::create_directory(root);
+        struct cleanup { std::filesystem::path root; ~cleanup() { std::error_code ignored; std::filesystem::remove_all(root, ignored); } } cleanupFiles{root};
+        // What a runtime's own saves wrote to disk; the check itself never saves.
+        const auto saved = [](const hud_runtime& runtime) {
+            runtime.DrainSettings();
+            std::ifstream file{runtime.settings_path_, std::ios::binary};
+            return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+        };
+        const auto savedBool = [&](const hud_runtime& runtime, const char* section, const char* key, const bool fallback) {
+            return settings_store::FromIniText(saved(runtime)).ReadBool(section, key, fallback);
+        };
+        // The page also saves which settings page is open and its scroll; nothing else may differ.
+        const auto withoutSession = [](const std::string& text) {
+            std::string kept;
+            bool session = false;
+            std::istringstream lines{text};
+            for (std::string line; std::getline(lines, line);)
+            {
+                if (line.starts_with("[")) session = line.starts_with("[session.config]");
+                if (!session) kept += line + "\n";
+            }
+            return kept;
+        };
+        hud_runtime command, page;
+        command.settings_path_ = (root / "command.ini").string();
+        page.settings_path_ = (root / "page.ini").string();
+        command.config_.bounds = page.config_.bounds = {40, 40, 1100, 600};
+        const auto names = command.ModuleCommandNames();
+        for (const auto& name : names)
+            if (!check(!name.empty() && name.find(' ') == std::string::npos && std::count(names.begin(), names.end(), name) == 1,
+                "every module command name is one unique word")) return false;
+
+        // The page side is Global > Enabled Modules with a pointer click on each row, as a player makes it.
+        page.editing_ = true;
+        const D3DVIEWPORT8 viewport{0, 0, 1280, 720, 0, 1};
+        const auto click = [&](const ui::rect& bounds) {
+            page.mouse_x_ = static_cast<int>(bounds.x + bounds.width * 0.5f);
+            page.mouse_y_ = static_cast<int>(bounds.y + bounds.height * 0.5f);
+            page.ProcessPointerMessage(WM_LBUTTONDOWN, MK_LBUTTON, viewport);
+            page.ProcessPointerMessage(WM_LBUTTONUP, 0, viewport);
+        };
+        page.config_.module = &page.general_;
+        page.config_.section = general_module::enabled_modules_section;
+        const auto clickRow = [&](const size_t option) {
+            size_t row{};
+            while (row < page.GroupOptionCount() && page.GroupOptionIndex(row) != option) ++row;
+            if (row == page.GroupOptionCount()) return false;
+            const int maxScroll = std::max(0, (static_cast<int>((page.GroupOptionCount() + 1) / 2) - page.ConfigLayout().VisibleRows()) * 2);
+            page.config_.scroll = std::min(static_cast<int>(row / 2 * 2), maxScroll);
+            click(page.ConfigLayout().OptionRow(static_cast<int>(row) - page.config_.scroll));
+            return true;
+        };
+
+        // Listing the page's rows sets Chat 2's inherited window defaults once; list them in both runtimes.
+        for (auto* runtime : {&command, &page})
+            for (size_t option = 0; option < runtime->general_.OptionCount(); ++option) runtime->general_.Option(option);
+
+        // Each Enabled Modules row is reachable by name and saves what a click on the row saves.
+        const auto rows = command.general_.EnabledModules();
+        if (!check(rows.size() == page.general_.EnabledModules().size() && !rows.empty(), "both runtimes list the same Enabled Modules rows")) return false;
+        for (size_t index = 0; index < rows.size(); ++index)
+        {
+            if (rows[index] == &command.actionbars_) continue;
+            const std::string name = rows[index]->Id();
+            if (rows[index] == &command.satchel_)
+            {
+                if (!check(std::count(names.begin(), names.end(), name) == 0 && !command.HandleModuleCommand("satchel hide", true) && command.HandleCommand("satchel hide"),
+                    "Satchel keeps its window commands and is not listed as a switch")) return false;
+                continue;
+            }
+            if (!check(std::count(names.begin(), names.end(), name) == 1, "every Enabled Modules row has a command name")) return false;
+            const auto row = general_module::enabled_modules_option + index;
+            const bool before = *command.general_.Option(row).toggle;
+            const auto reply = command.HandleModuleCommand(name + " toggle", false);
+            if (!check(clickRow(row) && *page.general_.Option(row).toggle != before, "the page side flips the row with a click")) return false;
+            if (!check(reply && reply->find(before ? "hidden" : "shown") != std::string::npos && *command.general_.Option(row).toggle != before,
+                "a module command flips its Enabled Modules switch and replies")) return false;
+            const auto commandFile = saved(command), pageFile = saved(page);
+            if (!check(!commandFile.empty() && withoutSession(commandFile) == withoutSession(pageFile), "a module command saves to disk what a click on its Enabled Modules row saves")) return false;
+        }
+
+        // Parsing: case, spacing, synonyms, aliases and idempotence.
+        hud_runtime runtime;
+        runtime.settings_path_ = (root / "runtime.ini").string();
+        if (!check(runtime.HandleCommand("  PLAYER   Hide ") && !runtime.player_.State().enabled && !savedBool(runtime, "player", "enabled", true),
+            "a hide command is case and space insensitive and saves")) return false;
+        runtime.HandleCommand("player hide");
+        if (!check(!runtime.player_.State().enabled, "hide is idempotent")) return false;
+        runtime.HandleCommand("player on");
+        if (!check(runtime.player_.State().enabled && savedBool(runtime, "player", "enabled", false), "on is a synonym for show")) return false;
+        runtime.HandleCommand("party off");
+        if (!check(!runtime.general_.PartyEnabled() && runtime.party_.State().enabled, "party switches the Party master and keeps the list switches")) return false;
+        runtime.HandleCommand("inventory off");
+        if (!check(!runtime.general_.InventoryEnabled(), "inventory switches the Inventory master")) return false;
+        const bool chat2 = runtime.chat_second_.State().enabled;
+        runtime.HandleCommand("exp hide"); runtime.HandleCommand("bubbles hide"); runtime.HandleCommand("chat2 toggle");
+        if (!check(!runtime.experience_.State().enabled && !runtime.chat_bubbles_.State().enabled && runtime.chat_second_.State().enabled != chat2,
+            "exp, bubbles and chat2 reach their modules")) return false;
+        runtime.HandleCommand("chat hide");
+        if (!check(!runtime.chat_.State().enabled && !savedBool(runtime, "chat", "enabled", true), "chat hide still hides and saves XIUI+ chat")) return false;
+        runtime.HandleCommand("buffs hide"); runtime.HandleCommand("debuffs off");
+        if (!check(!runtime.buffs_.State().enabled && !runtime.debuffs_.State().enabled, "buffs and debuffs are separate commands")) return false;
+
+        // Pet's settings can be left on the Pet Target tab, whose first switch is Pet Target's.
+        runtime.HandleCommand("pet show");
+        runtime.pet_.SelectConfigView(pet_kind_count);
+        const bool petTarget = *runtime.pet_.Option(0).toggle;
+        const auto petReply = runtime.HandleModuleCommand("pet hide", false);
+        if (!check(petReply && petReply->find("hidden") != std::string::npos && !runtime.pet_.State().enabled && *runtime.pet_.Option(0).toggle == petTarget &&
+            runtime.pet_.ConfigView() == pet_kind_count && !savedBool(runtime, "pet", "enabled", true), "pet hide switches Pet, not Pet Target, and keeps the Pet view")) return false;
+
+        // Action bars: the named bar, whichever bar Action Bars settings show.
+        const bool crossbar = runtime.actionbars_.BarState(action_bar_count).enabled;
+        runtime.HandleCommand("hotbar 3 show"); runtime.HandleCommand("hotbar1 hide"); runtime.HandleCommand("crossbar toggle");
+        if (!check(runtime.actionbars_.BarState(2).enabled && !runtime.actionbars_.BarState(0).enabled && runtime.actionbars_.BarState(action_bar_count).enabled != crossbar &&
+            savedBool(runtime, "actionbars.hotbar3", "enabled", false) && !savedBool(runtime, "actionbars.hotbar", "enabled", true), "hotbar N and crossbar switch one bar each and save")) return false;
+        const auto firstBar = runtime.HandleModuleCommand("hotbar show", false);
+        if (!check(firstBar && firstBar->find("Hotbar 1 shown") != std::string::npos, "the first bar replies with its own name")) return false;
+        for (size_t bar = 1; bar <= action_bar_count; ++bar)
+            if (!check(runtime.HandleModuleCommand(std::string{runtime.actionbar_children_[bar - 1].Id()} + " show", false) && runtime.actionbars_.BarState(bar).enabled,
+                "every action bar has a command")) return false;
+        runtime.actionbars_.SelectConfigView(0);
+        runtime.HandleCommand("hotbar hide");
+        runtime.actionbars_.OpenKeybinds(false, 0);
+        runtime.HandleCommand("hotbar 2 show");
+        if (!check(runtime.actionbars_.DialogOpen(), "showing a bar leaves an open Action Bars window alone while the bar in settings is off")) return false;
+        runtime.HandleCommand("hotbar show");
+        runtime.actionbars_.BeginControllerBrowse();
+        if (!check(runtime.actionbars_.InputFocused(), "controller browsing starts on the bars")) return false;
+        runtime.HandleCommand("hotbar 2 hide");
+        if (!check(!runtime.actionbars_.InputFocused(), "hiding a bar other than the one in settings ends controller browsing")) return false;
+        const auto noBar = runtime.HandleModuleCommand("hotbar 11 hide", false);
+        if (!check(noBar && noBar->find("Unknown module: hotbar 11") != std::string::npos && runtime.HandleCommand("hotbar 0 hide") && !runtime.editing_,
+            "a bar number that names no bar is reported instead of opening settings")) return false;
+
+        if (!check(!runtime.HandleModuleCommand("party preset classic", true) && !runtime.HandleModuleCommand("party status", true) && !runtime.HandleModuleCommand("player", true),
+            "other commands keep their meaning")) return false;
+        const auto unknown = runtime.HandleModuleCommand("NoSuch hide", true);
+        if (!check(!runtime.HandleModuleCommand("nosuch hide", false) && unknown && unknown->find("Unknown module: NoSuch") != std::string::npos &&
+            unknown->find("player, ") != std::string::npos && unknown->find("crossbar") != std::string::npos && unknown->find("satchel") == std::string::npos && runtime.HandleCommand("nosuch hide"),
+            "an unknown module is reported as typed, with the valid names")) return false;
+
+        // Native windows: the saved choice, through the Edit Mode Show/Hide setters.
+        const auto merchant = native_hud_window_count + 3;
+        runtime.HandleCommand("nativeui hide merchant");
+        if (!check(runtime.native_windows_[merchant].Hidden() && savedBool(runtime, "native.merchant", "hidden", false), "nativeui hide hides a native dialog and saves it")) return false;
+        runtime.HandleCommand("nativeui toggle merchant");
+        if (!check(!runtime.native_windows_[merchant].Hidden() && !savedBool(runtime, "native.merchant", "hidden", true), "nativeui toggle shows it again")) return false;
+        runtime.HandleCommand("nativeui hide merchant");
+        runtime.editing_ = true;
+        runtime.SetNativeEditMode(true);
+        runtime.HandleCommand("nativeui show merchant");
+        if (!check(runtime.NativeEditMode() && !runtime.native_windows_[merchant].Hidden() && !runtime.NativeWindowHidden(merchant) && !savedBool(runtime, "native.merchant", "hidden", true),
+            "nativeui show in Native UI Edit Mode shows and saves the saved choice")) return false;
+        runtime.HandleCommand("nativeui toggle merchant");
+        if (!check(runtime.native_windows_[merchant].Hidden() && runtime.NativeWindowHidden(merchant), "nativeui toggle in Native UI Edit Mode follows the saved choice")) return false;
+        runtime.SetNativeEditMode(false);
+        runtime.editing_ = false;
+        *runtime.game_hud_.Option(0).toggle = false;
+        runtime.HandleCommand("nativeui hide player");
+        if (!check((runtime.game_hud_.HiddenMask() & NativeHudBit(native_hud_element::player)) != 0, "nativeui hide reaches a native HUD element")) return false;
+        const auto badWindow = runtime.HandleModuleCommand("nativeui hide NoSuch", false);
+        if (!check(badWindow && badWindow->find("Unknown native window: NoSuch") != std::string::npos && badWindow->find("merchant") != std::string::npos && badWindow->find("window.mcr2pall") == std::string::npos,
+            "an unknown native window is reported as typed, with the valid keys")) return false;
+        const auto noWindow = runtime.HandleModuleCommand("nativeui hide", true);
+        if (!check(noWindow && noWindow->find("nativeui show|hide|toggle <window>") != std::string::npos, "nativeui without a window prints its usage")) return false;
+
+        // gamehud toggle; show and hide of one element are covered by all-ui-visibility.
+        runtime.game_hud_.ShowAll();
+        runtime.HandleCommand("gamehud hide clock");
+        runtime.HandleCommand("gamehud toggle clock");
+        if (!check(runtime.game_hud_.HiddenMask() == 0, "gamehud toggle shows a hidden element")) return false;
+        runtime.HandleCommand("gamehud toggle all");
+        return check(runtime.game_hud_.HiddenMask() == (uint32_t{1} << native_hud_options.size()) - 1, "gamehud toggle all hides every element");
+    }
+
     auto config_input_test::PetTabs(void) -> bool
     {
         hud_runtime runtime;

@@ -69,6 +69,8 @@ namespace xiui
         auto ControllerBindings(void) const -> const controller_crossbar_settings& { return this->controller_settings_; }
         auto BarState(size_t index) -> module_state& { return this->bars_[std::min(index, action_bar_count)].state; }
         auto BarState(size_t index) const -> const module_state& { return this->bars_[std::min(index, action_bar_count)].state; }
+        // One bar's Enabled switch whichever bar the settings show; disabling it releases action bar input.
+        auto SetBarEnabled(size_t bar, bool enabled) -> void;
         auto ConfigScaleState(void) -> module_state& override { return this->BarState(this->SelectedBar()); }
         auto ConfigScaleEditable(void) const -> bool override { return this->SelectedBar() <= action_bar_count; }
         auto BarVisible(size_t) const -> bool;

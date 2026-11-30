@@ -229,6 +229,12 @@ int main(int argc, char** argv)
         std::puts("Party master and preview visibility, accessible alliance settings, target-of-target controls and profile persistence checks passed.");
         return 0;
     }
+    if (argc == 2 && std::strcmp(argv[1], "--module-commands-only") == 0)
+    {
+        if (!xiui::config_input_test::ModuleCommands()) return 1;
+        std::puts("Module show/hide/toggle commands, Enabled Modules route and coverage, action bars, native windows and gamehud checks passed.");
+        return 0;
+    }
     if (argc == 2 && std::strcmp(argv[1], "--enabled-modules-only") == 0)
     {
         if (!xiui::config_input_test::EnabledModules()) return 1;

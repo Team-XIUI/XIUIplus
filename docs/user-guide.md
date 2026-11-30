@@ -110,6 +110,17 @@ See [controller usage and limits](reference/input.md).
 | `/xiuiplus preset classic\|xiv` | Apply a complete HUD preset |
 | `/xiuiplus status` | Show plugin status |
 
+**Show and hide**
+
+These switch one part on or off and save the choice, so they work from a macro or a key bind. For modules, action bars and native windows, `on` and `off` work in place of `show` and `hide`, and a name XIUI+ does not know prints the valid names. See [show and hide commands](reference/general.md#show-and-hide-commands).
+
+| Command | What it does |
+|---|---|
+| `/xiuiplus <module> show\|hide\|toggle` | Turn a module on or off, as its switch in **Global → Enabled Modules** does (`player`, `party`, `chat`, `buffs`, `minimap` …) |
+| `/xiuiplus hotbar <1-10> show\|hide\|toggle` / `crossbar show\|hide\|toggle` | Turn one action bar on or off |
+| `/xiuiplus nativeui show\|hide\|toggle <window>` | Show or hide one native window, as its button in Native UI Edit Mode does |
+| `/xiuiplus gamehud show\|hide\|toggle <element\|all>` | Show or hide native HUD elements |
+
 **Appearance**
 
 | Command | What it does |
@@ -129,7 +140,7 @@ Each of these opens that module's settings. Many also accept `status` to print w
 | `/xiuiplus enemylist` | Enemy list |
 | `/xiuiplus statuses` (or `buffs`, `debuffs`) | Buffs and Debuffs windows |
 | `/xiuiplus castbar` / `castcost` | Cast Bar and Cast Cost |
-| `/xiuiplus chat` | Chat; `chat show\|hide\|clear\|status`, and `chat timestamps follow\|off\|hhmm\|seconds` |
+| `/xiuiplus chat` | Chat; `chat show\|hide\|toggle\|clear\|status`, and `chat timestamps follow\|off\|hhmm\|seconds` |
 | `/xiuiplus keybinds` | Action Bars keybinds |
 | `/xiuiplus skillchain` / `magicburst` / `chains` | Skillchain hints, Magic Burst and Chains |
 | `/xiuiplus rules retail\|horizon\|phoenix` | Choose the combat rule set |
@@ -157,7 +168,7 @@ Each of these opens that module's settings. Many also accept `status` to print w
 | Command | What it does |
 |---|---|
 | `/xiuiplus general` or `gamehud` | Native HUD visibility settings |
-| `/xiuiplus gamehud show all` / `hide all` / `status` | Show or hide every native HUD element, or report support |
+| `/xiuiplus gamehud show all` / `hide all` / `toggle all` / `status` | Show or hide every native HUD element, or report support |
 | `/xiuiplus nativeui edit` / `reset` | Move the game's own windows, or restore their positions |
 | `/xiuiplus commands` | Movable native command and detail menus; `commands status` reports support |
 
