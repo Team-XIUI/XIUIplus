@@ -400,6 +400,7 @@ namespace xiui
         WPARAM confirmation_key_release_{};
         std::string profile_error_{};
         bool settings_error_reported_{};
+        bool target_mismatch_reported_{};
         mutable uint64_t deferred_save_{};
         mutable float save_capture_ms_{};
         mutable uint32_t save_file_lookups_{};

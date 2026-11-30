@@ -45,6 +45,14 @@ namespace xiui
         return target != nullptr && !NativeTargetPlausible(target);
     }
 
+    // True once per session: the first time after login that the target block fails the check above.
+    template<typename Memory>
+    inline auto NativeTargetMismatchNoticeDue(const Memory* memory, const bool loggedIn, bool& reported) -> bool
+    {
+        if (reported || !loggedIn || !NativeTargetMismatch(memory)) return false;
+        return reported = true;
+    }
+
     template<typename Memory>
     inline auto NativeTargetSelectionActive(const Memory* memory) -> bool
     {

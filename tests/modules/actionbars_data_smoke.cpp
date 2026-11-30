@@ -2,6 +2,8 @@
 #include "modules/actionbars/action_executor.hpp"
 #include "modules/actionbars/action_resource_names.hpp"
 #include "native_target.hpp"
+#include "chat/chat_encoding.hpp"
+#include "localization/localization.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -539,6 +541,24 @@ return settings;)lua");
         Check(action_executor_test::WaitSubtarget(executor, true, false, 1500) && action_executor_test::Pending(executor) == 0 && executor.Status().empty(),
             "a macro whose last line is the target line ends without a stop message");
 
+        bool reported{};
+        memory.target = stale;
+        Check(!NativeTargetMismatchNoticeDue(&memory, false, reported) && !reported, "the mismatch notice waits for login");
+        Check(NativeTargetMismatchNoticeDue(&memory, true, reported) && reported, "the first mismatch after login is reported");
+        for (int frame = 0; frame < 3; ++frame)
+            Check(!NativeTargetMismatchNoticeDue(&memory, true, reported), "the mismatch notice is shown once per session");
+        bool current{};
+        for (const auto& state : {idle, targeted, cursor, subtarget})
+        {
+            memory.target = state;
+            Check(!NativeTargetMismatchNoticeDue(&memory, true, current) && !current, "client-written target data never shows the notice");
+        }
+        {
+            const i18n::scope japanese{i18n::language::japanese};
+            const char* notice = i18n::Text("[XIUI+] Ashita's target data does not match this game client, so XIUI+ ignores it to keep its windows and crossbar usable. Update Ashita, or use target offsets that match this client, to fix this.");
+            std::string encoded;
+            Check(ToGameText(notice, encoded) && encoded != notice && FromGameText(encoded) == notice, "the Japanese mismatch notice converts to the game's chat encoding");
+        }
     }
 }
 
