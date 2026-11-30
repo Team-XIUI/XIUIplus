@@ -332,6 +332,7 @@ namespace xiui
                     crossbarState, this->actionbars_.ReplaceNativeMacros() ? "on" : "off", this->action_executor_.Status().c_str());
                 this->core_->GetChatManager()->Writef(1, false, "[XIUI+] Action input: native window %.8s; native menu permission %s; target selection %s; runtime execution %s.",
                     reinterpret_cast<const char*>(&this->visibility_context_.window_focus_name), this->ActionBarsNativeMenuAllowed() ? "allowed" : "blocked",
+                    NativeTargetMismatch(memory) ? "ignored (Ashita target data does not match this client)" :
                     NativeTargetSelectionActive(memory) ? "active" : "idle", this->ActionBarsExecutionAvailable() ? "ready" : "paused");
                 if (target != nullptr)
                     this->core_->GetChatManager()->Writef(1, false, "[XIUI+] Native targeting: action %u; subtarget %u; type %u; id %u; action callback %s; cancel callback %s. Pointer held %s; drag %s.",

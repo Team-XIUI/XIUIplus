@@ -1,5 +1,6 @@
 #include "hud/hud_runtime.hpp"
 #include "ashita_compat.hpp"
+#include "native_target.hpp"
 #include "chat/chat_encoding.hpp"
 #include "combat/server_rules.hpp"
 #include "input/keyboard_policy.hpp"
@@ -1102,7 +1103,7 @@ namespace xiui
         auto* manager = this->core_->GetChatManager();
         const auto* memory = this->core_->GetMemoryManager();
         const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
-        const bool targeting = target != nullptr && (target->GetIsSubTargetActive() != 0 || target->GetActionTargetActive() != 0);
+        const bool targeting = NativeTargetFlagsActive(target);
         if (this->config_.slider_input.Focused() || this->config_.text_input.Focused())
         {
             this->NormalizeConfigSelection();
@@ -3057,7 +3058,7 @@ namespace xiui
         {
             const auto* memory = this->core_->GetMemoryManager();
             const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
-            const bool targeting = target != nullptr && (target->GetIsSubTargetActive() != 0 || target->GetActionTargetActive() != 0);
+            const bool targeting = NativeTargetFlagsActive(target);
             this->SyncNativeChatInput(this->core_->GetChatManager(), this->native_ui_.menu_visible, targeting);
         }
         this->UpdateNativeInputExposure();

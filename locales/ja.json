@@ -1625,6 +1625,7 @@
   "Lightning damage": "雷属性ダメージ",
   "MP Drain": "MP吸収",
   "MP Refresh": "MPリフレシュ",
+  "Macro stopped after its target line: Ashita's target data does not match this game client.": "ターゲット指定の行の後でマクロを中止しました。Ashita のターゲット情報がこのゲームクライアントと一致しません。",
   "Mob Job": "敵のジョブ",
   "Mob Resistances": "敵の耐性",
   "Mob Traits": "敵の特性",

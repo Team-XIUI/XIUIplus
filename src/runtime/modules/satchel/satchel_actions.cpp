@@ -1,5 +1,6 @@
 #include "satchel_actions.hpp"
 #include "ashita_compat.hpp"
+#include "native_target.hpp"
 #include "Ashita.h"
 
 #include <algorithm>
@@ -48,7 +49,7 @@ namespace
             snapshot.zone == 0 || party->GetMemberZone(0) != snapshot.zone || index == 0 ||
             index >= entity->GetEntityMapSize() || entity->GetServerId(index) != snapshot.character_id)
             return "Your character or zone changed; select the item again.";
-        if (target->GetIsMenuOpen() || target->GetActionTargetActive() || target->GetIsSubTargetActive() || entity->GetStatus(index) == 4)
+        if (target->GetIsMenuOpen() || xiui::NativeTargetFlagsActive(target) || entity->GetStatus(index) == 4)
             return "Close the native menu or finish the current action first.";
         return {};
     }

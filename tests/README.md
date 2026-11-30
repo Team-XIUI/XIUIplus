@@ -45,6 +45,7 @@ The wrapper builds only the selected target, then runs its catalogued arguments.
 - Window focus and chat: `window-input` (hex editing, foreground draft/focus suspension, F → Enter over the combat menu, native full-log fallback and menu handoff); `xiui_keyboard_suppression_smoke` covers DirectInput reads before WM delivery and returning a fresh Enter to gameplay. `controller-input` also checks native cycle press/hold/release in both backends.
 - Full / Compact typing: `xiui_chat_smoke --full-keyboard-only` (first-key composition, native draft handoff, shortcut ownership, numpad movement and editor isolation).
 - Chat accents: `xiui_chat_smoke --encoding-only` (FFXI Western character bytes, mixed Japanese/auto-translate text, received messages and bounded submission).
+- Native target selection: `native-target` (subtarget and pending-callback ownership, ignoring Ashita target data the client cannot have written in input guards and macro subtarget waits).
 - Native macros: `xiui_native_hud_target_smoke --macros-only` checks execution suppression, instant palette timing, patch ownership, conflicts and restoration; `xiui_actionbars_ui_smoke --input-ownership-only` checks the saved preference and replacement routing alongside input ownership.
 
 ### Host and features
