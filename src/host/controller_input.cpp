@@ -232,6 +232,11 @@ namespace xiui
         }
         this->was_suspended_ = this->status_.suspended;
         this->RefreshCrossbar();
+        if (this->status_.suspended)
+        {
+            this->crossbar_direct_.ForgetRest();
+            this->crossbar_xinput_.ForgetRest();
+        }
         if (this->status_.suspended || now >= this->next_status_at_ || runtimeReplaced)
         {
             this->runtime_->UpdateControllerStatus(this->status_);
