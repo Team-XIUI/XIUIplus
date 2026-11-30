@@ -271,6 +271,145 @@ namespace
             "replacement device resumes only after a fresh neutral packet");
     }
 
+    auto CheckFirstPressAfterSuspension(void) -> bool
+    {
+        fixture menu;
+        menu.raw(16, 80); menu.raw(16, 0); menu.suspend();
+        menu.raw(12, 1, false, false); menu.raw(12, 0, false, false);
+        if (!require(menu.raw(16, 80) && menu.input.Bank() == crossbar_bank::left && menu.events.back().pressed,
+            "the first trigger press after a native menu closes opens the bank")) return false;
+        menu.raw(12, 1);
+        if (!require(menu.presses(controller_action::crossbar_slot) == 1 && menu.events.back().slot == 7,
+            "a fresh slot press in that first bank activates")) return false;
+
+        fixture packets;
+        auto packet = packets.input.Values();
+        packets.state(packet, false);
+        packet[17] = 80; packets.state(packet);
+        if (!require(packets.input.Bank() == crossbar_bank::right, "the first state packet after a suspension opens the bank")) return false;
+        packet[17] = 0; packets.state(packet); packets.state(packet, false);
+        packet[16] = 80; packet[14] = 1; packets.state(packet);
+        if (!require(packets.input.Bank() == crossbar_bank::left && packets.presses(controller_action::crossbar_slot) == 1 &&
+            packets.events.back().slot == 8, "a fresh trigger and slot in the first packet after a suspension activate once")) return false;
+
+        fixture direct(controller_backend::direct_input);
+        direct.suspend();
+        if (!require(direct.raw(54, 128) && direct.input.Bank() == crossbar_bank::left, "DirectInput opens the bank on the first press after a suspension")) return false;
+        direct.raw(32, 0);
+        if (!require(direct.presses(controller_action::crossbar_slot) == 1 && direct.events.back().slot == 1,
+            "DirectInput POV activates in that first bank")) return false;
+
+        for (const auto backend : {controller_backend::xinput, controller_backend::direct_input})
+        {
+            const uint32_t trigger = backend == controller_backend::xinput ? 16 : 54;
+            crossbar_normalizer start;
+            start.Configure(backend, {}, settings());
+            std::vector<controller_event> events;
+            const auto dispatch = [&](const controller_event& event) { events.push_back(event); return true; };
+            start.State(start.Values(), 100, false, false, dispatch);
+            start.Raw(trigger, 128, 110, false, false, true, dispatch);
+            if (!require(start.Bank() == crossbar_bank::left, "the first pull of a session opens the bank once the pad was seen neutral")) return false;
+            start.Raw(trigger, 0, 120, false, false, true, dispatch);
+            start.ResetDevice();
+            start.State(start.Values(), 130, false, false, dispatch);
+            start.Raw(trigger, 128, 140, false, false, true, dispatch);
+            if (!require(start.Bank() == crossbar_bank::left, "the first pull on a replacement device opens the bank once it was seen neutral")) return false;
+        }
+        fixture revision;
+        revision.input.Configure(controller_backend::xinput, {}, settings());
+        if (!require(revision.raw(17, 80) && revision.input.Bank() == crossbar_bank::right,
+            "a settings or profile change with released controls keeps the next pull")) return false;
+
+        auto config = settings(); config.double_tap = true;
+        fixture twice(controller_backend::xinput, config);
+        twice.raw(16, 80); twice.now += 60; twice.raw(16, 0); twice.suspend(); twice.now += 100; twice.raw(16, 80);
+        if (!require(twice.input.Bank() == crossbar_bank::left, "a tap before a suspension cannot make the first pull a double tap")) return false;
+        twice.now += 60; twice.raw(16, 0); twice.now += 100; twice.raw(16, 80);
+        if (!require(twice.input.Bank() == crossbar_bank::left_double, "the first pull after a suspension starts double-tap timing")) return false;
+
+        fixture held;
+        held.suspend(); held.raw(16, 80, false, false);
+        held.raw(16, 255);
+        if (!require(held.input.Bank() == crossbar_bank::none && held.events.empty(), "a trigger held while the suspension ends opens no bank")) return false;
+        held.raw(16, 0); held.raw(16, 80);
+        if (!require(held.input.Bank() == crossbar_bank::left, "that trigger works after a release and a fresh press")) return false;
+        fixture heldPacket;
+        packet = heldPacket.input.Values(); packet[16] = 80;
+        heldPacket.state(packet, false); packet[16] = 255; heldPacket.state(packet);
+        if (!require(heldPacket.input.Bank() == crossbar_bank::none, "a trigger held in packets across a suspension opens no bank")) return false;
+
+        fixture slot;
+        slot.suspend(); slot.raw(12, 1, false, false);
+        slot.raw(16, 80);
+        if (!require(slot.presses(controller_action::crossbar_slot) == 0, "a slot held while the suspension ends cannot activate")) return false;
+        slot.raw(12, 0); slot.raw(16, 0); slot.raw(16, 80); slot.raw(12, 1);
+        if (!require(slot.presses(controller_action::crossbar_slot) == 1, "that slot activates after a release and a fresh press")) return false;
+        fixture pov(controller_backend::direct_input);
+        pov.suspend(); pov.raw(32, 0, false, false); pov.raw(54, 128);
+        if (!require(pov.presses(controller_action::crossbar_slot) == 0, "a DirectInput POV held across a suspension cannot activate")) return false;
+
+        crossbar_normalizer unseen;
+        unseen.Configure(controller_backend::xinput, {}, settings());
+        std::vector<controller_event> events;
+        const auto dispatch = [&](const controller_event& event) { events.push_back(event); return true; };
+        packet = unseen.Values(); packet[16] = 80;
+        unseen.State(packet, 100, false, true, dispatch);
+        if (!require(unseen.Bank() == crossbar_bank::none && events.empty(), "a trigger first seen held in a state packet opens no bank")) return false;
+        unseen.Configure(controller_backend::xinput, {}, settings());
+        unseen.ResetDevice();
+        unseen.Raw(16, 80, 110, false, false, true, dispatch);
+        return require(unseen.Bank() == crossbar_bank::none && events.empty(), "controls never seen at rest cannot count as released");
+    }
+
+    auto CheckRestEvidence(void) -> bool
+    {
+        fixture band;
+        band.raw(16, 80); band.raw(16, 20); band.suspend();
+        auto events = band.events.size();
+        band.raw(16, 80);
+        if (!require(band.input.Bank() == crossbar_bank::none && band.events.size() == events,
+            "a trigger last seen above its release threshold is not at rest")) return false;
+        band.raw(16, 0); band.raw(16, 80);
+        if (!require(band.input.Bank() == crossbar_bank::left, "that trigger works after a full release and a fresh press")) return false;
+        fixture bandPacket;
+        auto packet = bandPacket.input.Values();
+        packet[16] = 80; bandPacket.state(packet); packet[16] = 20; bandPacket.state(packet); bandPacket.suspend();
+        packet[16] = 80; bandPacket.state(packet);
+        if (!require(bandPacket.input.Bank() == crossbar_bank::none, "a packet trigger above its release threshold is not at rest")) return false;
+
+        fixture blocked;
+        blocked.raw(12, 1, true); blocked.raw(12, 0, true);
+        blocked.raw(16, 80);
+        if (!require(blocked.input.Bank() == crossbar_bank::none, "neutral input seen while blocked does not count as rest")) return false;
+        blocked.raw(16, 0); blocked.raw(16, 80);
+        if (!require(blocked.input.Bank() == crossbar_bank::left, "a release and fresh press work after blocked input")) return false;
+        fixture blockedPacket;
+        packet = blockedPacket.input.Values();
+        blockedPacket.input.State(packet, ++blockedPacket.now, true, true,
+            [&](const controller_event& event) { return blockedPacket.dispatch(event); });
+        packet[17] = 80; blockedPacket.state(packet);
+        if (!require(blockedPacket.input.Bank() == crossbar_bank::none, "a neutral packet seen while blocked does not count as rest")) return false;
+
+        fixture forgotten;
+        forgotten.suspend(); forgotten.input.ForgetRest();
+        forgotten.input.Configure(controller_backend::xinput, {}, settings());
+        forgotten.raw(16, 80);
+        if (!require(forgotten.input.Bank() == crossbar_bank::none, "a settings change does not restore rest the host forgot")) return false;
+        forgotten.raw(16, 0); forgotten.raw(16, 80);
+        if (!require(forgotten.input.Bank() == crossbar_bank::left, "after forgotten rest a release and fresh press work")) return false;
+
+        fixture unmapped;
+        unmapped.raw(17, 0);
+        packet = unmapped.input.Values(); packet[16] = 80; unmapped.state(packet);
+        auto config = settings(); config.xinput.left_trigger = 8;
+        unmapped.input.Configure(controller_backend::xinput, {}, config);
+        unmapped.state(packet);
+        packet[16] = 0; packet[8] = 1; unmapped.state(packet);
+        unmapped.suspend(); unmapped.state(packet);
+        return require(unmapped.input.Bank() == crossbar_bank::none,
+            "a packet that releases an unmapped drained field still updates the rest state");
+    }
+
     auto CheckPaletteAndDirectInput(void) -> bool
     {
         fixture value;
@@ -523,7 +662,7 @@ namespace
 auto main(void) -> int
 {
     if (!CheckMappings() || !CheckBanksAndEdges() || !CheckThresholdsAndDoubleTap() || !CheckStateDeduplication() || !CheckFreshPacketTransitions() ||
-        !CheckSuspensionAndNativeOwnership() || !CheckPaletteAndDirectInput() || !CheckNativeMacroSuppression() ||
+        !CheckSuspensionAndNativeOwnership() || !CheckFirstPressAfterSuspension() || !CheckRestEvidence() || !CheckPaletteAndDirectInput() || !CheckNativeMacroSuppression() ||
         !CheckNativeMacroStateAndBuffer() || !CheckNativeMacroLifecycle() || !CheckNativeCommandMenu() || !CheckMailbox()) return 1;
     std::puts("Crossbar input checks passed.");
     return 0;
