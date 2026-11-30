@@ -2,6 +2,8 @@
 #include "modules/actionbars/action_executor.hpp"
 #include "modules/actionbars/action_resource_names.hpp"
 #include "native_target.hpp"
+#include "chat/chat_encoding.hpp"
+#include "localization/localization.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -46,6 +48,14 @@ namespace xiui
             executor.timeline_running_ = true; executor.background_ = true;
             executor.Record(1, "/echo one", 1000); if (dispatched == 2) executor.Record(2, "/echo two", 4617);
         }
+        static auto BeginSubtargetWait(action_executor& executor, bool lastLine) -> void
+        {
+            executor.pending_ = {{"/ma \"Cure\" <stpc>", 0, true, 1}, {"/echo next", 0, false, 1}}; if (lastLine) executor.pending_.pop_back();
+            executor.next_ = 1; executor.waiting_subtarget_ = true; executor.saw_subtarget_ = false; executor.due_ = 2000; executor.subtarget_deadline_ = 121000;
+            executor.status_.clear();
+        }
+        static auto WaitSubtarget(action_executor& executor, bool mismatch, bool active, uint64_t now) -> bool { return executor.WaitSubtarget(mismatch, active, now); }
+        static auto Pending(const action_executor& executor) -> size_t { return executor.pending_.size(); }
         static auto UnrelatedWaitToken(void) -> bool
         {
             action_slot slot; slot.kind = action_kind::macro; slot.lines = {"/echo <waiter>"};
@@ -400,6 +410,8 @@ return settings;)lua");
             bool action_target{}, subtarget{};
             uint32_t action_id{};
             uintptr_t action_callback{}, cancel_callback{};
+            uint32_t index{};
+            auto GetTargetIndex(uint32_t) const { return this->index; }
             auto GetActionTargetActive() const { return this->action_target; }
             auto GetIsSubTargetActive() const { return this->subtarget; }
             auto GetActionId() const { return this->action_id; }
@@ -457,11 +469,104 @@ return settings;)lua");
         executor.Clear();
         Check(!action_executor_test::NativePalette(executor), "clearing the executor drops transient native macro palette permission");
     }
+
+    auto NativeTargetData(void) -> void
+    {
+        using namespace xiui;
+        struct target_state
+        {
+            uint32_t index{};
+            uint8_t subtarget{}, action_target{};
+            uint32_t action_callback{}, cancel_callback{};
+            auto GetTargetIndex(uint32_t) const { return this->index; }
+            auto GetIsSubTargetActive() const { return this->subtarget; }
+            auto GetActionTargetActive() const { return this->action_target; }
+            auto GetActionCallback() const { return uintptr_t{this->action_callback}; }
+            auto GetCancelCallback() const { return uintptr_t{this->cancel_callback}; }
+        };
+        struct memory_state
+        {
+            target_state target{};
+            bool present{true};
+            auto GetTarget() const { return this->present ? &this->target : nullptr; }
+        } memory;
+        // Read through a stale Ashita offset (0x2F4) on the 2026-11-02 client: code bytes, the same in every state.
+        const target_state stale{0xE7B0B956, 232, 69, 0x15E8CE8B, 0x83FFFBEF};
+        memory.target = stale;
+        Check(NativeTargetMismatch(&memory) && !NativeTargetSelectionActive(&memory),
+            "a block the client cannot have written never owns native target selection");
+        for (const auto index : {uint32_t{0}, uint32_t{131}, uint32_t{0x8FF}})
+        {
+            memory.target = stale; memory.target.index = index;
+            Check(NativeTargetMismatch(&memory) && !NativeTargetSelectionActive(&memory), "a subtarget flag above 1 marks the block as mismatched");
+        }
+        memory.target = stale; memory.target.subtarget = 1;
+        Check(NativeTargetMismatch(&memory) && !NativeTargetSelectionActive(&memory), "a main target index above 16 bits marks the block as mismatched");
+        Check(!NativeTargetFlagsActive(&stale) && !NativeTargetFlagsActive(&memory.target), "flags of a block the client cannot have written never close input guards");
+        memory.target = target_state{0x10000};
+        Check(NativeTargetMismatch(&memory), "the first index past 16 bits is a mismatch");
+        memory.target = target_state{131, 2};
+        Check(NativeTargetMismatch(&memory) && !NativeTargetFlagsActive(&memory.target), "a subtarget flag of 2 is a mismatch");
+        memory.present = false;
+        Check(!NativeTargetMismatch(&memory) && !NativeTargetSelectionActive(&memory), "a missing target service is neither mismatched nor selecting");
+        memory.present = true;
+        // Values the client writes: idle, a hard target, the <stpc> cursor (callbacks pending) and a <st> subtarget.
+        const target_state idle{}, targeted{131}, cursor{1024, 0, 1, 0x10077950, 0x10077A00}, subtarget{131, 1, 1, 0x10077950, 0x10077A00};
+        for (const auto& state : {idle, targeted, target_state{0xFFFF}, target_state{0x8FF, 1}})
+        {
+            memory.target = state;
+            Check(!NativeTargetMismatch(&memory) && NativeTargetSelectionActive(&memory) == (state.subtarget != 0),
+                "client-written indices and flags keep their existing selection meaning");
+        }
+        for (const auto& state : {cursor, subtarget})
+        {
+            memory.target = state;
+            Check(!NativeTargetMismatch(&memory) && NativeTargetSelectionActive(&memory), "real target selection still owns native input");
+        }
+        memory.target = cursor; memory.target.action_callback = memory.target.cancel_callback = 0;
+        Check(!NativeTargetSelectionActive(&memory), "completed selection releases native input");
+        Check(!NativeTargetFlagsActive(&idle) && !NativeTargetFlagsActive(&targeted) && NativeTargetFlagsActive(&cursor) && NativeTargetFlagsActive(&subtarget) &&
+            NativeTargetFlagsActive(&memory.target), "client-written subtarget and action-target flags keep closing their input guards");
+
+        action_executor executor;
+        action_executor_test::BeginSubtargetWait(executor, false);
+        Check(action_executor_test::WaitSubtarget(executor, false, false, 1500) && action_executor_test::WaitSubtarget(executor, false, true, 2500) &&
+            !action_executor_test::WaitSubtarget(executor, false, false, 3000) && action_executor_test::Pending(executor) == 2,
+            "a macro waits for client-written target selection to end before its next line");
+        action_executor_test::BeginSubtargetWait(executor, false);
+        Check(action_executor_test::WaitSubtarget(executor, true, false, 1500) && action_executor_test::Pending(executor) == 0 &&
+            executor.Status() == "Macro stopped after its target line: Ashita's target data does not match this game client.",
+            "a macro stops after its target line when the target data cannot show the selection ending");
+        action_executor_test::BeginSubtargetWait(executor, true);
+        Check(action_executor_test::WaitSubtarget(executor, true, false, 1500) && action_executor_test::Pending(executor) == 0 && executor.Status().empty(),
+            "a macro whose last line is the target line ends without a stop message");
+
+        bool reported{};
+        memory.target = stale;
+        Check(!NativeTargetMismatchNoticeDue(&memory, false, reported) && !reported, "the mismatch notice waits for login");
+        Check(NativeTargetMismatchNoticeDue(&memory, true, reported) && reported, "the first mismatch after login is reported");
+        for (int frame = 0; frame < 3; ++frame)
+            Check(!NativeTargetMismatchNoticeDue(&memory, true, reported), "the mismatch notice is shown once per session");
+        bool current{};
+        for (const auto& state : {idle, targeted, cursor, subtarget})
+        {
+            memory.target = state;
+            Check(!NativeTargetMismatchNoticeDue(&memory, true, current) && !current, "client-written target data never shows the notice");
+        }
+        {
+            const i18n::scope japanese{i18n::language::japanese};
+            const char* notice = i18n::Text("[XIUI+] Ashita's target data does not match this game client, so XIUI+ ignores it to keep its windows and crossbar usable. Update Ashita, or use target offsets that match this client, to fix this.");
+            std::string encoded;
+            Check(ToGameText(notice, encoded) && encoded != notice && FromGameText(encoded) == notice, "the Japanese mismatch notice converts to the game's chat encoding");
+        }
+    }
 }
 
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 2 && std::strcmp(argv[1], "--native-target-only") == 0)
+        { NativeTargetData(); NativePaletteBoundaries(); std::puts("Native target data and selection ownership checks passed."); return 0; }
         if (argc == 2 && std::strcmp(argv[1], "--japanese-names-only") == 0)
         { JapaneseNames(); std::puts("Japanese/English resource lookup, command names and encoding checks passed."); return 0; }
         const bool importsOnly = argc > 1 && std::strcmp(argv[1], "--imports-only") == 0;
@@ -475,6 +580,6 @@ int main(int argc, char** argv)
             std::printf("Saved-profile fixture: %s; %zu actions, %zu library entries, %zu sets.\n", argv[i], preview.actions, preview.macros.size(), preview.palettes.size());
         }
         if (importsOnly) { Imports(); MigrationData(); std::puts("XIUI, tHotBar and tCrossBar action-only imports and preservation checks passed."); return 0; }
-        Storage(); Imports(); MigrationData(); ExecutionBoundaries(); MacroPresentation(); NativeEventWaits(); MacroIconInference(); JapaneseNames(); NativePaletteBoundaries(); std::puts("Action palette, macro, import and execution boundary checks passed."); return 0; }
+        Storage(); Imports(); MigrationData(); ExecutionBoundaries(); MacroPresentation(); NativeEventWaits(); MacroIconInference(); JapaneseNames(); NativePaletteBoundaries(); NativeTargetData(); std::puts("Action palette, macro, import and execution boundary checks passed."); return 0; }
     catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
 }

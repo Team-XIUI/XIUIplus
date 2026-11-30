@@ -31,8 +31,14 @@ Ashita core 4.3.2.1 handles `/bind` in two places:
 
 XIUI+ holds BlockInput while any surface captures the keyboard, so binds cannot run while an XIUI+ editor, chat composition or keybind capture is focused. Those surfaces accept keys marked `blocked`; elsewhere `blocked` leaves the key with its existing owner. Keybind capture rejects a blocked key, because that owner would keep it during play. Ashita cannot treat XIUI+ fields as game input, so `%`/`$` flags and a disabled `blockbindsduringinput` do not apply there: binds stay suppressed while typing in XIUI+.
 
+## Target data
+
+Native target selection ownership (subtargets and pending action callbacks) reads Ashita's target object, which Ashita locates with a fixed offset from the target window. A client update can move that object before Ashita ships new offsets; Ashita then returns unrelated memory. The client writes the main target index only from a 16-bit entity index and the subtarget flag only as 0 or 1, so [native_target.hpp](../../src/shared/native_target.hpp) treats any other value as a mismatch rather than as target selection. While it lasts, native target selection reads as idle, so the crossbar, action workspaces and controller focus keep working, and chat reports the mismatch once per session after login. `/xiuiplus actionbars status` shows target selection as ignored. Updating Ashita restores the game's own subtarget ownership; the check does not change behavior when Ashita's offsets match the client.
+
+While the data does not match, Satchel actions and Treasure Pool lot/pass are not refused for target selection, and a macro that waits for a subtarget stops after its target line because XIUI+ cannot see that selection end. Displays that read the target object (the Target bar, target rings, heal prediction, party and enemy-list target highlights) show no target, and Ashita's menu-open flag comes from the same block, so it cannot be relied on.
+
 ## Focused validation
 
-`./scripts/check.ps1 -Name ashita-compat` covers both virtual layouts and zero-data pointer gestures. `xiui_actionbars_ui_smoke --input-ownership-only` covers Configuration capture and missed-release cancellation with normalized input.
+`./scripts/check.ps1 -Name ashita-compat` covers both virtual layouts and zero-data pointer gestures. `./scripts/check.ps1 -Name native-target` covers the target data check, the mismatch notice's once-per-session rule and its conversion to game text. `xiui_actionbars_ui_smoke --input-ownership-only` covers Configuration capture and missed-release cancellation with normalized input.
 
 `scripts/package.ps1` probes the final standalone DLL against isolated 4.16 and 4.30 host fixtures, including an SDK facade with no Ashita version exports. `xiui_ashita_compat_smoke <core DLL> <plugin DLL> --mapped-real` additionally checks version exports from a real core image without running its loader, imports or game hooks. These checks use fixtures and do not establish live VanaCore, gameplay or native-hook behavior.

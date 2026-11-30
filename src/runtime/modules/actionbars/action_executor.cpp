@@ -545,6 +545,23 @@ namespace xiui
         this->macro_player_ = party->GetMemberServerId(0); this->macro_zone_ = party->GetMemberZone(0); this->macro_job_ = player->GetMainJob(); this->macro_subjob_ = player->GetSubJob();
         this->pending_ = std::move(steps); this->due_ = now; this->background_ = background; this->timeline_running_ = true; this->Update(core, now); return true;
     }
+    auto action_executor::WaitSubtarget(const bool mismatch, const bool active, const uint64_t now) -> bool
+    {
+        // Target data the client did not write cannot show when the selection ends, so later lines would run blind.
+        if (mismatch)
+        {
+            this->waiting_subtarget_ = false;
+            if (this->next_ < this->pending_.size()) this->Cancel("Macro stopped after its target line: Ashita's target data does not match this game client.");
+            else this->Cancel();
+            return true;
+        }
+        this->saw_subtarget_ = this->saw_subtarget_ || active;
+        if (active)
+        { if (now >= this->subtarget_deadline_) { this->Cancel("Macro cancelled after target selection timed out."); } return true; }
+        if (!this->saw_subtarget_ && now < this->due_) return true;
+        this->waiting_subtarget_ = false; this->due_ = now + this->pending_[this->next_ - 1].delay;
+        return false;
+    }
     auto action_executor::Update(IAshitaCore* core, uint64_t now) -> void
     {
         if (this->pending_.empty()) return;
@@ -553,15 +570,7 @@ namespace xiui
         { this->Cancel("Macro cancelled because the input or character context changed."); return; }
         const auto context = Guard(core, true);
         if (!context.empty()) { this->Cancel(context); return; }
-        if (this->waiting_subtarget_)
-        {
-            const bool active = NativeTargetSelectionActive(memory);
-            this->saw_subtarget_ = this->saw_subtarget_ || active;
-            if (active)
-            { if (now >= this->subtarget_deadline_) { this->Cancel("Macro cancelled after target selection timed out."); } return; }
-            if (!this->saw_subtarget_ && now < this->due_) return;
-            this->waiting_subtarget_ = false; this->due_ = now + this->pending_[this->next_ - 1].delay;
-        }
+        if (this->waiting_subtarget_ && this->WaitSubtarget(NativeTargetMismatch(memory), NativeTargetSelectionActive(memory), now)) return;
         // Native input holds commands while standalone waits can still start their timers.
         if (!this->StepReady(now)) return;
         if (this->next_ >= this->pending_.size()) { this->Cancel(); return; }

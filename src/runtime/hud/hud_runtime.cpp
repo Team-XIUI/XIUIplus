@@ -1,5 +1,6 @@
 #include "hud/hud_runtime.hpp"
 #include "ashita_compat.hpp"
+#include "native_target.hpp"
 #include "chat/chat_encoding.hpp"
 #include "combat/server_rules.hpp"
 #include "input/keyboard_policy.hpp"
@@ -1102,7 +1103,7 @@ namespace xiui
         auto* manager = this->core_->GetChatManager();
         const auto* memory = this->core_->GetMemoryManager();
         const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
-        const bool targeting = target != nullptr && (target->GetIsSubTargetActive() != 0 || target->GetActionTargetActive() != 0);
+        const bool targeting = NativeTargetFlagsActive(target);
         if (this->config_.slider_input.Focused() || this->config_.text_input.Focused())
         {
             this->NormalizeConfigSelection();
@@ -3030,6 +3031,18 @@ namespace xiui
             this->minimap_source_.Update(this->core_, now, this->minimap_.NpcsEnabled(), this->minimap_.DistantPartyEnabled() && this->ContextVisible(this->minimap_) && this->GameWindowFocused() && !this->editing_, this->minimap_.EnemiesEnabled());
         else this->minimap_source_.Clear();
         this->notifications_.Expire(now);
+        if (!this->target_mismatch_reported_ && this->core_ != nullptr && this->core_->GetChatManager() != nullptr)
+        {
+            const auto* memory = this->core_->GetMemoryManager();
+            const auto player = memory != nullptr ? xiui::ashita::View(memory->GetPlayer()) : nullptr;
+            const bool loggedIn = player != nullptr && player->GetLoginStatus() == static_cast<uint8_t>(Ashita::FFXI::Enums::LoginStatus::LoggedIn);
+            if (NativeTargetMismatchNoticeDue(memory, loggedIn, this->target_mismatch_reported_))
+            {
+                const char* notice = i18n::Text("[XIUI+] Ashita's target data does not match this game client, so XIUI+ ignores it to keep its windows and crossbar usable. Update Ashita, or use target offsets that match this client, to fix this.");
+                std::string encoded;
+                this->core_->GetChatManager()->Write(1, false, ToGameText(notice, encoded) ? encoded.c_str() : notice);
+            }
+        }
         this->game_hud_.SetAvailable(snapshot.native_hud_available_mask);
         if (const auto hidden = this->general_.TakeNameplatesRequest(); hidden && this->core_ != nullptr && this->core_->GetChatManager() != nullptr)
             this->core_->GetChatManager()->QueueCommand(-1, *hidden ? "/names off" : "/names on");
@@ -3057,7 +3070,7 @@ namespace xiui
         {
             const auto* memory = this->core_->GetMemoryManager();
             const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
-            const bool targeting = target != nullptr && (target->GetIsSubTargetActive() != 0 || target->GetActionTargetActive() != 0);
+            const bool targeting = NativeTargetFlagsActive(target);
             this->SyncNativeChatInput(this->core_->GetChatManager(), this->native_ui_.menu_visible, targeting);
         }
         this->UpdateNativeInputExposure();
