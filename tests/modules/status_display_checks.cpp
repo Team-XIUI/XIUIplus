@@ -3,6 +3,7 @@
 #include "modules/party/party_module.hpp"
 #include "modules/target/target_module.hpp"
 #include "combat/status_durations.hpp"
+#include "resources/item_icon.hpp"
 
 #include <cmath>
 #include <stdexcept>
@@ -163,6 +164,17 @@ namespace xiui
         static auto Timers(void) -> void
         {
             {
+                std::array<uint32_t, 13> icon{40, 3, 1, 0x00200001};
+                icon[10] = 0x00112233; icon[11] = 0x40445566; icon[12] = 0x80778899;
+                const std::span<const uint8_t> bytes{reinterpret_cast<const uint8_t*>(icon.data()), sizeof(icon)};
+                const auto native = resources::DecodeStatusIcon(bytes);
+                Check(native && native->pixels[0] == icon[10] && native->pixels[1] == 0x80445566 && native->pixels[2] == 0xFF778899,
+                    "native status artwork maps 0x80 to opaque while preserving edges");
+                icon[10] |= 0xFF000000;
+                const auto replacement = resources::DecodeStatusIcon(bytes);
+                Check(replacement && replacement->pixels[2] == icon[12], "full-range status artwork keeps its original alpha");
+            }
+            {
                 ui::status_strip_settings settings;
                 struct timer_case { unsigned seconds; const char* text; };
                 const std::array<timer_case, 11> cases{{{1, "1"}, {59, "59"}, {60, "60"}, {61, "01:01"},
@@ -247,6 +259,12 @@ namespace xiui
             }
             Check(XIUIStatusSeconds(4, 58, 4, 236) == 120 && XIUIStatusSeconds(4, 254, 5, 236) == 180 &&
                 XIUIStatusSeconds(4, 249, 34, 230) == 180, "XIUI+ supplies Paralyze, Blind and Blaze Spikes durations");
+            for (uint32_t rank = 0; rank < 5; ++rank)
+                Check(XIUIStatusSeconds(4, 43 + rank, 40, 230) == 1800 && XIUIStatusSeconds(4, 48 + rank, 41, 230) == 1800 &&
+                    XIUIStatusSeconds(4, 125 + rank, 40, 230) == 1800 && XIUIStatusSeconds(4, 130 + rank, 41, 230) == 1800,
+                    "Protect and Shell spells on remote allies use their 30-minute estimates");
+            Check(XIUIStatusSeconds(11, 0, 40, 230) == 300 && XIUIStatusSeconds(11, 0, 41, 230) == 180,
+                "monster self-buffs retain their separate fallback durations");
             Check(XIUIStatusSeconds(6, 682, 149, 127) == 30 && XIUIStatusSeconds(3, 170, 148, 242) == 120 &&
                 XIUIStatusSeconds(13, 523, 16, 236) == 15 && XIUIStatusSeconds(0, 0, 2, 160) == 25,
                 "ability and weapon IDs stay separate; per-effect pet overrides and additional effects retain XIUI+ values");
@@ -428,8 +446,16 @@ namespace xiui
             Check(party.DisplayCount(true) == 6 && full[1].buff_count == 8 && !full[5].in_zone && full[5].buff_count == 0,
                 "full party preview keeps six rows while only in-zone samples receive status effects");
             const auto store = settings_store::FromIniText("");
+            party.status_icon_opacity_ = 0.65f;
             party.Save(store);
             party_module loaded; loaded.Load(store);
+            loaded.status_order_ = 0;
+            Check(loaded.status_icon_opacity_ == 0.65f &&
+                loaded.ConfigSectionContains(party_module::status_section, party_module::status_opacity_option),
+                "combined Party status opacity persists independently of the container");
+            loaded.status_order_ = 3;
+            Check(!loaded.ConfigSectionContains(party_module::status_section, party_module::status_opacity_option),
+                "split rows use their individual opacity controls");
             Check(loaded.status_preview_ && loaded.Option(party_module::status_preview_option).toggle == &loaded.status_preview_ &&
                 loaded.ConfigSectionContains(party_module::status_section, party_module::status_preview_option),
                 "the appended Party status-preview control persists and is reachable in Status Effects");

@@ -406,6 +406,14 @@ namespace xiui
         this->clock_hidden_ = hidden;
     }
 
+    auto native_hud_controller::SupportedMask(const uint32_t requested) const -> uint32_t
+    {
+        auto mask = requested & this->available_;
+        if ((mask & NativeHudBit(native_hud_element::chat1)) != 0) mask |= requested & native_chat_input_visible;
+        if (this->macro_palette_available_) mask |= requested & native_keyboard_macro_palette;
+        return mask;
+    }
+
     auto native_hud_controller::Update(uint32_t hiddenMask, const native_menu_layout& layout) -> void
     {
         const bool nativeEditing = (hiddenMask & native_edit_windows) != 0;
@@ -413,8 +421,7 @@ namespace xiui
         this->SetMacroHook((hiddenMask & native_keyboard_macro_palette) != 0);
         this->SetInstantMacroBar((hiddenMask & native_instant_macro_palette) != 0 && (hiddenMask & native_keyboard_macro_palette) == 0);
         hiddenMask &= ~native_instant_macro_palette;
-        const auto transientMask = this->macro_palette_available_ ? native_keyboard_macro_palette : 0;
-        hiddenMask = this->LoggedIn() ? hiddenMask & (this->available_ | transientMask) : 0;
+        hiddenMask = this->LoggedIn() ? this->SupportedMask(hiddenMask) : 0;
         auto menuLayout = layout;
         this->menus_.SetEditing(nativeEditing && this->LoggedIn());
         if (!this->LoggedIn()) menuLayout.windows = {};
@@ -556,7 +563,7 @@ namespace xiui
     {
         char text[256]{};
         std::snprintf(text, sizeof(text), "[XIUI+] Game HUD: %u/%u controls supported; %u hidden; draw guard %s; macro guard %s; instant macros %s; %llu draws suppressed.",
-            std::popcount(this->available_), static_cast<unsigned>(native_hud_options.size()), std::popcount(this->hidden_.load() & ~native_keyboard_macro_palette),
+            std::popcount(this->available_), static_cast<unsigned>(native_hud_options.size()), std::popcount(this->hidden_.load() & this->available_),
             this->hook_enabled_ ? "active" : "idle", this->macro_hook_enabled_ ? "active" : this->macro_entry_ != 0 ? "available" : "unavailable",
             this->macro_delay_enabled_ ? "active" : this->macro_delay_available_ ? "available" : "unavailable", static_cast<unsigned long long>(this->skipped_.load()));
         return text;

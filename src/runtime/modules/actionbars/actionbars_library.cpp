@@ -64,7 +64,7 @@ namespace xiui
 
     auto actionbars_module::PrepareAction(action_slot& value) const -> void
     {
-        if (value.target.empty()) value.target = "<t>";
+        if (value.target.empty()) value.target = DefaultActionTarget(value.kind);
         if (value.kind != action_kind::equip || !value.equipment_slot.empty()) return;
         static constexpr const char* names[]{"main", "sub", "range", "ammo", "head", "body", "hands", "legs", "feet", "neck", "waist", "ear1", "ear2", "ring1", "ring2", "back"};
         auto* resources = this->core_ ? this->core_->GetResourceManager() : nullptr;

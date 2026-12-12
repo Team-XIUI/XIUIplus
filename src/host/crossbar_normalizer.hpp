@@ -15,6 +15,7 @@ namespace xiui
             const auto previousDrain = this->draining_;
             const auto previousEvents = this->event_seen_;
             const auto previousStates = this->state_seen_;
+            const bool previousRest = this->at_rest_;
             *this = {};
             this->backend_ = backend;
             this->settings_ = settings;
@@ -65,6 +66,7 @@ namespace xiui
                 for (size_t index = 2; index < 10; ++index)
                     this->ready_ = this->ready_ && this->fields_[10] != this->fields_[index];
             }
+            this->at_rest_ = preserve && previousRest && this->AtRest();
         }
 
         auto Mapping(void) const -> const controller_crossbar_mapping& { return this->mapping_; }
@@ -72,6 +74,8 @@ namespace xiui
         auto Bank(void) const -> crossbar_bank { return this->bank_; }
         auto Values(void) const -> const std::array<int32_t, 176>& { return this->raw_; }
         auto SetUserIndex(const uint8_t user) -> void { this->user_index_ = user; }
+        // The host stopped observing the pad (lost foreground, disabled pad, no callbacks): the next press needs neutral first.
+        auto ForgetRest(void) -> void { this->at_rest_ = false; }
 
         auto ResetDevice(void) -> void
         {
@@ -82,7 +86,7 @@ namespace xiui
             this->slot_banks_.fill(crossbar_bank::none); this->palette_held_.fill(controller_action::none);
             this->last_release_.fill(0); this->press_at_.fill(0);
             this->bank_ = crossbar_bank::none;
-            this->left_ = this->right_ = this->armed_ = false;
+            this->left_ = this->right_ = this->armed_ = this->at_rest_ = false;
         }
 
         template<typename Dispatch>
@@ -97,7 +101,11 @@ namespace xiui
             if (fromState) this->state_seen_[field] = true;
             else this->event_seen_[field] = true;
             const bool draining = this->draining_[field];
+            // State(values) writes a whole packet first, so this is the rest state before the packet.
+            const bool rested = this->at_rest_;
             this->raw_[field] = value;
+            // Blocked input (lost foreground, disabled pad, another owner) does not count as seen at rest.
+            this->at_rest_ = !blocked && this->AtRest();
             this->draining_[field] = draining && this->Active(field, value);
             const bool nativeOwned = !blocked && this->NativeOwned(field, eligible);
             if (nativeOwned && this->Active(field, value)) this->draining_[field] = true;
@@ -109,6 +117,13 @@ namespace xiui
             }
             const bool left = this->TriggerDown(0, this->left_);
             const bool right = this->TriggerDown(1, this->right_);
+            if (!this->armed_ && rested)
+            {
+                // Every control was seen released before this input, even while suspended, so it is a fresh press.
+                this->armed_ = true;
+                this->slots_down_.fill(false);
+                this->require_neutral_.fill(false);
+            }
             if (!this->armed_)
             {
                 this->SnapshotSlots();
@@ -174,7 +189,9 @@ namespace xiui
                 evaluate = field;
             }
             // Resolve the complete packet before deciding a bank or button edge.
-            if (evaluate < values.size()) this->Raw(evaluate, values[evaluate], now, false, blocked, eligible, dispatch, true);
+            if (evaluate >= values.size()) return;
+            if (this->Related(evaluate)) this->Raw(evaluate, values[evaluate], now, false, blocked, eligible, dispatch, true);
+            else this->at_rest_ = !blocked && this->AtRest(); // the packet released the last field it was draining
         }
 
         auto Suppress(const uint32_t field, const int32_t value, const bool eligible) -> bool
@@ -215,7 +232,7 @@ namespace xiui
         std::array<controller_action, 8> palette_held_{};
         std::array<uint64_t, 2> last_release_{}, press_at_{};
         crossbar_bank bank_{};
-        bool ready_{}, armed_{}, left_{}, right_{};
+        bool ready_{}, armed_{}, left_{}, right_{}, at_rest_{};
 
         auto Field(const int16_t binding, const bool direction) const -> int32_t
         {
@@ -262,6 +279,20 @@ namespace xiui
             const auto pov = this->raw_[field];
             if (pov < 0 || pov >= 36000 || index >= 4) return false;
             return pov == this->PovAngle(index);
+        }
+
+        // Both triggers and every slot were observed and are released (triggers below the release threshold);
+        // a control never observed is not at rest.
+        auto AtRest(void) const -> bool
+        {
+            for (size_t control = 0; control < 10; ++control)
+            {
+                const auto field = this->fields_[control];
+                if (field < 0 || (!this->event_seen_[field] && !this->state_seen_[field])) return false;
+            }
+            for (size_t index = 0; index < this->slots_down_.size(); ++index)
+                if (this->SlotDown(index)) return false;
+            return !this->TriggerDown(0, true) && !this->TriggerDown(1, true);
         }
 
         auto PovAngle(const size_t index) const -> int32_t

@@ -20,7 +20,7 @@ namespace xiui
         case chat_history_tab::tell: return mode == 4 || mode == 12;
         case chat_history_tab::party: return mode == 5 || mode == 13 || mode == 210;
         case chat_history_tab::ls1: return mode == 6 || mode == 14;
-        case chat_history_tab::ls2: return mode == 213 || mode == 214;
+        case chat_history_tab::ls2: return mode == 213 || mode == 214 || mode == 215 || mode == 216;
         case chat_history_tab::assist_e: return mode == 221 || mode == 222;
         case chat_history_tab::assist_j: return mode == 219 || mode == 220;
         case chat_history_tab::unity: return mode == 211 || mode == 212;

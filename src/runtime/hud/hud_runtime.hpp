@@ -316,6 +316,7 @@ namespace xiui
         // A native editor XIUI+ did not adopt; its typing line is shown after a short grace.
         uint64_t native_input_open_since_{};
         bool native_input_exposed_{};
+        bool native_ime_session_{};
         uint8_t native_input_exposed_status_{};
         std::optional<uint32_t> native_input_exposed_state_{};
         bool chat_mouse_block_saved_{}, previous_chat_mouse_blocked_{};
@@ -400,6 +401,7 @@ namespace xiui
         WPARAM confirmation_key_release_{};
         std::string profile_error_{};
         bool settings_error_reported_{};
+        bool target_mismatch_reported_{};
         mutable uint64_t deferred_save_{};
         mutable float save_capture_ms_{};
         mutable uint32_t save_file_lookups_{};
@@ -516,6 +518,7 @@ namespace xiui
         auto SuspendWindowInput(void) -> void;
         auto UpdateNativeWindowFocus(void) -> void;
         auto NativeWindowCycle(void) const -> bool;
+        auto NativeWindowCancel(void) const -> bool;
         auto ControllerNativeCycle(void) const -> bool;
         bool window_input_suspended_{}, native_window_cycle_{};
         native_window_focus observed_native_focus_{};
@@ -603,6 +606,7 @@ namespace xiui
         auto HandleActionBarsMouse(uint32_t, WPARAM, float, float, bool blocked) -> bool;
         auto HandleSatchelMouse(uint32_t message, WPARAM buttons, float x, float y, bool blocked) -> bool;
         auto CycleWindowFocus(bool controller) -> bool;
+        auto UpdateNativeChatIme(uint8_t status, HKL layout) -> bool;
         auto SyncNativeChatInput(IChatManager* manager, bool nativeMenu, bool targeting = false) -> void;
         auto SelectedChatRecipient(void) const -> std::string;
         auto ChatAt(float x, float y) -> chat_module*;

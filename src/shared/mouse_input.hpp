@@ -46,6 +46,12 @@ namespace xiui
     class mouse_input
     {
     public:
+        // Ashita converts the hook position to client coordinates for every callback, including wheel events.
+        static auto ClientPoint(const LPARAM position) -> POINT
+        {
+            return {static_cast<short>(LOWORD(position)), static_cast<short>(HIWORD(position))};
+        }
+
         auto Reset(void) -> void
         {
             this->buttons_ = this->confirmed_ = this->releasing_ = this->ignored_ = this->lost_ = this->repeated_ = 0;

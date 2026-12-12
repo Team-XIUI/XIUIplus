@@ -49,9 +49,11 @@ namespace xiui
         if (id == command_kind && value >= 1 && value <= 9)
         {
             this->draft_.kind = static_cast<action_kind>(value); this->draft_.id = 0; this->draft_.name.clear(); this->line_scroll_ = 0;
+            if (this->draft_auto_target_) this->draft_.target = DefaultActionTarget(this->draft_.kind);
             if ((this->draft_.kind == action_kind::macro || this->draft_.kind == action_kind::command) && this->draft_.lines.empty()) this->draft_.lines.emplace_back();
         }
-        else if (id == command_target && value >= 0 && value < static_cast<int>(std::size(editor_targets))) this->draft_.target = editor_targets[value];
+        else if (id == command_target && value >= 0 && value < static_cast<int>(std::size(editor_targets)))
+        { this->draft_.target = editor_targets[value]; this->draft_auto_target_ = false; }
         else if (id == command_recast && value >= 0 && value < static_cast<int>(std::size(recast_kinds)))
         { this->draft_.recast_disabled = value == 1; this->draft_.recast_kind = recast_kinds[value]; this->draft_.recast_name.clear(); this->draft_.recast_id = 0; }
         else return false;

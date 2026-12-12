@@ -265,7 +265,7 @@ namespace xiui::ui
             bytes = item->Bitmap; // Native item bitmaps include their quality borders.
         if (!bytes.empty())
         {
-            const auto bitmap = resources::DecodeItemIcon(bytes);
+            const auto bitmap = status ? resources::DecodeStatusIcon(bytes) : resources::DecodeItemIcon(bytes);
             if (bitmap && SUCCEEDED(this->device_->CreateTexture(bitmap->width, bitmap->height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &texture)))
             {
                 D3DLOCKED_RECT locked{};

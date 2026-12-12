@@ -33,6 +33,7 @@ namespace xiui
         std::optional<std::string> server_identity_{};
         bool syncing_{}, in_mog_house_{};
 
+        auto ReadBags(const IInventory& inventory, const inventory_state& state, satchel_snapshot& next) -> void;
         auto Invalidate(void) -> void;
         auto Publish(satchel_snapshot next) -> void;
     };

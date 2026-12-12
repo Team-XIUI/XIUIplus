@@ -1,5 +1,6 @@
 #include "hud/hud_runtime.hpp"
 #include "ashita_compat.hpp"
+#include "native_target.hpp"
 #include "chat/chat_encoding.hpp"
 #include "combat/server_rules.hpp"
 #include "input/keyboard_policy.hpp"
@@ -24,6 +25,18 @@ extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 namespace
 {
+    auto GameKeyboardLayout(IAshitaCore* core) -> HKL
+    {
+        const auto* properties = core != nullptr ? core->GetProperties() : nullptr;
+        const auto window = properties != nullptr ? properties->GetFinalFantasyHwnd() : nullptr;
+        return window != nullptr ? ::GetKeyboardLayout(::GetWindowThreadProcessId(window, nullptr)) : nullptr;
+    }
+
+    auto JapaneseKeyboard(const HKL layout) -> bool
+    {
+        return PRIMARYLANGID(LOWORD(reinterpret_cast<ULONG_PTR>(layout))) == LANG_JAPANESE;
+    }
+
     auto LoadEmbeddedText(const int id) -> std::string
     {
         const auto module = reinterpret_cast<HMODULE>(&__ImageBase);
@@ -124,16 +137,6 @@ namespace
     private:
         xiui::ui::design_system& design_;
     };
-
-    auto signed_low_word(const LPARAM value) -> int
-    {
-        return static_cast<int>(static_cast<short>(LOWORD(value)));
-    }
-
-    auto signed_high_word(const LPARAM value) -> int
-    {
-        return static_cast<int>(static_cast<short>(HIWORD(value)));
-    }
 }
 
 namespace xiui
@@ -495,7 +498,7 @@ namespace xiui
         const auto* memory = this->core_ != nullptr ? this->core_->GetMemoryManager() : nullptr;
         const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
         const auto entity = memory != nullptr ? xiui::ashita::View(memory->GetEntity()) : nullptr;
-        if (target == nullptr || entity == nullptr || (target->GetIsMenuOpen() != 0 && target->GetActionTargetActive() == 0 && target->GetIsSubTargetActive() == 0)) return false;
+        if (!NativeTargetPlausible(target) || entity == nullptr || (target->GetIsMenuOpen() != 0 && target->GetActionTargetActive() == 0 && target->GetIsSubTargetActive() == 0)) return false;
         const auto x = static_cast<float>(this->mouse_x_), y = static_cast<float>(this->mouse_y_);
         auto selected = this->ContextVisible(this->enemy_list_) ? this->enemy_list_.HitTarget(x, y, ::GetTickCount64()) : std::pair<uint32_t, uint32_t>{};
         const hud_module* selectedModule = selected.first != 0 ? &this->enemy_list_ : nullptr;
@@ -526,8 +529,9 @@ namespace xiui
         const bool button = message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK || message == WM_LBUTTONUP ||
             message == WM_RBUTTONDOWN || message == WM_RBUTTONDBLCLK || message == WM_RBUTTONUP;
         if (!button) return this->RouteMouseMessage(message, keys, lParam, inputBlocked);
+        const auto cursor = mouse_input::ClientPoint(lParam);
         auto& trace = this->mouse_trace_.Record(message, static_cast<uint32_t>(wParam), static_cast<uint32_t>(keys), physical,
-            signed_low_word(lParam), signed_high_word(lParam), inputBlocked, this->mouse_down_);
+            cursor.x, cursor.y, inputBlocked, this->mouse_down_);
         const bool consumed = this->RouteMouseMessage(message, keys, lParam, inputBlocked);
         trace.owner = this->mouse_route_;
         trace.consumed = consumed;
@@ -594,12 +598,7 @@ namespace xiui
         if (gameWindow == nullptr || ::GetForegroundWindow() != gameWindow)
         { this->mouse_route_ = "foreground"; this->hud_target_pressed_ = false; this->status_pointer_ = nullptr; return false; }
 
-        POINT cursor{signed_low_word(lParam), signed_high_word(lParam)};
-        if (message == WM_MOUSEWHEEL || message == WM_MOUSEHWHEEL)
-        {
-            if (::ScreenToClient(gameWindow, &cursor) == FALSE)
-                return false;
-        }
+        const auto cursor = mouse_input::ClientPoint(lParam);
         this->mouse_x_ = cursor.x;
         this->mouse_y_ = cursor.y;
         D3DVIEWPORT8 viewport{};
@@ -913,20 +912,30 @@ namespace xiui
         const auto* memory = this->core_ != nullptr ? this->core_->GetMemoryManager() : nullptr;
         const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
         const auto entity = memory != nullptr ? xiui::ashita::View(memory->GetEntity()) : nullptr;
-        const auto index = target != nullptr ? target->GetTargetIndex(0) : 0;
+        const auto index = NativeTargetPlausible(target) ? target->GetTargetIndex(0) : 0;
         if (entity == nullptr || index == 0 || index >= entity->GetEntityMapSize() || (entity->GetSpawnFlags(index) & 1) == 0) return {};
         const auto* name = entity->GetName(index);
         const std::string_view recipient{name != nullptr ? name : "", name != nullptr ? strnlen_s(name, 64) : 0};
         return IsTellRecipient(recipient) ? std::string{recipient} : std::string{};
     }
 
+    auto hud_runtime::UpdateNativeChatIme(const uint8_t status, const HKL layout) -> bool
+    {
+        // Taking the native draft resets the IME, including uncommitted candidates.
+        this->native_ime_session_ = status == static_cast<uint8_t>(Ashita::ChatInputOpenStatus::OpenedChat) &&
+            (this->native_ime_session_ || JapaneseKeyboard(layout));
+        return this->native_ime_session_;
+    }
+
     auto hud_runtime::SyncNativeChatInput(IChatManager* manager, const bool nativeMenu, const bool targeting) -> void
     {
         if (!this->ContextVisible(this->chat_)) return;
         if (this->config_.slider_input.Focused() || this->config_.text_input.Focused() || this->config_.choice_input.Opened()) return;
-        if (this->chat_.HistoryFocused() || this->chat_second_.HistoryFocused())
+        const auto status = manager != nullptr ? manager->IsInputOpen() : uint8_t{0};
+        if (this->UpdateNativeChatIme(status, status != 0 ? GameKeyboardLayout(this->core_) : nullptr) ||
+            this->chat_.HistoryFocused() || this->chat_second_.HistoryFocused())
         {
-            if (manager != nullptr && manager->IsInputOpen() != 0) this->ReleaseChatInput();
+            if (status != 0 && this->ChatFocused()) this->ReleaseChatInput();
             return;
         }
         if ((!nativeMenu && !targeting) || !this->chat_.Focused()) this->chat_native_context_suspended_ = false;
@@ -935,7 +944,7 @@ namespace xiui
             this->chat_native_menu_recipient_ = this->SelectedChatRecipient();
             this->chat_native_menu_confirmed_at_ = ::GetTickCount64();
         }
-        if (this->chat_activation_enter_down_ && manager != nullptr && manager->IsInputOpen() != 0)
+        if (this->chat_activation_enter_down_ && status != 0)
         { this->ReleaseChatInput(); return; }
         const auto selectedRecipient = nativeMenu ? this->SelectedChatRecipient() : std::string{};
         if (auto draft = this->chat_input_.TakeInput(manager))
@@ -962,7 +971,8 @@ namespace xiui
         // Handoff closes the native editor within a frame; a held Enter is still waiting for it.
         if (status == 0 || (::GetAsyncKeyState(VK_RETURN) & 0x8000) != 0) this->native_input_open_since_ = 0;
         else if (this->native_input_open_since_ == 0) this->native_input_open_since_ = now;
-        const bool exposed = this->native_input_open_since_ != 0 && now - this->native_input_open_since_ >= 250 &&
+        const bool exposed = (this->UpdateNativeChatIme(status, nullptr) ||
+            (this->native_input_open_since_ != 0 && now - this->native_input_open_since_ >= 250)) &&
             (this->game_hud_.HiddenMask() & NativeHudBit(native_hud_element::chat1)) != 0;
         if (exposed && !this->native_input_exposed_)
         {
@@ -1102,7 +1112,7 @@ namespace xiui
         auto* manager = this->core_->GetChatManager();
         const auto* memory = this->core_->GetMemoryManager();
         const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
-        const bool targeting = target != nullptr && (target->GetIsSubTargetActive() != 0 || target->GetActionTargetActive() != 0);
+        const bool targeting = NativeTargetFlagsActive(target);
         if (this->config_.slider_input.Focused() || this->config_.text_input.Focused())
         {
             this->NormalizeConfigSelection();
@@ -1131,6 +1141,12 @@ namespace xiui
         }
         auto& history = this->chat_second_.HistoryFocused() ? this->chat_second_ : this->chat_;
         const auto keyFlags = static_cast<uint32_t>(flags);
+        // Let the same fresh Escape dismiss the native selector mirrored by XIUI+.
+        if (key == VK_ESCAPE && !blocked && (keyFlags & 0xC0000000u) == 0 && this->NativeWindowCancel())
+        {
+            this->ReleaseControllerFocus();
+            return false;
+        }
         // Compact layouts cycle windows with F; numpad + cycles them in every layout.
         const bool cycleKey = key == 'F' || key == VK_ADD;
         if (!this->editing_ && !blocked && cycleKey && this->NativeWindowCycle() && !targeting &&
@@ -1191,6 +1207,7 @@ namespace xiui
         }
         if (!this->editing_ && history.HistoryFocused()) return false;
         if (!this->ContextVisible(this->chat_)) return false;
+        if (replacement && !this->chat_.Focused() && JapaneseKeyboard(GameKeyboardLayout(this->core_))) return false;
         const bool reply = key == 'R' && ((keyFlags & 0x20000000u) != 0 ||
             (::GetKeyState(VK_MENU) & 0x8000) != 0 || (::GetKeyState(VK_CONTROL) & 0x8000) != 0);
         if ((targeting || this->native_ui_.menu_visible) && !this->chat_native_context_suspended_)
@@ -2537,7 +2554,7 @@ namespace xiui
         if (this->editing_ || this->chat_.Focused()) return 0;
         const auto* memory = this->core_ != nullptr ? this->core_->GetMemoryManager() : nullptr;
         const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
-        if (target == nullptr || (target->GetIsMenuOpen() != 0 && target->GetActionTargetActive() == 0 && target->GetIsSubTargetActive() == 0)) return 0;
+        if (!NativeTargetPlausible(target) || (target->GetIsMenuOpen() != 0 && target->GetActionTargetActive() == 0 && target->GetIsSubTargetActive() == 0)) return 0;
         auto selected = this->ContextVisible(this->enemy_list_) ? this->enemy_list_.HitTarget(x, y, ::GetTickCount64()) : std::pair<uint32_t, uint32_t>{};
         for (const auto* party : {&this->alliance_second_, &this->alliance_first_, &this->party_})
         {
@@ -3030,6 +3047,18 @@ namespace xiui
             this->minimap_source_.Update(this->core_, now, this->minimap_.NpcsEnabled(), this->minimap_.DistantPartyEnabled() && this->ContextVisible(this->minimap_) && this->GameWindowFocused() && !this->editing_, this->minimap_.EnemiesEnabled());
         else this->minimap_source_.Clear();
         this->notifications_.Expire(now);
+        if (!this->target_mismatch_reported_ && this->core_ != nullptr && this->core_->GetChatManager() != nullptr)
+        {
+            const auto* memory = this->core_->GetMemoryManager();
+            const auto player = memory != nullptr ? xiui::ashita::View(memory->GetPlayer()) : nullptr;
+            const bool loggedIn = player != nullptr && !player->GetIsZoning() && player->GetLoginStatus() == static_cast<uint8_t>(Ashita::FFXI::Enums::LoginStatus::LoggedIn);
+            if (NativeTargetMismatchNoticeDue(memory, loggedIn, this->target_mismatch_reported_))
+            {
+                const char* notice = i18n::Text("[XIUI+] Ashita is reporting invalid target data. XIUI+ will ignore target selection until the data is valid. Update Ashita to restore targeting.");
+                std::string encoded;
+                this->core_->GetChatManager()->Write(1, false, ToGameText(notice, encoded) ? encoded.c_str() : notice);
+            }
+        }
         this->game_hud_.SetAvailable(snapshot.native_hud_available_mask);
         if (const auto hidden = this->general_.TakeNameplatesRequest(); hidden && this->core_ != nullptr && this->core_->GetChatManager() != nullptr)
             this->core_->GetChatManager()->QueueCommand(-1, *hidden ? "/names off" : "/names on");
@@ -3057,7 +3086,7 @@ namespace xiui
         {
             const auto* memory = this->core_->GetMemoryManager();
             const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
-            const bool targeting = target != nullptr && (target->GetIsSubTargetActive() != 0 || target->GetActionTargetActive() != 0);
+            const bool targeting = NativeTargetFlagsActive(target);
             this->SyncNativeChatInput(this->core_->GetChatManager(), this->native_ui_.menu_visible, targeting);
         }
         this->UpdateNativeInputExposure();

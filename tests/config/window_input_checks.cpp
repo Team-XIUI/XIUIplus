@@ -7,11 +7,44 @@ namespace xiui
     auto config_input_test::WindowInput(void) -> bool
     {
         using namespace config_checks;
+        // Exercise plain F and Escape regardless of modifiers held outside this test.
+        struct keyboard_restore
+        {
+            BYTE keys[256]{};
+            ~keyboard_restore() { ::SetKeyboardState(keys); }
+        } restore;
+        BYTE neutral[256]{};
+        if (!check(::GetKeyboardState(restore.keys) && ::SetKeyboardState(neutral), "set the test thread's keyboard state")) return false;
+        {
+            auto runtime = std::make_unique<hud_runtime>();
+            runtime->actionbars_.Load(settings_store::FromIniText("[actionbars]\nreplace_native_macros=1\n"));
+            runtime->visibility_context_.menu_available = true;
+            runtime->visibility_context_.window_focus_slot = 123;
+            const auto idle = runtime->CrossbarSettings();
+            runtime->native_ui_.menu_visible = true;
+            runtime->visibility_context_.window_focus = native_window_focus::commands;
+            if (!check(idle.allowed_menu_slot == 123 && idle == runtime->CrossbarSettings(),
+                "opening the command menu keeps the live focus slot and held trigger state")) return false;
+            runtime->visibility_context_.window_focus = native_window_focus::other;
+            if (!check(runtime->CrossbarSettings().allowed_menu_slot == 0 && !runtime->ActionBarsInputAvailable(),
+                "an unrelated native menu keeps its own controls")) return false;
+        }
         if (!check(ui::color_picker::ParseHex("#12ab34") == 0xFF12AB34 &&
             ui::color_picker::ParseHex("12AB3480") == 0x8012AB34 &&
             !ui::color_picker::ParseHex("#xyzxyz") && !ui::color_picker::ParseHex("#12345"),
             "hex colors accept RGB/RGBA with optional # and reject invalid input")) return false;
         auto runtime = std::make_unique<hud_runtime>(); auto& hud = *runtime;
+        const auto japanese = reinterpret_cast<HKL>(0x04110411u);
+        const auto english = reinterpret_cast<HKL>(0x04090409u);
+        const auto chatOpen = static_cast<uint8_t>(Ashita::ChatInputOpenStatus::OpenedChat);
+        if (!check(!hud.UpdateNativeChatIme(chatOpen, english) && hud.UpdateNativeChatIme(chatOpen, japanese) &&
+            hud.UpdateNativeChatIme(chatOpen, english) && !hud.UpdateNativeChatIme(0, japanese) &&
+            !hud.UpdateNativeChatIme(chatOpen, english) && !hud.UpdateNativeChatIme(0x21, japanese),
+            "Japanese IME stays native until the chat editor closes and ignores other editors")) return false;
+        for (const auto mode : {213u, 214u, 215u, 216u})
+            if (!check(ChatHistoryMatches(static_cast<size_t>(chat_history_tab::ls2), mode, 1) &&
+                !ChatHistoryMatches(static_cast<size_t>(chat_history_tab::ls1), mode, 1),
+                "expanded Linkshell 2 includes all four LS2 chat modes")) return false;
         hud.editing_ = true; hud.config_.bounds = {40, 40, 1000, 600};
         hud.config_.module = &hud.player_;
         auto& color = hud.player_.Settings().hp_color;
@@ -53,6 +86,14 @@ namespace xiui
         hud.chat_.HandleControllerAction(controller_action::confirm, false, hud.design_system_);
         if (!check(hud.chat_.HistoryExpanded() && std::all_of(hud.chat_.history_view_.scroll.begin(), hud.chat_.history_view_.scroll.end(), [](size_t value) { return value == 0; }),
             "each expanded-history opening starts at newest messages for every history tab")) return false;
+        const auto savedTransform = hud.chat_.State().transform;
+        hud.chat_.State().transform = ui::hud_transform::At(20, 800, .75f, .75f);
+        hud.chat_.SetHistoryViewport({0, 0, 1600, 900});
+        const auto log = hud.chat_.HistoryLayout(hud.design_system_).log;
+        if (!check(log.y < 0 && hud.chat_.LogClip(log).height == log.height && hud.chat_.LogClip(log, 0.0f).height == -log.y,
+            "scaled history retains every row unless a real completion panel covers it")) return false;
+        hud.chat_.State().transform = savedTransform;
+        hud.chat_.SetHistoryViewport({0, 0, 1600, 900});
         hud.chat_.HandleControllerAction(controller_action::cancel, false, hud.design_system_);
         hud.SuspendWindowInput(); hud.UpdateControllerFocus();
         if (!check(hud.chat_.HistoryFocused(), "window selector survives foreground loss")) return false;
@@ -135,6 +176,9 @@ namespace xiui
         if (!check(!hud.ChatFocused() && hud.KeyboardInputState() == 0 &&
             (hud.NativeHudHiddenMask() & NativeHudBit(native_hud_element::chatlog)) == 0 && hud.game_hud_.HiddenMask() == savedMask,
             "an active native full log releases XIUI+ input and remains visible without changing saved HUD preferences")) return false;
+        hud.SuspendWindowInput();
+        if (!check((hud.NativeHudHiddenMask() & NativeHudBit(native_hud_element::chatlog)) != 0,
+            "a background full log respects the hidden native chat log preference")) return false;
         focus("playermo");
         if (!check(hud.KeyboardInputState() == (keyboard_capture_cycle | keyboard_capture_numpad_cycle) && hud.NativeHudHiddenMask() == savedEffectiveMask,
             "closing the native log restores ordinary keyboard entry and the configured HUD mask")) return false;
@@ -156,6 +200,27 @@ namespace xiui
         hud.HandleController({controller_action::confirm, controller_backend::xinput, 0, true, false, false, 2});
         if (!check(hud.chat_.HistoryExpanded(), "chat can expand while the native combat/menu UI remains open")) return false;
         hud.HandleController({controller_action::cancel, controller_backend::xinput, 0, true, false, false, 3});
+        if (!check((hud.ControllerInputState() & controller_native_cancel) != 0 &&
+            !hud.HandleController({controller_action::cancel, controller_backend::xinput, 0, true, false, false, 4}),
+            "compact mirrored chat leaves the next Cancel to the native menu")) return false;
+        const auto key = [&](const WPARAM value, const LPARAM flags = 0) {
+            return hud.HandleChatKey(value, flags, false, true, false, 0);
+        };
+        if (!check(key(VK_RETURN) && hud.chat_.HistoryExpanded() && hud.HandleKey(VK_RETURN, static_cast<LPARAM>(0xC0000000u), false) &&
+            KeyboardCapturesScan(hud.KeyboardInputState(), 0x01) && key(VK_ESCAPE) && !hud.chat_.HistoryExpanded() &&
+            key(VK_ESCAPE, 0x40000000) && hud.chat_.HistoryFocused(), "one held Escape only collapses expanded history")) return false;
+        if (!check(!KeyboardCapturesScan(hud.KeyboardInputState(), 0x01) && !KeyboardCapturesScan(hud.KeyboardInputState(), 0x4E) &&
+            KeyboardCapturesScan(hud.KeyboardInputState(), 0x1C) && !key(VK_ESCAPE) && !hud.ChatFocused(),
+            "a fresh Escape dismisses the native selector as well as the compact log")) return false;
+        focus("menuwind");
+        if (!check(!key(VK_RETURN) && !hud.ChatFocused(), "the next Enter operates the main menu")) return false;
+        auto& player = const_cast<party_member&>(hud.party_source_.Members()[0]);
+        player.active = player.buffs_known = true; player.id = 50; player.buffs = {33}; player.buff_count = 1;
+        hud.keyboard_window_focus_ = true;
+        focus("buff");
+        if (!check(hud.buffs_.ControllerFocused() && !KeyboardCapturesScan(hud.KeyboardInputState(), 0x01) &&
+            !key(VK_ESCAPE) && !hud.buffs_.ControllerFocused(), "one Escape leaves both mirrored Buffs and native status selection")) return false;
+        focus("logwindo");
         hud.SuspendWindowInput(); focus("equip");
         if (!check(hud.chat_.HistoryFocused(), "foreground resume preserves the selector if native focus changed while inactive")) return false;
         focus("itemctrl");

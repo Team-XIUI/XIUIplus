@@ -130,6 +130,13 @@ namespace
             native.Bind(legacy ? 69 : 70, &native_fixture::Target);
             target->SetTarget(200, true);
             Check(native.value == 300, "target selection preserves its arguments and calling convention");
+            native.Bind(22, &native_fixture::Number);
+            native.value = 1;
+            Check(target->IsLockedOn(), "target lock uses the target manager in both SDK layouts");
+            native.value = 4;
+            Check(target->IsLockedOn(), "camera lock survives entering subtarget selection");
+            native.value = 2;
+            Check(!target->IsLockedOn(), "unrelated target flags do not indicate a lock");
         }
         Check(!xiui::ashita::View(static_cast<const IParty*>(nullptr)), "compatibility views preserve null availability");
     }
@@ -148,6 +155,9 @@ namespace
         Check(mouse.Normalize(WM_MOUSEMOVE, 0, 0, 0, 50 + grace) == 0 && mouse.Lost() == MK_LBUTTON, "a corroborated lost release cancels the gesture after the grace period");
         Check(mouse.Normalize(WM_RBUTTONDOWN, 0, 0, 0, 400) == MK_RBUTTON, "camera button presses are tracked independently");
         const auto wheel = MAKEWPARAM(0, static_cast<WORD>(-WHEEL_DELTA));
+        const auto cursor = xiui::mouse_input::ClientPoint(MAKELPARAM(1500, 180));
+        Check(cursor.x == 1500 && cursor.y == 180 && xiui::mouse_input::ClientPoint(MAKELPARAM(-8, 180)).x == -8,
+            "wheel callbacks retain the signed client position used by minimap hover");
         Check(mouse.Normalize(WM_MOUSEWHEEL, wheel, MK_RBUTTON, MK_CONTROL, 410) == (wheel | MK_RBUTTON | MK_CONTROL), "wheel sign and held buttons survive normalization");
         Check(mouse.Normalize(WM_XBUTTONDOWN, MAKEWPARAM(0, XBUTTON2), MK_RBUTTON, 0, 420) == (MAKEWPARAM(0, XBUTTON2) | MK_RBUTTON | MK_XBUTTON2), "X button identity stays in the high word");
         mouse.Reset();

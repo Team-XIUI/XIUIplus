@@ -416,7 +416,7 @@ namespace xiui
             this->state_.reference_width = static_cast<float>(resolution[0]);
             this->state_.reference_height = static_cast<float>(resolution[1]);
         }
-        const auto previous = this->windows_;
+        auto previous = this->windows_;
         const size_t previousCount = this->window_count_;
         this->window_count_ = 0; this->state_.windows = {};
         for (size_t index = 0; index < native_window_count; ++index)
@@ -431,11 +431,18 @@ namespace xiui
             if (!Read(primitive + 0x52, current)) return;
             auto& value = this->windows_[this->window_count_++];
             value = {primitive, owner, resource, current, current, false, index, open};
+            auto& saved = this->pending_restore_[index];
+            if (saved.moved && saved.primitive == primitive && saved.owner == owner && saved.resource == resource && saved.applied == current)
+            {
+                value = saved;
+                value.open = open;
+            }
+            saved = {};
             for (size_t old = 0; old < previousCount; ++old)
-                if (previous[old].primitive == primitive)
+                if (previous[old].primitive == primitive && previous[old].owner == owner && previous[old].resource == resource)
                 {
-                    if (previous[old].owner == owner && previous[old].resource == resource && previous[old].window == index) { value = previous[old]; value.open = open; }
-                    // The client reuses these objects; the next window must not inherit the last one's offset as its own position.
+                    if (previous[old].window == index) { value = previous[old]; value.open = open; }
+                    // The client can reuse a live object for a different page.
                     else if (previous[old].moved && current == previous[old].applied &&
                         Reposition(this->reposition_, primitive, previous[old].original[0], previous[old].original[1]))
                     {
@@ -448,8 +455,8 @@ namespace xiui
             this->ObservePosition(value, current);
             if (!value.moved) value.original = current;
         };
-        std::array<uintptr_t, 256> visited{};
-        size_t visitedCount{};
+        std::array<uintptr_t, 256> visited{}, removedPrimitives{};
+        size_t visitedCount{}, removedCount{};
         while (node != 0 && visitedCount < visited.size() && this->window_count_ < this->windows_.size())
         {
             if (std::find(visited.begin(), visited.begin() + visitedCount, node) != visited.begin() + visitedCount) break;
@@ -458,23 +465,27 @@ namespace xiui
             uint8_t removed{}, closed{};
             if (!Read(node, next) || !Read(node + 0x10, primitive) || !Read(node + 0x14, removed)) break;
             node = next;
+            if (removed) { removedPrimitives[removedCount++] = primitive; continue; }
             std::array<char, 16> name{};
             std::array<int16_t, 4> frame{};
             std::array<int16_t, 2> current{};
-            if (removed || !Read(primitive + 0x70, closed) || !Read(primitive + 4, resource) ||
+            if (!Read(primitive + 0x70, closed) || !Read(primitive + 4, resource) ||
                 !Read(resource + 0x46, name) || !Read(primitive + 0xC, owner) || !Read(owner + 8, attached) || attached != primitive ||
                 !Read(primitive + 0x3A, frame) || frame[2] <= frame[0] || frame[3] <= frame[1] || !Read(primitive + 0x52, current)) continue;
             if (closed)
             {
                 for (size_t old = 0; old < previousCount; ++old)
                     if (previous[old].moved && previous[old].primitive == primitive && previous[old].owner == owner && previous[old].resource == resource)
-                    { auto closing = previous[old]; this->MoveWindow(closing, true); break; }
+                    { this->MoveWindow(previous[old], true); break; }
                 continue;
             }
             const size_t index = this->WindowIndex(owner, name);
             if (index >= native_window_count) continue;
             keep(primitive, owner, resource, index, true);
         }
+        const auto removedFromList = [&](const uintptr_t primitive) {
+            return std::find(removedPrimitives.begin(), removedPrimitives.begin() + removedCount, primitive) != removedPrimitives.begin() + removedCount;
+        };
         // HUD and closed menu owners need not belong to the active menu list.
         for (size_t index = 0; index < native_window_count; ++index)
         {
@@ -482,7 +493,7 @@ namespace xiui
             uintptr_t owner{}, primitive{}, attached{}, resource{};
             uint8_t closed{};
             std::array<int16_t, 4> frame{};
-            if (!Read(slot, owner) || owner == 0 || !Read(owner + 8, primitive) || primitive == 0 ||
+            if (!Read(slot, owner) || owner == 0 || !Read(owner + 8, primitive) || primitive == 0 || removedFromList(primitive) ||
                 !Read(primitive + 0xC, attached) || attached != owner || !Read(primitive + 4, resource) || resource == 0 ||
                 !Read(primitive + 0x70, closed) || !Read(primitive + 0x3A, frame) || frame[2] <= frame[0] || frame[3] <= frame[1]) continue;
             if (std::any_of(this->windows_.begin(), this->windows_.begin() + this->window_count_, [&](const auto& value) { return value.primitive == primitive; })) continue;
@@ -500,14 +511,14 @@ namespace xiui
                     native_hud_window_count + static_cast<size_t>(native_dialog::main_menu), true);
         }
         menu submitted{};
-        if (pending != 0 && this->ReadWindow(pending, submitted))
+        if (pending != 0 && !removedFromList(pending) && this->ReadWindow(pending, submitted))
             keep(submitted.primitive, submitted.owner, submitted.resource, submitted.window, submitted.open);
-        // A moved window that leaves the list returns to the game's position, so it cannot come back offset.
+        // A vanished primitive may already be freed. Restore only if the same window returns still offset.
         for (size_t old = 0; old < previousCount; ++old)
         {
             if (!previous[old].moved || std::any_of(this->windows_.begin(), this->windows_.begin() + this->window_count_,
-                [&](const auto& value) { return value.primitive == previous[old].primitive; })) continue;
-            auto leaving = previous[old]; this->MoveWindow(leaving, true);
+                [&](const auto& value) { return value.primitive == previous[old].primitive || value.window == previous[old].window; })) continue;
+            this->pending_restore_[previous[old].window] = previous[old];
         }
         std::array<std::array<int, 4>, native_window_count> native{};
         native.fill({32000, 32000, -32000, -32000});
@@ -661,7 +672,7 @@ namespace xiui
         // Restore only panels still present in the live list, never cached freed objects.
         this->Update({});
         this->module_ = this->manager_ = this->config_slot_ = this->reposition_ = this->draw_method_ = 0;
-        this->window_count_ = 0; this->windows_ = {}; this->hud_slots_ = {}; this->dialog_slots_ = {}; this->drawn_ = {}; this->chat_shifts_ = {};
+        this->window_count_ = 0; this->windows_ = {}; this->pending_restore_ = {}; this->hud_slots_ = {}; this->dialog_slots_ = {}; this->drawn_ = {}; this->chat_shifts_ = {};
         this->module_size_ = 0; this->state_ = {}; this->layout_ = {};
         this->editing_ = this->replay_pending_ = this->replaying_ = this->prepare_pending_ = false; this->submitted_ = {}; this->last_submitted_ = {};
         this->DestroyEditorMain();

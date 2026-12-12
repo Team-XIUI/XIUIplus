@@ -13,6 +13,13 @@ namespace xiui
     enum class action_scope : uint8_t { global, shared_subjob, job_subjob };
     enum class action_subjob_set : uint8_t { unavailable, shared, separate };
 
+    inline constexpr auto DefaultActionTarget(action_kind kind, uint16_t targets = 0) -> const char*
+    {
+        constexpr uint16_t self = 0x01;
+        if (kind == action_kind::item) return targets == 0 || (targets & self) != 0 ? "<me>" : "<t>";
+        return targets == self ? "<me>" : "<t>";
+    }
+
     struct native_macro_ref
     {
         uint8_t book{1}, set{1}, slot{1};
@@ -77,6 +84,7 @@ namespace xiui
         std::string name{}, icon{};
         uint32_t mp{}, tp{}, timer{};
         bool learned{};
+        uint16_t targets{};
     };
 
     struct action_availability

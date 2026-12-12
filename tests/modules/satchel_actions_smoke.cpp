@@ -169,6 +169,9 @@ namespace xiui
             Check(actions.Busy(), "both bag changes still require the inventory completion acknowledgment");
             Acknowledge(actions, 1u << 0); actions.Observe(moved, 2310);
             Check(actions.Busy(), "completion must include both affected bags");
+            auto unloaded = moved; unloaded.bags[5].ready = false;
+            Acknowledge(actions, (1u << 0) | (1u << 5)); actions.Observe(unloaded, 2315);
+            Check(actions.Busy(), "stale contents of an unloaded destination cannot confirm a transfer");
             Acknowledge(actions, (1u << 0) | (1u << 5)); actions.Observe(moved, 2320);
             Check(!actions.Busy() && actions.Outcome() == satchel_action_outcome::observed, "a complete two-sided transfer is released immediately after acknowledgment");
             start(satchel_action::move); Acknowledge(actions); actions.Observe(partial, 2400);

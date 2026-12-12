@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <optional>
@@ -80,5 +81,15 @@ namespace xiui::resources
             }
         }
         return result;
+    }
+
+    inline auto DecodeStatusIcon(std::span<const uint8_t> data) -> std::optional<item_icon_bitmap>
+    {
+        auto image = DecodeItemIcon(data);
+        // Native DAT icons use 0x80 for opaque. Some replacements already use full-range alpha.
+        if (image && (*std::max_element(image->pixels.begin(), image->pixels.end()) >> 24) == 128)
+            for (auto& pixel : image->pixels)
+                pixel = (pixel & 0xFFFFFF) | ((((pixel >> 24) * 255 + 64) / 128) << 24);
+        return image;
     }
 } // namespace xiui::resources

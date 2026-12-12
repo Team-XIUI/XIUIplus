@@ -27,7 +27,7 @@ namespace xiui
     inline constexpr std::array<int, 8> weather_elements{0, 2, 1, 3, 4, 5, 6, 7};
     inline auto WeatherElement(const int weather) -> int { return weather >= 4 && weather < 20 ? weather_elements[(weather - 4) / 2] : -1; }
 
-    struct compass_point { float x{}, y{}; uint32_t color{0xFFFFFFFF}; bool selected{}; };
+    struct compass_point { float x{}, y{}; uint32_t color{0xFFFFFFFF}; bool selected{}, wide_scan{}; };
     struct world_state
     {
         bool time_valid{}, weather_valid{}, heading_valid{}, compass_rotation_valid{};

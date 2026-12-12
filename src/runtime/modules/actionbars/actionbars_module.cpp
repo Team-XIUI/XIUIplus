@@ -727,6 +727,7 @@ namespace xiui
             this->library_draft_ = !source.macro_id.empty();
         }
         else this->draft_ = {};
+        this->draft_auto_target_ = this->draft_.Empty();
         this->draft_pet_ = this->store_ && this->store_->PetAware(this->selected_.surface, this->selected_.bar) && !this->store_->Context().pet.empty();
         this->line_scroll_ = 0; this->dialog_ = dialog::editor; this->focused_control_ = command_kind;
         this->SetWindowFocused(true);
@@ -786,7 +787,7 @@ namespace xiui
             if (this->only_learned_ && !entry.learned && entry.kind != action_kind::item && entry.kind != action_kind::equip) continue;
             if (!query.empty() && Lower(entry.name).find(query) == std::string::npos && std::to_string(entry.id) != query) continue;
             action_slot action; action.kind = entry.kind; action.id = entry.id; action.name = entry.name;
-            action.icon = entry.icon;
+            action.icon = entry.icon; action.target = DefaultActionTarget(entry.kind, entry.targets);
             this->PrepareAction(action);
             if (this->store_)
             {
@@ -821,6 +822,7 @@ namespace xiui
         this->draft_ = this->store_->ExpandMacro(source); this->draft_.macro_id = source.macro_id;
         this->library_edit_ = this->library_draft_ = true; this->line_scroll_ = 0; this->dialog_ = dialog::editor;
         this->editor_options_ = this->editor_recast_ = false; this->editor_new_ = source.macro_id.empty();
+        this->draft_auto_target_ = this->editor_new_;
         this->focused_control_ = command_kind; this->message_.clear(); this->SetWindowFocused(true); return true;
     }
     auto actionbars_module::CloseLibraryEditor(void) -> void
@@ -844,7 +846,7 @@ namespace xiui
         this->RememberLibrary();
         this->editor_options_ = this->editor_recast_ = false; this->editor_new_ = true;
         this->library_edit_ = libraryOnly; this->library_draft_ = libraryOnly || kind == action_kind::macro;
-        this->draft_ = {}; this->draft_.kind = kind; this->draft_.target = "<t>";
+        this->draft_ = {}; this->draft_.kind = kind; this->draft_.target = DefaultActionTarget(kind); this->draft_auto_target_ = true;
         if (kind == action_kind::macro || kind == action_kind::command) this->draft_.lines = {""};
         if (kind == action_kind::equip) this->draft_.equipment_slot = "main";
         this->line_scroll_ = 0; this->dialog_ = dialog::editor; this->focused_control_ = command_kind;
@@ -908,7 +910,7 @@ namespace xiui
         else if (id == field_icon_query) { this->icon_query_ = std::move(value); this->RebuildIconResults(); }
         else if (id == field_name) { if (this->dialog_ == dialog::name) this->name_value_ = std::move(value); else if (value != this->draft_.name) { this->draft_.name = std::move(value); this->draft_.id = 0; } }
         else if (id == field_label) this->draft_.label = std::move(value);
-        else if (id == field_target) this->draft_.target = std::move(value);
+        else if (id == field_target) { this->draft_.target = std::move(value); this->draft_auto_target_ = false; }
         else if (id == field_icon) this->draft_.icon = std::move(value);
         else if (id == field_recast) { this->draft_.recast_name = Trim(std::move(value)); this->draft_.recast_id = Numeric(this->draft_.recast_name); if (this->draft_.recast_id) this->draft_.recast_name.clear(); }
         else if (id == field_path) { this->import_path_ = std::move(value); this->import_preview_ = {}; }
@@ -924,7 +926,20 @@ namespace xiui
     auto actionbars_module::CommitField(void) -> void
     {
         if (!this->input_.Focused()) return;
-        this->SetFieldValue(this->editing_field_, this->input_.Editor().Text()); this->input_.Cancel(); this->editing_field_ = 0;
+        this->SetFieldValue(this->editing_field_, this->input_.Editor().Text());
+        if (this->editing_field_ == field_name && this->dialog_ == dialog::editor && this->draft_auto_target_ && this->draft_.id == 0 && this->executor_)
+        {
+            const auto kind = this->draft_.kind;
+            if (kind == action_kind::item || kind == action_kind::spell || kind == action_kind::ability || kind == action_kind::pet)
+            {
+                const auto name = Lower(Trim(this->draft_.name));
+                this->draft_.target = DefaultActionTarget(kind);
+                for (const auto& entry : this->executor_->Catalog(this->core_))
+                    if (entry.kind == kind && Lower(entry.name) == name)
+                    { this->draft_.target = DefaultActionTarget(kind, entry.targets); break; }
+            }
+        }
+        this->input_.Cancel(); this->editing_field_ = 0;
     }
     auto actionbars_module::NamePalette(const int action) -> void
     {
@@ -943,6 +958,8 @@ namespace xiui
         if (!stream) { this->Notice("The local file could not be read completely."); return; }
         this->import_preview_ = PreviewActionImport(text, this->import_path_);
         if (!this->import_preview_.Valid()) this->Notice(this->import_preview_.error.empty() ? "No supported action assignments were found." : this->import_preview_.error);
+        else if (this->shared_expanded_ && this->import_preview_.HasOrderedBanks())
+            this->import_preview_.warnings.insert(this->import_preview_.warnings.begin(), i18n::Text("Turn off Shared expanded bank to use separate trigger orders."));
     }
     auto actionbars_module::Mapping(void) -> controller_crossbar_mapping&
     { return this->setup_backend_ == 0 ? this->controller_settings_.xinput : this->controller_settings_.direct_input; }
@@ -1110,6 +1127,7 @@ namespace xiui
         case command_kind:
             this->draft_.kind = static_cast<action_kind>((std::max(1, static_cast<int>(this->draft_.kind)) - 1 + adjustment + 9) % 9 + 1);
             this->draft_.id = 0;
+            if (this->draft_auto_target_) this->draft_.target = DefaultActionTarget(this->draft_.kind);
             if ((this->draft_.kind == action_kind::macro || this->draft_.kind == action_kind::command) && this->draft_.lines.empty()) this->draft_.lines.push_back("");
             break;
         case command_target:
@@ -1117,7 +1135,7 @@ namespace xiui
             const auto current = std::find(std::begin(targets), std::end(targets), this->draft_.target);
             const auto count = static_cast<int>(std::size(targets));
             const auto index = current == std::end(targets) ? 0 : static_cast<int>(current - std::begin(targets));
-            this->draft_.target = targets[(index + adjustment + count) % count]; break;
+            this->draft_.target = targets[(index + adjustment + count) % count]; this->draft_auto_target_ = false; break;
         }
         case command_equipment:
         {
@@ -2012,10 +2030,10 @@ namespace xiui
             {
                 const auto summary = i18n::Format("%zu actions / %zu macros / %zu new palettes", this->import_preview_.actions, this->import_preview_.macros.size(), this->import_preview_.palettes.size());
                 controls.Text(summary.c_str(), {bounds.x + 16, y, bounds.width - 32, 26}, managementText); y += 32;
-                for (const auto& palette : this->import_preview_.palettes)
-                { if (y > bounds.y + bounds.height - 130) break; controls.Text(palette.name.c_str(), {bounds.x + 24, y, bounds.width - 48, 24}, captionText); y += 24; }
                 for (const auto& warning : this->import_preview_.warnings)
                 { if (y > bounds.y + bounds.height - 106) break; controls.Text(warning.c_str(), {bounds.x + 16, y, bounds.width - 32, 24}, captionText); y += 24; }
+                for (const auto& palette : this->import_preview_.palettes)
+                { if (y > bounds.y + bounds.height - 106) break; controls.Text(palette.name.c_str(), {bounds.x + 24, y, bounds.width - 48, 24}, captionText); y += 24; }
             }
             else controls.Text(i18n::Text("Choose an XIUI, tHotBar or tCrossBar Lua data file.\nImports actions, macros and palettes only.\nYour HUD layout, appearance and controller settings are kept."), {bounds.x + 16, y, bounds.width - 32, 88}, managementText);
         }

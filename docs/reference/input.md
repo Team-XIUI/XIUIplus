@@ -65,6 +65,8 @@ Deliberate controller browsing of Buffs/Debuffs keeps its focus frame and naviga
 
 Within local Buffs/Debuffs, Confirm/A or Enter requests removal only for a client-marked cancellable effect. Navigation/hover never removes effects, held Confirm does not repeat, and Cancel/B exits browsing. Remote status inspection stays read-only.
 
+When XIUI+ mirrors the game's compact log or status selector, Escape returns the native selector to the previous window too. A native menu's mapped Cancel stays with that selector. Expanded history owns the first Escape or Cancel to collapse the log. The next fresh press can return to the menu. A selector opened solely by XIUI+ keeps Cancel.
+
 ## Chat handoff
 
 Composition, compact focus and expanded history are distinct. Preserve channel, recipient, draft and caret when adopting native slash/tell/Full-keyboard input; opening chat does not send it. Alt+R/Ctrl+R use one reply cycle. Enter sends once and remains owned through release. Native CHAT activation keeps its own initiating Enter release before handoff.

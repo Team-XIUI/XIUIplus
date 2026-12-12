@@ -304,7 +304,7 @@ namespace xiui
         float crossbar_delay_{5}, crossbar_fade_{0.15f}, crossbar_alpha_{1};
         uint64_t last_trigger_{}, visibility_updated_{};
         bool library_draft_{}, library_edit_{}, library_assignment_{};
-        bool editor_options_{}, editor_recast_{}, editor_new_{};
+        bool editor_options_{}, editor_recast_{}, editor_new_{}, draft_auto_target_{};
         bool settings_changed_{}, binding_capture_{}, inactive_{true}, prompts_{true}, allow_native_keys_{}, only_learned_{true}, draft_pet_{}, scrolling_{};
         bool placing_{}, crossbar_preview_{}, trigger_controls_{true};
         bool crossbar_animations_{true};

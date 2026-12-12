@@ -14,7 +14,15 @@ The slot maps come from the official [4.16 SDK](https://github.com/AshitaXI/Ashi
 
 The 4.16 party interface does not expose remote master levels. XIUI+ leaves those unavailable fields at zero and resolves the local player's master level from the older player API. Keyboard binding signatures and outgoing-packet callback signatures also changed, but XIUI+ does not call those incompatible methods. The mouse, keyboard-state and controller callback registrations used by XIUI+ retain their signatures.
 
+## Target data
+
+If a retail update leaves Ashita reading stale target data, the game can appear to have a permanent target selection. The guard adapted from [repli-a’s PR #24](https://github.com/Team-XIUI/XIUIplus/pull/24) checks the SDK’s main target index and subtarget flag. An index above 65535 or a flag outside 0–1 invalidates the selection, including pending callbacks. The crossbar, controller and configuration windows then remain usable. XIUI+ warns once after login and `/xiuiplus actionbars status` reports the ignored selection.
+
+Update Ashita to restore reliable target data. Until then, the Target bar may be empty, XIUI+ cannot identify a genuine subtarget, and HUD clicks cannot change targets. Satchel and Treasure Pool retain their menu checks, but Ashita’s menu flag may also be stale. A timed macro stops after a line requiring target selection because XIUI+ cannot confirm when the selection ends.
+
 ## Mouse boundary
+
+Ashita supplies client coordinates for all mouse callbacks, including wheel messages. Pass those coordinates directly to HUD hit tests. Only positions polled with `GetCursorPos` need conversion from screen space.
 
 [mouse_input.hpp](../../src/shared/mouse_input.hpp) normalizes Ashita callbacks before runtime routing. Ashita 4.3.2.1 passes zero `wParam` on button messages, so callback data cannot be relied on for held buttons. Button messages establish press/release state; held flags on movement are trusted only after the host has sent them. `GetAsyncKeyState` reports physical buttons (mapped here for swapped buttons), runs ahead of queued messages and may never observe a press. Polling therefore recovers a missing release only after it saw that press and then reported release for `mouse_release_grace_ms`; it never starts an action or ends an uncorroborated drag. Shift/Ctrl are read separately, and wheel/X-button data keep their high word. Foreground suspension clears the observed button history.
 

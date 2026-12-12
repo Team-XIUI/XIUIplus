@@ -46,6 +46,17 @@ namespace xiui
             this->controller_surface_ == controller_surface::chat2 || this->controller_surface_ == controller_surface::buffs || this->controller_surface_ == controller_surface::debuffs;
     }
 
+    auto hud_runtime::NativeWindowCancel(void) const -> bool
+    {
+        if (this->SetupVisible() || this->editing_ || this->chat_.Focused() ||
+            this->chat_.HistoryExpanded() || this->chat_second_.HistoryExpanded()) return false;
+        const auto focus = this->visibility_context_.window_focus;
+        return (focus == native_window_focus::chat && this->chat_.HistoryFocused()) ||
+            (focus == native_window_focus::chat2 && this->chat_second_.HistoryFocused()) ||
+            (focus == native_window_focus::statuses &&
+                (this->controller_surface_ == controller_surface::buffs || this->controller_surface_ == controller_surface::debuffs));
+    }
+
     // Without an XIUI+ chat window, the shown native log is the controller cycle's chat stop.
     auto hud_runtime::ControllerNativeCycle(void) const -> bool
     {
@@ -144,6 +155,7 @@ namespace xiui
         if (!this->visible_ || this->ControllerNativeBusy()) return revision;
         uint32_t state = revision | static_cast<uint32_t>(this->ControllerCapture());
         if (this->ControllerNativeCycle()) state |= controller_native_cycle;
+        if (this->native_window_cycle_ && this->NativeWindowCancel()) state |= controller_native_cancel;
         if ((this->controller_surface_ == controller_surface::party || this->controller_surface_ == controller_surface::satchel || this->controller_surface_ == controller_surface::treasure) && this->ControllerSurfaceVisible()) state |= controller_party_input;
         state |= ControllerEntryBit(controller_action::focus);
         if ((this->ContextVisible(this->chat_) && this->chat_.WindowVisible()) ||
@@ -157,10 +169,11 @@ namespace xiui
     {
         if (this->KeyboardFocused()) return keyboard_capture_all;
         if (!this->visible_ || this->editing_ || this->ControllerNativeBusy() || !this->GameWindowFocused()) return 0;
+        const auto native = (this->NativeWindowCancel() ? keyboard_native_cancel : 0) | (this->NativeWindowCycle() ? keyboard_native_cycle : 0);
         if ((this->ContextVisible(this->chat_) && this->chat_.HistoryFocused()) ||
-            (this->ContextVisible(this->chat_second_) && this->chat_second_.HistoryFocused())) return keyboard_capture_history;
+            (this->ContextVisible(this->chat_second_) && this->chat_second_.HistoryFocused())) return keyboard_capture_history | native;
         if ((this->controller_surface_ == controller_surface::buffs || this->controller_surface_ == controller_surface::debuffs) &&
-            this->ControllerSurfaceVisible()) return keyboard_capture_status;
+            this->ControllerSurfaceVisible()) return keyboard_capture_status | native;
         const bool cycleAvailable = (this->ContextVisible(this->chat_) && this->chat_.WindowVisible()) ||
             (this->ContextVisible(this->chat_second_) && this->chat_second_.WindowVisible()) ||
             (this->ContextVisible(this->buffs_) && this->buffs_.ShouldRender({})) ||
@@ -340,7 +353,7 @@ namespace xiui
         const auto* memory = this->core_ != nullptr ? this->core_->GetMemoryManager() : nullptr;
         const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
         const auto entity = memory != nullptr ? xiui::ashita::View(memory->GetEntity()) : nullptr;
-        if (target == nullptr || entity == nullptr || id == 0 || index == 0 || index >= entity->GetEntityMapSize() ||
+        if (!NativeTargetPlausible(target) || entity == nullptr || id == 0 || index == 0 || index >= entity->GetEntityMapSize() ||
             entity->GetServerId(index) != id || (entity->GetRenderFlags0(index) & 0x200) == 0 ||
             (entity->GetRenderFlags0(index) & 0x4000) != 0) return false;
         target->SetTarget(index, false);
@@ -399,6 +412,7 @@ namespace xiui
         if (!this->visible_ || this->ControllerNativeBusy()) { this->ReleaseControllerFocus(); return false; }
         if (!event.pressed || event.action == controller_action::none) return captured;
         if (event.action == controller_action::cycle_window && this->ControllerNativeCycle()) return false;
+        if (event.action == controller_action::cancel && this->native_window_cycle_ && this->NativeWindowCancel()) return false;
         if (event.backend != controller_backend::none) this->keyboard_window_focus_ = false;
         if (event.repeated && event.action != controller_action::up && event.action != controller_action::down &&
             event.action != controller_action::left && event.action != controller_action::right) return captured;
@@ -701,6 +715,11 @@ namespace xiui
             this->controller_surface_ == controller_surface::debuffs || this->controller_surface_ == controller_surface::pet_status)
         {
             focus = this->ControllerStatusBounds();
+            if (!this->general_.ShowStatusHelp() && this->controller_hint_.empty())
+            {
+                if (focus.width > 0 && focus.height > 0) this->design_system_.DrawFocusFrame(focus, this->general_.FocusStyle());
+                return;
+            }
             prompt = this->controller_surface_ == controller_surface::buffs || this->controller_surface_ == controller_surface::debuffs ?
                 "Directions: status effect   Confirm: remove cancellable effect   Cancel: back" : "Directions: status effect   Cancel: back";
         }

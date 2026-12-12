@@ -1,10 +1,29 @@
 #pragma once
 
+#include "world_state.hpp"
+
 #include <cstdint>
 #include <optional>
 
 namespace xiui
 {
+    // GC_TRACKING_NOW uses the client's X, height, Y coordinate order.
+    struct wide_scan_track
+    {
+        uint32_t state{};
+        float x{}, height{}, y{};
+        uint16_t index{};
+        uint8_t level{}, unused{};
+    };
+
+    inline auto WideScanBearing(const wide_scan_track& track, const float x, const float y) -> std::optional<compass_point>
+    {
+        if (track.state != 1 || track.index == 0) return std::nullopt;
+        const float dx = track.x - x, dy = track.y - y, distance = std::hypot(dx, dy);
+        if (!std::isfinite(distance) || distance <= 0.001f) return std::nullopt;
+        return compass_point{dx / distance, dy / distance, 0xFF2080F0, false, true};
+    }
+
     // Native radar colors and eligibility, independent of entity-name colors.
     inline auto CompassRadarColor(const uint32_t flags, const uint32_t status, const bool monstrosity,
         const bool enemies) -> std::optional<uint32_t>

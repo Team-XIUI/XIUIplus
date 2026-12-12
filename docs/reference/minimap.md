@@ -20,7 +20,7 @@ Bundled artwork covers the Phoenix-era zones. Zones without it (WotG, Adoulin an
 
 **Focused check:** `./scripts/check.ps1 -Name minimap`.
 
-Hovering the visible map claims shared pointer capture for scroll-wheel zoom. Use the same shape/contour hit test for hover and wheel input; captions and transparent corners leave native input available.
+Hovering the visible map claims shared pointer capture for scroll-wheel zoom. Hover and wheel input use the same client coordinates and shape/contour hit test, including in windowed mode. Captions and transparent corners leave native input available.
 
 Markers → Enemies starts enabled and shows living visible monsters within 120 yalms on the current floor. Dots are red, including party/alliance claims; other groups' claims are purple. The selected enemy keeps the same color under its target ring. NPC and enemy collection share one bounded 150 ms scan; dots reuse the existing draw batches.
 

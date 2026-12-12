@@ -1,7 +1,10 @@
 #include "modules/actionbars/action_import.hpp"
 #include "modules/actionbars/action_executor.hpp"
 #include "modules/actionbars/action_resource_names.hpp"
+#include "modules/actionbars/palette_command.hpp"
 #include "native_target.hpp"
+#include "chat/chat_encoding.hpp"
+#include "localization/localization.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -39,6 +42,19 @@ namespace xiui
                 steps[1].command == "/ra <t>" && steps[1].delay == 2000 && steps[2].command == "/echo ready" && steps[2].delay == 1000 &&
                 steps[3].command == "/echo \"Ranged Attack Ready!\"" && steps[3].delay == 0;
         }
+        static auto ItemDuringWait(void) -> bool
+        {
+            action_executor executor; bool timed{};
+            const auto name = [](const action_slot& slot) { return slot.name; };
+            action_slot macro; macro.kind = action_kind::macro; macro.lines.assign(3, "/lastsynth <wait>");
+            executor.pending_ = executor.BeginRun(macro, name, 1000, timed);
+            if (!timed || executor.pending_.size() != 3 || executor.pending_[0].delay != 1000) return false;
+            executor.next_ = 1; executor.due_ = 2000; executor.timeline_running_ = true;
+            action_slot item; item.kind = action_kind::item; item.name = "Potion"; item.target = DefaultActionTarget(item.kind, 1);
+            const auto replacement = executor.BeginRun(item, name, 1500, timed);
+            return !timed && replacement.size() == 1 && replacement[0].command == "/item \"Potion\" <me>" &&
+                replacement[0].mode == 2 && executor.pending_.empty() && executor.next_ == 0 && executor.due_ == 0;
+        }
         static auto TimelineRun(action_executor& executor, size_t dispatched) -> void
         {
             executor.pending_ = {{"/echo one", 3600, false}, {"/echo two", 0, false}}; executor.next_ = dispatched;
@@ -46,6 +62,14 @@ namespace xiui
             executor.timeline_running_ = true; executor.background_ = true;
             executor.Record(1, "/echo one", 1000); if (dispatched == 2) executor.Record(2, "/echo two", 4617);
         }
+        static auto BeginSubtargetWait(action_executor& executor, bool lastLine) -> void
+        {
+            executor.pending_ = {{"/ma \"Cure\" <stpc>", 0, true, 1}, {"/echo next", 0, false, 1}}; if (lastLine) executor.pending_.pop_back();
+            executor.next_ = 1; executor.waiting_subtarget_ = true; executor.saw_subtarget_ = false; executor.due_ = 2000; executor.subtarget_deadline_ = 121000;
+            executor.status_.clear();
+        }
+        static auto WaitSubtarget(action_executor& executor, bool mismatch, bool active, uint64_t now) -> bool { return executor.WaitSubtarget(mismatch, active, now); }
+        static auto Pending(const action_executor& executor) -> size_t { return executor.pending_.size(); }
         static auto UnrelatedWaitToken(void) -> bool
         {
             action_slot slot; slot.kind = action_kind::macro; slot.lines = {"/echo <waiter>"};
@@ -62,6 +86,44 @@ namespace
     { if (!condition) throw std::runtime_error{message}; }
     auto Spell(uint32_t id, std::string name) -> xiui::action_slot
     { xiui::action_slot slot{}; slot.kind = xiui::action_kind::spell; slot.id = id; slot.name = std::move(name); return slot; }
+
+    auto PaletteCommands(void) -> void
+    {
+        using namespace xiui;
+        action_store store;
+        store.SetContext({15, 3, {}});
+        const auto hotbar = action_surface::hotbar, crossbar = action_surface::crossbar;
+        const auto initial = store.ActivePalette(hotbar)->id;
+        const auto ifrit = store.Create("Ifrit Rage"), garuda = store.Create("Garuda 2");
+        const auto cross = store.Create("Ifrit Rage", crossbar);
+        const auto quoted = store.Create("Next", crossbar);
+        const auto japanese = store.Create("召喚");
+        std::vector<action_surface> listed;
+        const auto run = [&](const char* args) {
+            return RunPaletteCommand(store, args, [&](action_surface surface, size_t) { listed.push_back(surface); });
+        };
+        store.Changed();
+        Check(run("ifrit rage") == palette_result::handled && store.ActivePalette(hotbar)->id == ifrit &&
+            store.ActivePalette(crossbar)->id != cross && store.Changed(), "named palette selects the shared hotbars and schedules a save");
+        run("\"Garuda 2\""); run("Ifrit Rage CB");
+        Check(store.ActivePalette(hotbar)->id == garuda && store.ActivePalette(crossbar)->id == cross, "quoted names and crossbar-only selection");
+        run("\"Next\" xb"); run("召喚");
+        Check(store.ActivePalette(crossbar)->id == quoted && store.ActivePalette(hotbar)->id == japanese, "reserved and Japanese names");
+        run("Ifrit Rage all");
+        Check(store.ActivePalette(hotbar)->id == ifrit && store.ActivePalette(crossbar)->id == cross, "named selection across both surfaces");
+        run("first"); run("next"); run("prev crossbar");
+        Check(store.ActivePalette(hotbar)->id == ifrit && store.ActivePalette(crossbar)->id != cross, "first, next and previous respect their targets");
+        run("list");
+        Check(listed == std::vector{hotbar, crossbar}, "list covers both surfaces");
+        store.SetScope(hotbar, 9, action_scope::global);
+        const auto global = store.Create("Global", hotbar, 9);
+        run("Global 10");
+        Check(store.ActivePalette(hotbar, 9)->id == global && store.ActivePalette(hotbar)->id == ifrit, "numbered target uses its own storage");
+        run("previous 1");
+        const auto revision = store.Revision();
+        Check(run("unknown") == palette_result::missing && run("Ifrit Rage 11") == palette_result::usage &&
+            store.ActivePalette(hotbar)->id == initial && store.Revision() == revision, "unknown palette and invalid target preserve selection");
+    }
 
     auto Storage(void) -> void
     {
@@ -252,9 +314,30 @@ return settings;)lua");
             "custom Japanese labels do not replace the executable resource name");
     }
 
+    auto ActionSelection(void) -> void
+    {
+        using namespace xiui;
+        Check(std::string_view{DefaultActionTarget(action_kind::item)} == "<me>" &&
+            std::string_view{DefaultActionTarget(action_kind::item, 5)} == "<me>" &&
+            std::string_view{DefaultActionTarget(action_kind::item, 0x10)} == "<t>", "self-usable items and target-only tools have distinct defaults");
+        Check(std::string_view{DefaultActionTarget(action_kind::ability, 1)} == "<me>" &&
+            std::string_view{DefaultActionTarget(action_kind::ability, 0x20)} == "<t>" &&
+            std::string_view{DefaultActionTarget(action_kind::spell, 5)} == "<t>", "only self-only actions force a self default");
+        Check(action_executor_test::ItemDuringWait(), "starting an item between synths clears both pending macro lines");
+        const auto imported = PreviewActionImport(R"lua(return {
+ hotbarCrossbar = { slotActions={['15:0:palette:Test']={
+    L2R2={ [1]={actionType='pet',action='Assault',target='t'} },
+    R2L2={ [1]={actionType='pet',action='Retreat',target='me'} }
+ }} },
+})lua");
+        Check(imported.Valid() && imported.HasOrderedBanks() && imported.palettes[0].actions.crossbar[2][0].name == "Assault" &&
+            imported.palettes[0].actions.crossbar[3][0].name == "Retreat" && imported.palettes[0].actions.crossbar[6][0].Empty(),
+            "import preview detects separate trigger assignments and keeps the Shared bank independent");
+    }
     auto ExecutionBoundaries(void) -> void
     {
         using namespace xiui;
+        ActionSelection();
         auto spell = Spell(144, "Fire"); spell.target = "<stnpc>";
         Check(ValidateAction(spell).empty(), "native subtarget placeholders are supported");
         Check(action_executor::Commands(spell, "Fire") == std::vector<std::string>{"/ma \"Fire\" <stnpc>"}, "typed actions retain native target syntax");
@@ -400,6 +483,8 @@ return settings;)lua");
             bool action_target{}, subtarget{};
             uint32_t action_id{};
             uintptr_t action_callback{}, cancel_callback{};
+            uint32_t index{};
+            auto GetTargetIndex(uint32_t) const { return this->index; }
             auto GetActionTargetActive() const { return this->action_target; }
             auto GetIsSubTargetActive() const { return this->subtarget; }
             auto GetActionId() const { return this->action_id; }
@@ -457,11 +542,109 @@ return settings;)lua");
         executor.Clear();
         Check(!action_executor_test::NativePalette(executor), "clearing the executor drops transient native macro palette permission");
     }
+
+    auto NativeTargetData(void) -> void
+    {
+        using namespace xiui;
+        struct target_state
+        {
+            uint32_t index{};
+            uint8_t subtarget{}, action_target{};
+            uint32_t action_callback{}, cancel_callback{};
+            auto GetTargetIndex(uint32_t) const { return this->index; }
+            auto GetIsSubTargetActive() const { return this->subtarget; }
+            auto GetActionTargetActive() const { return this->action_target; }
+            auto GetActionCallback() const { return uintptr_t{this->action_callback}; }
+            auto GetCancelCallback() const { return uintptr_t{this->cancel_callback}; }
+        };
+        struct memory_state
+        {
+            target_state target{};
+            bool present{true};
+            auto GetTarget() const { return this->present ? &this->target : nullptr; }
+        } memory;
+        // Invalid index and flag bytes can coexist with apparently active selection callbacks.
+        const target_state stale{UINT32_MAX, 232, 69, 1, 1};
+        memory.target = stale;
+        const auto selection = ReadNativeTargetSelection(memory.GetTarget());
+        Check(selection.mismatch && !NativeTargetSelectionActive(selection) && NativeTargetMismatch(&memory) && !NativeTargetSelectionActive(&memory),
+            "a block the client cannot have written never owns native target selection");
+        for (const auto index : {uint32_t{0}, uint32_t{131}, uint32_t{0x8FF}})
+        {
+            memory.target = stale; memory.target.index = index;
+            Check(NativeTargetMismatch(&memory) && !NativeTargetSelectionActive(&memory), "a subtarget flag above 1 marks the block as mismatched");
+        }
+        memory.target = stale; memory.target.subtarget = 1;
+        Check(NativeTargetMismatch(&memory) && !NativeTargetSelectionActive(&memory), "a main target index above 16 bits marks the block as mismatched");
+        Check(!NativeTargetFlagsActive(&stale) && !NativeTargetFlagsActive(&memory.target), "flags of a block the client cannot have written never close input guards");
+        memory.target = target_state{0x10000};
+        Check(NativeTargetMismatch(&memory), "the first index past 16 bits is a mismatch");
+        memory.target = target_state{131, 2};
+        Check(NativeTargetMismatch(&memory) && !NativeTargetFlagsActive(&memory.target), "a subtarget flag of 2 is a mismatch");
+        memory.present = false;
+        Check(!NativeTargetMismatch(&memory) && !NativeTargetSelectionActive(&memory), "a missing target service is neither mismatched nor selecting");
+        memory.present = true;
+        // Values the client writes: idle, a hard target, the <stpc> cursor (callbacks pending) and a <st> subtarget.
+        const target_state idle{}, targeted{131}, cursor{1024, 0, 1, 1, 1}, subtarget{131, 1, 1, 1, 1};
+        for (const auto& state : {idle, targeted, target_state{0xFFFF}, target_state{0x8FF, 1}})
+        {
+            memory.target = state;
+            Check(!NativeTargetMismatch(&memory) && NativeTargetSelectionActive(&memory) == (state.subtarget != 0),
+                "client-written indices and flags keep their existing selection meaning");
+        }
+        for (const auto& state : {cursor, subtarget})
+        {
+            memory.target = state;
+            Check(!NativeTargetMismatch(&memory) && NativeTargetSelectionActive(&memory), "real target selection still owns native input");
+        }
+        memory.target = cursor; memory.target.action_callback = memory.target.cancel_callback = 0;
+        Check(!NativeTargetSelectionActive(&memory), "completed selection releases native input");
+        Check(!NativeTargetFlagsActive(&idle) && !NativeTargetFlagsActive(&targeted) && NativeTargetFlagsActive(&cursor) && NativeTargetFlagsActive(&subtarget) &&
+            NativeTargetFlagsActive(&memory.target), "client-written subtarget and action-target flags keep closing their input guards");
+
+        action_executor executor;
+        action_executor_test::BeginSubtargetWait(executor, false);
+        Check(action_executor_test::WaitSubtarget(executor, false, false, 1500) && action_executor_test::WaitSubtarget(executor, false, true, 2500) &&
+            !action_executor_test::WaitSubtarget(executor, false, false, 3000) && action_executor_test::Pending(executor) == 2,
+            "a macro waits for client-written target selection to end before its next line");
+        action_executor_test::BeginSubtargetWait(executor, false);
+        Check(action_executor_test::WaitSubtarget(executor, selection.mismatch, NativeTargetSelectionActive(selection), 1500) && action_executor_test::Pending(executor) == 0 &&
+            executor.Status() == "Macro stopped after target selection because Ashita reported invalid target data.",
+            "a macro stops after its target line when the target data cannot show the selection ending");
+        action_executor_test::BeginSubtargetWait(executor, true);
+        Check(action_executor_test::WaitSubtarget(executor, true, false, 1500) && action_executor_test::Pending(executor) == 0 && executor.Status().empty(),
+            "a macro whose last line is the target line ends without a stop message");
+
+        bool reported{};
+        memory.target = stale;
+        Check(!NativeTargetMismatchNoticeDue(&memory, false, reported) && !reported, "the mismatch notice waits for login");
+        Check(NativeTargetMismatchNoticeDue(&memory, true, reported) && reported, "the first mismatch after login is reported");
+        for (int frame = 0; frame < 3; ++frame)
+            Check(!NativeTargetMismatchNoticeDue(&memory, true, reported), "the mismatch notice is shown once per session");
+        bool current{};
+        for (const auto& state : {idle, targeted, cursor, subtarget})
+        {
+            memory.target = state;
+            Check(!NativeTargetMismatchNoticeDue(&memory, true, current) && !current, "client-written target data never shows the notice");
+        }
+        {
+            const i18n::scope japanese{i18n::language::japanese};
+            const char* notice = i18n::Text("[XIUI+] Ashita is reporting invalid target data. XIUI+ will ignore target selection until the data is valid. Update Ashita to restore targeting.");
+            std::string encoded;
+            Check(ToGameText(notice, encoded) && encoded != notice && FromGameText(encoded) == notice, "the Japanese mismatch notice converts to the game's chat encoding");
+        }
+    }
 }
 
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 2 && std::strcmp(argv[1], "--native-target-only") == 0)
+        { NativeTargetData(); NativePaletteBoundaries(); std::puts("Native target data and selection ownership checks passed."); return 0; }
+        if (argc == 2 && std::strcmp(argv[1], "--palette-commands-only") == 0)
+        { PaletteCommands(); std::puts("Palette command checks passed."); return 0; }
+        if (argc == 2 && std::strcmp(argv[1], "--action-selection-only") == 0)
+        { ActionSelection(); std::puts("Action targeting, interruption and ordered bank checks passed."); return 0; }
         if (argc == 2 && std::strcmp(argv[1], "--japanese-names-only") == 0)
         { JapaneseNames(); std::puts("Japanese/English resource lookup, command names and encoding checks passed."); return 0; }
         const bool importsOnly = argc > 1 && std::strcmp(argv[1], "--imports-only") == 0;
@@ -475,6 +658,6 @@ int main(int argc, char** argv)
             std::printf("Saved-profile fixture: %s; %zu actions, %zu library entries, %zu sets.\n", argv[i], preview.actions, preview.macros.size(), preview.palettes.size());
         }
         if (importsOnly) { Imports(); MigrationData(); std::puts("XIUI, tHotBar and tCrossBar action-only imports and preservation checks passed."); return 0; }
-        Storage(); Imports(); MigrationData(); ExecutionBoundaries(); MacroPresentation(); NativeEventWaits(); MacroIconInference(); JapaneseNames(); NativePaletteBoundaries(); std::puts("Action palette, macro, import and execution boundary checks passed."); return 0; }
+        PaletteCommands(); Storage(); Imports(); MigrationData(); ExecutionBoundaries(); MacroPresentation(); NativeEventWaits(); MacroIconInference(); JapaneseNames(); NativePaletteBoundaries(); NativeTargetData(); std::puts("Action palette, macro, import and execution boundary checks passed."); return 0; }
     catch (const std::exception& error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
 }

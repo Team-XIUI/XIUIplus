@@ -1,6 +1,7 @@
 #pragma once
 
 #include "combat/combat_source.hpp"
+#include "mob_check.hpp"
 #include "world/entity_name_colors.hpp"
 #include <string_view>
 #include <algorithm>
@@ -36,7 +37,7 @@ namespace xiui
     class pet_source
     {
     public:
-        auto Clear(void) -> void { this->state_ = {}; this->next_update_ = 0; this->charm_ = {}; }
+        auto Clear(void) -> void { this->state_ = {}; this->next_update_ = 0; this->charm_ = {}; this->recent_check_ = {}; }
         auto SetRules(server_rules value) -> void { if (this->rules_ != value) { this->Clear(); this->rules_ = value; } }
         auto SetBonusCharisma(float value) -> void { this->bonus_charisma_ = std::clamp(value, 0.0f, 500.0f); }
         auto SetCharmChecks(bool enabled) -> void { this->charm_checks_ = enabled; }
@@ -64,7 +65,14 @@ namespace xiui
             uint64_t attempted{}, started{}, familiar_bonus{};
             bool check_pending{}, check_owned{};
         } charm_{};
-        auto BeginCharm(IAshitaCore* core, uint32_t target, uint32_t index, uint64_t now) -> bool;
+        struct recent_check
+        {
+            mob_check mob{};
+            uint32_t zone{};
+            uint64_t at{};
+        } recent_check_{};
+        auto RecentLevel(uint32_t owner, uint32_t zone, uint32_t target, uint32_t index, uint64_t now) const -> uint32_t;
+        auto BeginCharm(IAshitaCore* core, uint32_t target, uint32_t index, uint64_t now, bool confirmed = false) -> bool;
         auto ObserveAction(const combat_action& action, uint64_t now) -> void;
         auto ObserveCheck(std::span<const uint8_t> data, uint64_t now) -> bool;
         auto Publish(pet_snapshot sample, uint64_t now) -> void;

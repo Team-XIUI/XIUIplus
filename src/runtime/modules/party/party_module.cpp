@@ -164,6 +164,7 @@ namespace xiui
         this->status_timers_ = store.ReadBool(section, "status_timers", false);
         this->status_tooltips_ = store.ReadBool(section, "status_tooltips", true);
         this->status_theme_ = store.ReadInt(section, "status_icon_theme", 0);
+        this->status_icon_opacity_ = std::clamp(store.ReadFloat(section, "status_icon_opacity", 1), 0.0f, 1.0f);
         this->status_preview_ = store.ReadBool(section, "status_preview", false);
         this->split_statuses_[0].Load(store, this->Section("status.", "buffs").c_str(), 10);
         this->split_statuses_[1].Load(store, this->Section("status.", "debuffs").c_str(), 10);
@@ -280,6 +281,7 @@ namespace xiui
         store.WriteFloat(section, "split_status_gap", this->split_status_gap_);
         store.WriteBool(section, "status_timers", this->status_timers_); store.WriteBool(section, "status_tooltips", this->status_tooltips_);
         store.WriteInt(section, "status_icon_theme", this->status_theme_);
+        store.WriteFloat(section, "status_icon_opacity", this->status_icon_opacity_);
         store.WriteBool(section, "status_preview", this->status_preview_);
         store.WriteInt(section, "status_icon_version", 1);
         store.WriteInt(section, "tp_text_version", 1);
@@ -401,6 +403,12 @@ namespace xiui
             return option;
         }
 
+        if (index == status_opacity_option)
+        {
+            auto option = module_option::Slider("Status opacity", "Icon and countdown opacity.", &this->status_icon_opacity_, 0, 1, 0.05f).Ordered(450);
+            option.available = this->group_ == 0;
+            return option.VisibleWhen(this->buffs_);
+        }
         if (index == status_theme_option)
         {
             auto option = module_option::Choice("Status icon theme", "Artwork for the combined status strip. Split rows have independent theme choices. Missing effects use native artwork.",
@@ -589,6 +597,7 @@ namespace xiui
         if (section >= this->ConfigSections().size() || index >= this->OptionCount() || index == 2) return false;
         if (index >= selection_size_options_start && index < selection_size_options_start + 2) return section == selection_section;
         if (index == job_theme_option) return section == jobs_section;
+        if (index == status_opacity_option) return this->group_ == 0 && section == status_section && this->status_order_ != 3;
         if (index >= copy_options_start) return this->group_ != 0 && section == general_section;
         if (index == leader_option) return section == general_section;
         if (index >= job_text_options_start || (index >= 7 && index <= 11) || index == 49)
@@ -1200,23 +1209,24 @@ namespace xiui
         }
         const auto layout = this->StatusLayout(row, party, member.buff_count);
         if (layout.framed) context.DrawContainer(layout.bounds, this->status_container_);
+        const auto tint = (static_cast<uint32_t>(std::round(this->status_icon_opacity_ * 255)) << 24) | 0xFFFFFF;
         const auto text = [&](std::string value, size_t index) {
             const auto bounds = this->StatusIconBounds(layout, index);
             value = xiui::ui::FitText(context.Design(), std::move(value), bounds.width, this->text_[1].style);
-            context.DrawText(value.c_str(), bounds, bounds, this->text_[1]);
+            context.DrawText(value.c_str(), bounds, bounds, ui::StatusOpacity(this->text_[1], this->status_icon_opacity_));
         };
         for (size_t i = 0; i < layout.count; ++i)
         {
             const auto& status = ordered[i];
             const auto at = this->StatusIconBounds(layout, i);
             const auto artwork = context.Icons() != nullptr ? context.Icons()->StatusIcon(status.id, this->status_theme_) : ui::game_icon_view{};
-            if (artwork.texture != nullptr) context.Design().DrawTexture(artwork.texture, at, 0xFFFFFFFF, artwork.uv);
+            if (artwork.texture != nullptr) context.Design().DrawTexture(artwork.texture, at, tint, artwork.uv);
             else text(std::to_string(status.id), i);
             if (this->status_tooltips_) this->status_hits_.push_back({status, context.Design().Transform().Map(at), member.id});
             if (this->status_timers_ && status.expires > ::GetTickCount64())
             {
                 const auto timer = ui::StatusTimerText(status, ::GetTickCount64(), {});
-                auto profile = this->text_[ui::IsDebuffStatus(status.id) ? 8 : 7];
+                auto profile = ui::StatusOpacity(this->text_[ui::IsDebuffStatus(status.id) ? 8 : 7], this->status_icon_opacity_);
                 profile.placement = 0; profile.style.alignment = ui::text_alignment::center;
                 profile.style.scale *= 0.72f;
                 const ui::rect label{at.x - 2, at.y + at.height - 12, at.width + 4, 14};

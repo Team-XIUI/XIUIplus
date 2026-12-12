@@ -12,6 +12,7 @@
 #include "ui/native_ui_sounds.hpp"
 #include "ui/native_window_config.hpp"
 #include "controller_input.hpp"
+#include <optional>
 #include <unordered_map>
 #include <utility>
 
@@ -309,7 +310,8 @@ namespace xiui
             return this->history_view_.tab == 0 && this->CombinedHistory() ? 200 : static_cast<int>(100 + this->history_view_.tab);
         }
         // Rows at or below coveredFrom are hidden behind an open completion list.
-        auto DrawLog(const hud_snapshot& snapshot, const module_render_context& context, const ui::rect& log, const ui::rect& scrollbar, float coveredFrom = 0.0f) -> void;
+        static auto LogClip(ui::rect log, std::optional<float> coveredFrom = {}) -> ui::rect;
+        auto DrawLog(const hud_snapshot& snapshot, const module_render_context& context, const ui::rect& log, const ui::rect& scrollbar, std::optional<float> coveredFrom = {}) -> void;
         auto DrawWindowContainer(const module_render_context& context, const ui::rect& bounds) const -> void;
         auto HandleHistoryMouse(uint32_t message, WPARAM wParam, float x, float y, const ui::design_system& design) -> bool;
         auto HistorySoundTarget(const ui::design_system& design, float x, float y) const -> uint32_t;

@@ -24,13 +24,13 @@ Explicit number-row bindings work with Full, Compact and temporarily unavailable
 
 Verified native Attack/command menus permit assigned action-bar shortcuts, clicks and crossbar actions. Other native menus and active action/subtarget selection retain their guards. Refresh the executor's transient menu permission at every input path and scheduler update.
 
-Controller callbacks and the mailbox re-read the verified native focus slot before allowing that menu exception. Cached command-menu permission cannot capture a newly focused inventory/menu. The same check permits native trigger suppression and handles an already-open replacement macro palette; no game restart is required to apply the setting. `xiui_crossbar_input_smoke` covers both controller backends and live permission changes.
+Controller callbacks and the mailbox re-read the verified native focus slot before allowing that menu exception. Keep that slot stable between idle play and the command menu so held triggers and queued presses survive the transition. A newly focused inventory or other menu still owns input. The same check permits native trigger suppression and handles an already-open replacement macro palette. `xiui_crossbar_input_smoke` covers both controller backends and live permission changes.
 
 An active native macro palette can sit above a still-visible command menu. Identify ownership from the verified focused palette, not the presence of a background menu; holding Ctrl/Alt must not cancel delayed macro lines.
 
 `shared/native_target.hpp` identifies actual target selection from an explicit subtarget or pending native action/cancel callbacks. Action flags, types and IDs can remain after dispatch, including a zero ID from ranged attacks; they do not establish input ownership. Host/controller input, action execution and macro waits share this check so completed targeted macros do not disable later hotbar input. Real selectors remain guarded even for zero-ID actions. `xiui_actionbars_data_smoke` covers retained flags/IDs, callback completion and native selection ownership.
 
-`/xiuiplus actionbars status` reports current TP, pending macro line/wait and the last queued timed line. Input suspension records its cancellation reason instead of silently discarding the remaining sequence.
+`/xiuiplus actionbars status` reports current TP, pending macro line/wait and the last queued timed line. Input suspension records its cancellation reason instead of silently discarding the remaining sequence. Invalid [Ashita target data](ashita-compatibility.md#target-data) appears as an ignored selection and stops timed macros after a subtarget line.
 
 Running macros retain their current line and wait deadline while native menus, events, maps or target selection own input, including the item-trade menu before a mining animation. They resume when native input clears. New activations remain guarded; foreground, editor and character/zone/job restrictions still cancel the sequence. `/xiuiplus actionbars run <bar 1-10> <slot 1-12>` activates a hotbar assignment through the same validated executor for command-based use and automated tests.
 
@@ -39,6 +39,8 @@ Running macros retain their current line and wait deadline while native menus, e
 Inline waits are a line-ending `<wait N>`, `<waitN>` or bare `<wait>` (1 second). Other `<wait…>` tokens remain command text.
 
 Timed and untimed command macros use the same native macro queue mode for every line, including `/targetnpc` and other non-action commands. Parsing waits must not change the dispatch origin.
+
+Starting an item or another action during a wait cancels remaining XIUI+ macro lines. The executor validates the new commands before clearing pending lines, so a rejected activation leaves the wait intact. An action already sent to the game can still finish. `xiui_actionbars_data_smoke --action-selection-only` checks an item between synths, target defaults and imported trigger orders.
 
 Replace native macros defaults off in code, resets and bundled setups. Preserve explicit saved choices.
 
@@ -57,6 +59,8 @@ Locked bars require Shift when pressing to rearrange slots; unlocked bars allow 
 Actions & Macros is nonmodal to exposed hotbars: slot drags, bar locks and slot/bar menus remain usable with the library open. The library keeps its search, category, scroll, assignment context and draft behind child menus; dismissing a menu restores it. Window bounds take precedence over covered bars, and an active drag retains its press/release ownership. Existing slot actions and controller Cancel are shared with the child menus. Focused check: `xiui_actionbars_ui_smoke --library-bars-only`.
 
 Clicking a saved macro in Actions & Macros opens its editor without assigning or executing it. Dragging the entry still assigns it to a hotbar slot; controller Confirm retains destination placement and Actions opens the editor. Save, Cancel, Escape and deletion return to the existing library search, category, scroll and slot context. New macro, Single command and Game macro also remember that context while their independent editor is open. Save refreshes results immediately.
+
+New library actions use `<me>` for self-usable items and self-only abilities or spells. Targeted items and actions with multiple possible targets keep `<t>`. Saved and manually selected targets take precedence.
 
 Saving a catalog action under its original name replaces that action's default library result with the saved definition. Reopening, dragging and controller placement retain its target and other edits instead of creating another default action. Explicitly named variants remain separate, and catalog resources are unchanged.
 
@@ -150,6 +154,8 @@ Mouse, keyboard and controller share the list, dropdowns and Clear actions. Dire
 
 ### Controller Setup
 
+The first trigger press after closing a menu or chat opens its bank if the controls returned to rest while the menu was open. Release any trigger held across the transition before pressing it again. This behavior incorporates [repli-a's contribution in PR #23](https://github.com/Team-XIUI/XIUIplus/pull/23).
+
 Choose Crossbar → **Controller Setup** → **Controller Setup**, or run `/xiuiplus crossbar setup`. General is the first Crossbar topic, followed by Controller Setup. General, Mappings and Timing tabs keep everyday setup separate from raw device adjustments. Auto follows the effective FFXI mappings; Xbox, PlayStation, Nintendo and custom choices are also available. Physical mapping and replacement preferences stay on this computer when profiles are shared. Setup and Configuration pause gameplay trigger actions; close both to use the crossbar.
 
 Mappings, input type and presets open the shared dropdown menus. Timing and trigger thresholds use shared sliders with click-to-type numbers; timing values are in milliseconds. Controller Confirm enters slider adjustment, Left/Right changes its value and Cancel leaves adjustment. Actions opens numeric entry. Release always remains below Press. Labels and controls share a compact value column.
@@ -179,6 +185,8 @@ For deliberate browsing, use `/xiuiplus focus hotbar` or `/xiuiplus focus crossb
 
 ### Importing
 
+If the preview detects L2+R2 or R2+L2 assignments while **Shared expanded bank** is enabled, it warns that both orders use the Shared bank in play. Turn off **Shared expanded bank** under Controller to use separate assignments. The import keeps both orders intact.
+
 **Action Bars → Import** reads a local XIUI, tHotBar or tCrossBar saved Lua data file, displays a preview and warnings, then creates new palettes and shared macro records after **Import as new** is selected. Native INI action data is also supported. Paste the file path into Local file and choose Read and preview. Imports retain commands, targets, labels, icon references, job/subjob assignments, palette ordering and pet variants. Only action data is imported: current HUD visibility, positions, appearance, typography, input settings and controller mappings are preserved. Settings-only Lua files are rejected. Source Lua is parsed as restricted saved data and never executed. Existing palettes remain available; XIUI+ profile-file sharing remains in the separate profile menu.
 
 The reusable library accepts typed actions as well as command macros, including unused entries from Lua. The standalone Actions & Macros window opens entries for editing and saves new entries to the library without assigning a hotbar slot. Drag an entry onto a slot, or choose a destination with the controller, to assign it. Opening the picker from an empty slot retains that explicit destination. Right-click a shared library entry, or focus it and press controller Actions / keyboard Menu, to edit it without assigning a slot. Shared edits update references; deleting a library entry keeps its currently assigned actions usable.
@@ -194,6 +202,8 @@ Action data, macro commands and presentation settings follow normal XIUI+ profil
 - `/xiuiplus hotbar` or `/xiuiplus crossbar`: open configuration for that surface.
 - `/xiuiplus hotbar actions` (or `edit`), `/xiuiplus crossbar actions`, `/xiuiplus macros`: open the action library.
 - `/xiuiplus hotbar palettes`, `/xiuiplus crossbar palettes`: manage palettes.
+- `/xiuiplus palette` opens the manager. `/xiui palette` and `/xiui pal` also work in imported macros. For example, `/xiui palette Ifrit` selects the hotbar set and `/xiuiplus palette "Garuda 2" cb` selects the crossbar set without interrupting later macro lines.
+- `palette list` marks each active set with `*`. `palette next`, `prev` / `previous`, and `first` / `reset` / `base` apply to both surfaces by default. Append `crossbar` / `cb` / `xb` for just the crossbar, a number 1–10 for a hotbar's storage context, or `all` for both. A name without a suffix uses hotbar 1's context. Bars sharing that context switch together. Quote names ending in a number or target word, or matching a command.
 - `/xiuiplus hotbar next` / `previous`, `/xiuiplus crossbar next` / `previous`: cycle palettes.
 - `/xiuiplus hotbar import`: preview an import.
 - `/xiuiplus actionbars status`: report palette/macro counts and native bridge status.

@@ -187,6 +187,9 @@ namespace xiui::ashita
         XIUI_ASHITA_METHOD(uint32_t, GetServerId, (uint32_t index), (index), 3)
         XIUI_ASHITA_METHOD(uintptr_t, GetActorPointer, (uint32_t index), (index), 5)
         XIUI_ASHITA_METHOD(uint8_t, GetIsSubTargetActive, (void), (), 16)
+        XIUI_ASHITA_METHOD(uint32_t, GetLockedOnFlags, (void), (), 22)
+        // The client uses 0x04 while a locked target has a subtarget.
+        auto IsLockedOn(void) const -> bool { return (this->GetLockedOnFlags() & 0x05) != 0; }
         XIUI_ASHITA_METHOD(uint8_t, GetActionTargetActive, (void), (), 26)
         XIUI_ASHITA_METHOD(uint8_t, GetIsMenuOpen, (void), (), 28)
         XIUI_ASHITA_METHOD(uint8_t, GetActionType, (void), (), 30)

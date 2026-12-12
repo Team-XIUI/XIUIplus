@@ -53,7 +53,7 @@ namespace
         state.identity_valid = index != 0 && index < entity->GetEntityMapSize() && entity->GetServerId(index) == party->GetMemberServerId(0);
         if (!state.identity_valid) return xiui::ActionGuardReason(state, presentation, allowNativeMenu);
         state.dead = party->GetMemberHP(0) == 0;
-        state.menu_open = target->GetIsMenuOpen() != 0; state.action_target = xiui::NativeTargetSelectionActive(memory);
+        state.menu_open = target->GetIsMenuOpen() != 0; state.action_target = xiui::NativeTargetSelectionActive(xiui::ReadNativeTargetSelection(target));
         return xiui::ActionGuardReason(state, presentation, allowNativeMenu);
     }
     auto SpellKnown(xiui::ashita::player_view player, const ISpell& spell) -> bool
@@ -210,7 +210,7 @@ namespace xiui
             if (const auto* spell = resources->GetSpellById(id); spell != nullptr)
             {
                 auto name = Name(spell->Name); if (name.empty()) continue;
-                this->catalog_.push_back({action_kind::spell, id, std::move(name), "spell:" + std::to_string(id), spell->ManaCost, 0, id, SpellKnown(player, *spell)});
+                this->catalog_.push_back({action_kind::spell, id, std::move(name), "spell:" + std::to_string(id), spell->ManaCost, 0, id, SpellKnown(player, *spell), spell->Targets});
             }
         for (uint32_t id = 1; id < 0x700; ++id)
             if (const auto* ability = resources->GetAbilityById(id); ability != nullptr && ability->Type != 4 && ability->Type != 20)
@@ -220,7 +220,7 @@ namespace xiui
                 auto name = Name(ability->Name); if (name.empty()) continue;
                 const auto kind = id < 256 ? action_kind::weapon_skill : PetType(ability->Type) ? action_kind::pet : action_kind::ability;
                 const auto known = kind == action_kind::weapon_skill ? player->HasWeaponSkill(id) : player->HasAbility(id) || player->HasPetCommand(id);
-                this->catalog_.push_back({kind, id, std::move(name), "ability:" + std::to_string(id), kind == action_kind::weapon_skill ? 0u : ability->ManaCost, kind == action_kind::weapon_skill ? 1000u : static_cast<uint32_t>(std::clamp<int>(ability->TPCost, 0, 3000)), ability->RecastTimerId, known});
+                this->catalog_.push_back({kind, id, std::move(name), "ability:" + std::to_string(id), kind == action_kind::weapon_skill ? 0u : ability->ManaCost, kind == action_kind::weapon_skill ? 1000u : static_cast<uint32_t>(std::clamp<int>(ability->TPCost, 0, 3000)), ability->RecastTimerId, known, ability->Targets});
             }
         if (auto* inventory = memory->GetInventory())
         {
@@ -235,8 +235,8 @@ namespace xiui
                         {
                             const bool gear = item->Type == 4 || item->Type == 5;
                             auto name = Name(item->Name); if (name.empty()) continue;
-                            this->catalog_.push_back({gear ? action_kind::equip : action_kind::item, native->Id, std::move(name), "item:" + std::to_string(native->Id), 0, 0, 0, true});
-                            if (gear && item->MaxCharges != 0) this->catalog_.push_back({action_kind::item, native->Id, Name(item->Name), "item:" + std::to_string(native->Id), 0, 0, 0, true});
+                            this->catalog_.push_back({gear ? action_kind::equip : action_kind::item, native->Id, std::move(name), "item:" + std::to_string(native->Id), 0, 0, 0, true, item->Targets});
+                            if (gear && item->MaxCharges != 0) this->catalog_.push_back({action_kind::item, native->Id, Name(item->Name), "item:" + std::to_string(native->Id), 0, 0, 0, true, item->Targets});
                         }
             }
         }
@@ -510,6 +510,18 @@ namespace xiui
         }
         return steps;
     }
+    auto action_executor::BeginRun(const action_slot& slot, const std::function<std::string(const action_slot&)>& resolveName,
+        const uint64_t now, bool& timed) -> std::vector<macro_step>
+    {
+        const auto commands = Commands(slot, resolveName(slot));
+        if (commands.empty()) { this->status_ = "No valid commands are assigned."; return {}; }
+        timed = slot.kind == action_kind::command && commands.size() > 1;
+        auto steps = this->BuildSteps(slot, commands, resolveName, timed);
+        if (steps.empty()) return {};
+        this->Cancel();
+        this->timeline_.clear(); this->timeline_start_ = now; this->timeline_lines_ = steps.size(); this->timeline_timed_ = timed; this->timeline_end_.clear();
+        return steps;
+    }
     auto action_executor::Activate(IAshitaCore* core, const action_slot& slot, uint64_t now, const bool background) -> bool
     {
         if (this->restricted_) { this->status_ = "Close the editor or finish typing first."; return false; }
@@ -525,14 +537,9 @@ namespace xiui
         if (slot.kind == action_kind::native_macro)
         { this->Cancel(); const bool ok = this->native_runner_ && this->native_runner_(slot.native); if (!ok) this->status_ = "The native macro could not run."; return ok; }
         const auto resolveName = [&](const action_slot& action) { return NativeName(core->GetResourceManager(), action); };
-        const auto resourceName = resolveName(slot);
-        const auto commands = Commands(slot, resourceName);
-        if (commands.empty()) { this->status_ = "No valid commands are assigned."; return false; }
-        bool timed = slot.kind == action_kind::command && commands.size() > 1;
-        auto steps = this->BuildSteps(slot, commands, resolveName, timed);
+        bool timed{};
+        auto steps = this->BeginRun(slot, resolveName, now, timed);
         if (steps.empty()) return false;
-        this->Cancel();
-        this->timeline_.clear(); this->timeline_start_ = now; this->timeline_lines_ = steps.size(); this->timeline_timed_ = timed; this->timeline_end_.clear();
         if (!timed)
         {
             for (size_t line = 0; line < steps.size(); ++line) if (!steps[line].command.empty()) this->Record(line + 1, steps[line].command, now);
@@ -545,6 +552,23 @@ namespace xiui
         this->macro_player_ = party->GetMemberServerId(0); this->macro_zone_ = party->GetMemberZone(0); this->macro_job_ = player->GetMainJob(); this->macro_subjob_ = player->GetSubJob();
         this->pending_ = std::move(steps); this->due_ = now; this->background_ = background; this->timeline_running_ = true; this->Update(core, now); return true;
     }
+    auto action_executor::WaitSubtarget(const bool mismatch, const bool active, const uint64_t now) -> bool
+    {
+        // Invalid data cannot tell us when the user has finished selecting a target.
+        if (mismatch)
+        {
+            this->waiting_subtarget_ = false;
+            if (this->next_ < this->pending_.size()) this->Cancel("Macro stopped after target selection because Ashita reported invalid target data.");
+            else this->Cancel();
+            return true;
+        }
+        this->saw_subtarget_ = this->saw_subtarget_ || active;
+        if (active)
+        { if (now >= this->subtarget_deadline_) { this->Cancel("Macro cancelled after target selection timed out."); } return true; }
+        if (!this->saw_subtarget_ && now < this->due_) return true;
+        this->waiting_subtarget_ = false; this->due_ = now + this->pending_[this->next_ - 1].delay;
+        return false;
+    }
     auto action_executor::Update(IAshitaCore* core, uint64_t now) -> void
     {
         if (this->pending_.empty()) return;
@@ -555,12 +579,8 @@ namespace xiui
         if (!context.empty()) { this->Cancel(context); return; }
         if (this->waiting_subtarget_)
         {
-            const bool active = NativeTargetSelectionActive(memory);
-            this->saw_subtarget_ = this->saw_subtarget_ || active;
-            if (active)
-            { if (now >= this->subtarget_deadline_) { this->Cancel("Macro cancelled after target selection timed out."); } return; }
-            if (!this->saw_subtarget_ && now < this->due_) return;
-            this->waiting_subtarget_ = false; this->due_ = now + this->pending_[this->next_ - 1].delay;
+            const auto selection = ReadNativeTargetSelection(target);
+            if (this->WaitSubtarget(selection.mismatch, NativeTargetSelectionActive(selection), now)) return;
         }
         // Native input holds commands while standalone waits can still start their timers.
         if (!this->StepReady(now)) return;

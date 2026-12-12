@@ -3,6 +3,7 @@
 #include "target_module.hpp"
 #include "modules/bar_config.hpp"
 #include "chat/chat_encoding.hpp"
+#include "ui/focus_frame.hpp"
 #include "ui/status_strip.hpp"
 #include "modules/mobinfo/mob_database.hpp"
 #include "ui/text_fit.hpp"
@@ -400,8 +401,7 @@ namespace xiui
         const auto* actor = combat.Find(this->views_[0].id);
         const auto recipient = actor != nullptr ? actor->target : 0;
         update(2, recipient != 0 && recipient != this->views_[0].id && recipient != this->views_[1].id ? FindEntityIndex(*core, recipient) : 0);
-        const auto* autoFollow = memory->GetAutoFollow();
-        this->views_[0].locked = this->views_[0].id != 0 && autoFollow != nullptr && autoFollow->GetIsCameraLockedOn() != 0;
+        this->views_[0].locked = this->views_[0].id != 0 && target->IsLockedOn();
     }
 
     auto target_module::DrawView(const target_view& view, const ui::rect& panel, const char* prefix, meter_animation_state& animation,
@@ -482,11 +482,6 @@ namespace xiui
         if (showHealth)
         {
             const ui::rect hp{panel.x + 7, panel.y + header, panel.width - 14, meterHeight};
-            if (view.locked && (recipient || this->settings_.display.lock))
-            {
-                const auto color = context.Design().GetTheme().colors.accent;
-                context.DrawSelection({hp.x - 2, hp.y - 2, hp.width + 4, hp.height + 4}, false, {color, color, 0.06f, 0, 0, false});
-            }
             const char* hpLabel = showName && nameInside ? name.c_str() : !xiv1 && (recipient ? options.label : this->settings_.show_label) ? "HP" : "";
             auto hpText = profiles[3];
             if (xiv1) hpText.offset_y += 1;
@@ -495,6 +490,11 @@ namespace xiui
                 recipient && !options.follow_fill ? options.fill_bottom : fillBottom,
                 meterStyle, animation, true, showName && nameInside ? &nameText : &profiles[2], &hpText,
                 nameInside ? ui::meter_text_anchor::center : ui::meter_text_anchor::bottom, ui::meter_text_anchor::automatic, meter_fill_mode::health);
+            if (!recipient && view.locked && this->settings_.display.lock)
+            {
+                const auto color = context.Design().GetTheme().colors.accent;
+                context.Design().DrawFocusFrame(hp, {.color = color, .glow_color = color});
+            }
             bottom = hp.y + hp.height + std::max(16.0f, context.Design().TextHeight(profiles[3].style)) * 0.5f + 4;
         }
         if (showName && nameBelow)

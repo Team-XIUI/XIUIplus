@@ -8,6 +8,8 @@ Foreground loss suspends input without clearing chat composition, caret, channel
 
 Expanded history fills the current game viewport independently of the compact window's position. Capture the history viewport before applying the chat rendering transform, so the screen-to-module conversion happens once. Layout measures text under the same transform as rendering; channel-tab hit testing and controller focus share those bounds. Moving compact chat preserves the expanded log's screen position and the compact window's saved layout. Focused check: `xiui_chat_smoke --history-only`.
 
+Expanded history can start at a negative module coordinate when the compact log is scaled. Only a visible completion panel shortens the log clip.
+
 Two independently placed chat windows share captured messages, composition, reply history, alerts and color preferences. History browsing and typing have distinct ownership.
 
 Chat decodes and sends FFXI's Western character extensions, including accented Latin-1 letters and Œ/œ, Š/š, Ž/ž and Ÿ. They retain their accents alongside Japanese and auto-translate tokens and consume two native bytes in the input budget. Existing Shift-JIS mappings remain preferred; unsupported characters still leave the draft unsent. The extension mapping follows [POLUtils' FFXI conversion table](https://github.com/Windower/POLUtils/blob/master/PlayOnline.FFXI/ConversionTables/85xx.dat). Focused check: `xiui_chat_smoke --encoding-only`.
@@ -20,11 +22,15 @@ Tab completion draws its panel with the window's own Background, Frame and Opaci
 
 A native chat editor that stays open without handoff for 250 ms (Enter released) sets `native_chat_input_visible`, which draws only the native typing line while Chat Window 1 stays hidden. `/xiuiplus chat input` reports the last such editor's status and native state.
 
+Select the Japanese keyboard layout before opening chat to use FFXI’s typing line and IME. The native editor appears immediately and keeps the draft until you send or cancel it, even if you change layouts. XIUI+ continues to display the message logs.
+
 Opening composition or changing channels does not shift the draft or caret. Game mode reads the native send prefix; XIUI+ overrides and typed chat commands show their effective destination. Without a selected or readable native channel, the pill defaults to SAY. Clearing the draft preserves any chosen channel. The pill shares channel colors and chrome text effects; message sending and the right-side character counter retain their existing paths. Focused check: `xiui_chat_smoke --native-channel-only`.
 
 Row, text and pill transitions share a 240 ms ease-in/out. `/r`, `/reply` and reply-shortcut drafts show REP in the tell color; direct tells retain TEL. Incoming tells do not relabel a reply already being composed.
 
 Native Filters keeps separate view selections for Window 1 and Window 2, defaulting to each page's corresponding native Log window. Routing toggles update and read back only the selected native destination, independently of Match Window 1 appearance settings. Existing scrollback retains its original admission; native filter changes govern new messages.
+
+To show basic system messages in one log, use Follow game windows and enable Basic system messages only for the desired destination under Native Filters. A compact window set to All includes both destinations. The expanded LS2 tab includes all four Linkshell 2 modes. A hidden native full log only becomes visible while the game has foreground focus and the native full log is selected.
 
 The character counter shares the typing row, with reserved space on the right. Draft rendering, selection, caret measurement and pointer placement use the chat body's font and weight. The default XIUI+ face follows the appearance theme; explicitly selected faces retain their family and italic style in logs, typing, tabs and bubbles without losing themed text effects. Normal and expanded logs use a short top-edge alpha fade across glyphs, effects and auto-translate artwork; the container and typing area stay outside that fade.
 

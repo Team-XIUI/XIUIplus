@@ -18,7 +18,11 @@ Cancellation: `xiui_chat_smoke --status-cancel-only` checks native requests with
 
 ## Behavior
 
+To hide the controller button hints at the bottom of the screen, turn off **Status effect controls** under **Appearance → Controller Focus**. The selection outline, effect tooltip and cancellation feedback remain visible.
+
 XIUI+ uses the installed client's status icons, names and descriptions. Local countdowns come from actual client timers. Confirmed combat effects use the original XIUI duration database for estimated countdowns, identified in their hover tooltips.
+
+Observed Protect, Protectra, Shell and Shellra casts on other targets use a 30-minute estimate. Monster self-buffs keep their own estimates. Native status artwork with a maximum alpha of 128 is normalized to full opacity before the row's opacity setting is applied.
 
 ### Your Buffs and Debuffs
 

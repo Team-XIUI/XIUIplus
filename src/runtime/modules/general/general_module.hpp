@@ -77,6 +77,7 @@ namespace xiui
         auto StatusIconTheme(void) const -> int { return this->status_icon_theme_; }
         auto JobIconTheme(void) const -> int { return this->job_icon_theme_; }
         auto FocusStyle(void) const -> const ui::focus_frame_style& { return this->controller_focus_.style; }
+        auto ShowStatusHelp(void) const -> bool { return this->controller_focus_.status_help; }
         auto InputMode(void) const -> int { return this->input_mode_; }
         auto SetInputMode(int mode) -> void { this->input_mode_ = std::clamp(mode, 0, 2); }
         auto SetControllerStatus(const controller_status& status) -> void { this->controller_status_ = status; }

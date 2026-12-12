@@ -1798,7 +1798,14 @@ namespace xiui
         return span.name ? ChatNameColor(color) : color;
     }
 
-    auto chat_module::DrawLog(const hud_snapshot& snapshot, const module_render_context& context, const ui::rect& log, const ui::rect& scrollbar, const float coveredFrom) -> void
+    auto chat_module::LogClip(ui::rect log, const std::optional<float> coveredFrom) -> ui::rect
+    {
+        // Zero is a real coordinate when the scaled log starts above the module origin.
+        if (coveredFrom) log.height = std::clamp(*coveredFrom - log.y, 0.0f, log.height);
+        return log;
+    }
+
+    auto chat_module::DrawLog(const hud_snapshot& snapshot, const module_render_context& context, const ui::rect& log, const ui::rect& scrollbar, const std::optional<float> coveredFrom) -> void
     {
         const auto now = ::GetTickCount64();
         const auto& theme = context.Design().GetTheme();
@@ -1833,9 +1840,7 @@ namespace xiui
             begin = std::max(begin, std::min(visibleBegin, static_cast<size_t>(first - this->rows_.begin())));
         }
         {
-            auto drawClip = logClip;
-            if (coveredFrom > drawClip.y) drawClip.height = std::min(drawClip.height, coveredFrom - drawClip.y);
-            const auto clip = context.Design().Clip(drawClip);
+            const auto clip = context.Design().Clip(LogClip(logClip, coveredFrom));
             const auto fade = context.Design().FadeTop(log.y, std::min(12.0f, lineHeight * .6f));
             float y = log.y + log.height - static_cast<float>(end - begin) * lineHeight + scrollOffset;
             for (size_t index = begin; index < end; ++index, y += lineHeight)
@@ -1915,7 +1920,8 @@ namespace xiui
             const ui::rect label{layout.tabs[index].x + 5.0f, layout.tabs[index].y, layout.tabs[index].width - 10.0f, layout.tabs[index].height};
             if (this->tabs_[index].unread > 0) context.Design().FillRect({label.x + label.width - 1.0f, label.y + 3.0f, 3.0f, 3.0f}, theme.colors.accent);
         }
-        if (frame.height > 0) this->DrawLog(snapshot, context, layout.log, layout.scrollbar, layout.completion_rows > 0 ? layout.completion.y : 0.0f);
+        if (frame.height > 0) this->DrawLog(snapshot, context, layout.log, layout.scrollbar,
+            layout.completion_rows > 0 ? std::optional{layout.completion.y} : std::nullopt);
         const auto& tab = this->tabs_[this->active_tab_];
         std::string marker;
         // The typing line shows its own scrollback hint in the same place.

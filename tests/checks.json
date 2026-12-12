@@ -79,6 +79,12 @@
       "requires_arguments": false
     },
     {
+      "name": "native-target",
+      "target": "xiui_actionbars_data_smoke",
+      "arguments": ["--native-target-only"],
+      "requires_arguments": false
+    },
+    {
       "name": "hud-scaling",
       "target": "xiui_config_input_smoke",
       "arguments": ["--hud-scaling-only", "{root}/config/XIUIplus-defaults.ini"],

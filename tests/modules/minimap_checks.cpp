@@ -1,5 +1,6 @@
 #include "modules/minimap/minimap_module.hpp"
 #include "modules/minimap/minimap_source.hpp"
+#include "mouse_input.hpp"
 #include "ui/rounded_rect.hpp"
 #include "ui/contour.hpp"
 
@@ -300,7 +301,9 @@ auto RunMinimapChecks(void) -> bool
             !module.HandleMouseWheel(WHEEL_DELTA, 200, 460, save) &&
             !module.HandleMouseWheel(WHEEL_DELTA, 124, 235, save) && *module.Option(minimap_module::zoom_option).slider == 4,
             "wheel input outside the map, over its caption or beyond rounded corners leaves zoom and gameplay input alone");
-        Check(module.HandleMouseWheel(WHEEL_DELTA, 200, 300, save) && save && *module.Option(minimap_module::zoom_option).slider == 4.25f &&
+        const auto cursor = mouse_input::ClientPoint(MAKELPARAM(200, 300));
+        Check(module.Contains(200, 300) && module.HandleMouseWheel(WHEEL_DELTA, static_cast<float>(cursor.x), static_cast<float>(cursor.y), save) &&
+            save && *module.Option(minimap_module::zoom_option).slider == 4.25f &&
             module.HandleMouseWheel(-2 * WHEEL_DELTA, 200, 300, save) && save && *module.Option(minimap_module::zoom_option).slider == 3.75f,
             "hovered wheel zoom uses the shared quarter-step slider in both directions");
         Check(module.HandleMouseWheel(100 * WHEEL_DELTA, 200, 300, save) && save && *module.Option(minimap_module::zoom_option).slider == 8 &&

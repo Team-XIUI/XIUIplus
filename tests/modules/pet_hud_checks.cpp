@@ -31,6 +31,19 @@ namespace xiui
             std::array<uint8_t, 28> reply{};
             const auto put = [&](const size_t offset, const uint32_t value) { std::memcpy(reply.data() + offset, &value, 4); };
             put(4, source.charm_.owner); put(8, source.charm_.target); put(12, 75); put(16, 0x40); reply[24] = 0xAE;
+            pet_source before;
+            before.SetCharmChecks(true);
+            before.state_.owner = source.charm_.owner; before.state_.zone = 100;
+            reply[22] = 17; put(16, 0);
+            if (!Check(!before.ObserveCheck(reply, 900) &&
+                before.RecentLevel(source.charm_.owner, 100, source.charm_.target, 17, 1000) == 75 &&
+                !before.RecentLevel(source.charm_.owner, 100, source.charm_.target, 18, 1000) &&
+                !before.RecentLevel(source.charm_.owner, 101, source.charm_.target, 17, 1000) &&
+                !before.RecentLevel(source.charm_.owner, 100, source.charm_.target, 17, 30900),
+                "a recent manual check stays visible and supplies a level only for the same mob and zone")) return false;
+            reply[22] = 18;
+            if (!Check(!source.ObserveCheck(reply, 1100) && source.charm_.check_pending, "a stale target index cannot satisfy the level check")) return false;
+            reply[22] = 17; put(16, 0x40);
             put(4, 7);
             if (!Check(!source.ObserveCheck(reply, 1100) && source.charm_.check_pending, "another player's check cannot satisfy or consume the pending level check")) return false;
             put(4, source.charm_.owner); put(8, 7);

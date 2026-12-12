@@ -268,6 +268,23 @@ namespace xiui
             std::memcpy(numberPosition.data(), command.owner.data() + 0x8C, sizeof(numberPosition));
             if (!check(command.Coordinates() == std::array<int16_t, 2>{130, 48} && numberPosition == std::array<int16_t, 2>{146, 210},
                 "restoring equipment also restores its native numeric text coordinates")) return false;
+            const auto inventory = native_hud_window_count + NativeMenuWindowIndex("inventor");
+            equipmentLayout.windows[inventory] = {true, false, 600, 250};
+            controller.Update(equipmentLayout);
+            uintptr_t equipmentOwner = reinterpret_cast<uintptr_t>(command.owner.data());
+            controller.dialog_slots_[NativeMenuWindowIndex("equip   ")] = reinterpret_cast<uintptr_t>(&equipmentOwner);
+            command.node[0x14] = 1;
+            link(magic.node, 0, details.node.data());
+            const auto moves = calls;
+            controller.Update({});
+            controller.BeforeDraw(reinterpret_cast<uintptr_t>(command.primitive.data()));
+            if (!check(calls == moves && !controller.State().windows[equipment].live && !controller.State().windows[inventory].live,
+                "removed equipment and unlinked inventory are never moved through stale owners or previous frames")) return false;
+            command.node[0x14] = 0;
+            link(magic.node, 0, storage.node.data());
+            controller.Update({});
+            if (!check(command.Coordinates() == std::array<int16_t, 2>{130, 48} && storage.Coordinates() == std::array<int16_t, 2>{314, 48},
+                "returning live equipment and inventory recover their native positions")) return false;
             controller.Shutdown();
             for (const auto& [resource, expected] : std::array<std::pair<const char*, native_dialog>, 12>{{
                 {"persona ", native_dialog::status}, {"inventor", native_dialog::inventory}, {"mgcmenu ", native_dialog::actions},
@@ -717,6 +734,11 @@ namespace xiui
                 !controller.ShouldHide(unrelated.window.m_pParentMCD), "main chat hiding suppresses both log and input, without affecting other windows")) return false;
             if (!check(std::memcmp(&input.window, &originalInput.window, sizeof(input.window)) == 0 && input.primitive == originalInput.primitive,
                 "hiding chat input changes no native input state or callbacks")) return false;
+            controller.available_ = NativeHudBit(native_hud_element::chat1);
+            controller.hidden_ = controller.SupportedMask(controller.available_ | native_chat_input_visible);
+            if (!check(controller.ShouldHide(chat.window.m_pParentMCD) && !controller.ShouldHide(input.window.m_pParentMCD) &&
+                controller.SupportedMask(native_chat_input_visible) == 0, "native draft fallback survives host filtering without exposing the log")) return false;
+            controller.available_ = 0;
             controller.hidden_ = NativeHudBit(native_hud_element::chat2) | NativeHudBit(native_hud_element::chatlog);
             if (!check(!controller.ShouldHide(input.window.m_pParentMCD), "secondary and expanded chat settings do not hide the main input")) return false;
             controller.hidden_ = 0;

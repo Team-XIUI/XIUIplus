@@ -163,15 +163,20 @@ namespace xiui::ui
         return {icon.x + (icon.width - width) * .5f + profile.offset_x, y + profile.offset_y, width, height};
     }
 
-    inline auto StatusTimerProfile(const module_text_profile& profile, const status_strip_settings& settings) -> module_text_profile
+    inline auto StatusOpacity(module_text_profile caption, const float opacity) -> module_text_profile
     {
-        auto caption = profile;
-        const auto fade = [opacity = settings.opacity](const D3DCOLOR color) {
+        const auto fade = [opacity](const D3DCOLOR color) {
             return (color & 0xFFFFFF) | (static_cast<uint32_t>((color >> 24) * opacity) << 24);
         };
         caption.style.top_color = fade(caption.style.top_color); caption.style.bottom_color = fade(caption.style.bottom_color);
         caption.style.shadow.color = fade(caption.style.shadow.color); caption.style.stroke.color = fade(caption.style.stroke.color);
         caption.style.glow.color = fade(caption.style.glow.color); caption.style.sheen.color = fade(caption.style.sheen.color);
+        return caption;
+    }
+
+    inline auto StatusTimerProfile(const module_text_profile& profile, const status_strip_settings& settings) -> module_text_profile
+    {
+        auto caption = StatusOpacity(profile, settings.opacity);
         caption.placement = 0; caption.offset_x = caption.offset_y = 0;
         caption.style.alignment = text_alignment::center;
         caption.style.tabular_numbers = true;

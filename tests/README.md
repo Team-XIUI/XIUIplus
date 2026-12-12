@@ -46,6 +46,7 @@ The wrapper builds only the selected target, then runs its catalogued arguments.
 - Full / Compact typing: `xiui_chat_smoke --full-keyboard-only` (first-key composition, native draft handoff, shortcut ownership, numpad movement and editor isolation).
 - Chat accents: `xiui_chat_smoke --encoding-only` (FFXI Western character bytes, mixed Japanese/auto-translate text, received messages and bounded submission).
 - Native macros: `xiui_native_hud_target_smoke --macros-only` checks execution suppression, instant palette timing, patch ownership, conflicts and restoration; `xiui_actionbars_ui_smoke --input-ownership-only` checks the saved preference and replacement routing alongside input ownership.
+- `native-target` checks selection ownership, invalid Ashita target data, macro waits and the translated login notice.
 
 ### Host and features
 

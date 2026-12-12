@@ -71,7 +71,14 @@ namespace xiui
         this->state_ = std::move(sample);
     }
 
-    auto pet_source::BeginCharm(IAshitaCore* core, const uint32_t target, const uint32_t index, const uint64_t now) -> bool
+    auto pet_source::RecentLevel(const uint32_t owner, const uint32_t zone, const uint32_t target, const uint32_t index, const uint64_t now) const -> uint32_t
+    {
+        const auto& last = this->recent_check_;
+        return last.mob.owner == owner && last.zone == zone && last.mob.target == target && last.mob.index == index &&
+            now >= last.at && now - last.at < 30000 ? last.mob.level : 0;
+    }
+
+    auto pet_source::BeginCharm(IAshitaCore* core, const uint32_t target, const uint32_t index, const uint64_t now, const bool confirmed) -> bool
     {
         auto* memory = core ? core->GetMemoryManager() : nullptr;
         const auto player = memory ? xiui::ashita::View(memory->GetPlayer()) : nullptr;
@@ -87,7 +94,8 @@ namespace xiui
         if (!owner || !zone || !ownerIndex || ownerIndex >= entity->GetEntityMapSize() || entity->GetServerId(ownerIndex) != owner ||
             !target || !index || index >= entity->GetEntityMapSize() || entity->GetServerId(index) != target) return false;
         const auto petIndex = entity->GetPetTargetIndex(ownerIndex);
-        if (petIndex != 0 && petIndex != ownerIndex && petIndex < entity->GetEntityMapSize() && entity->GetServerId(petIndex) != 0) return false;
+        if (petIndex != 0 && petIndex != ownerIndex && petIndex < entity->GetEntityMapSize() && entity->GetServerId(petIndex) != 0 &&
+            !(confirmed && petIndex == index)) return false;
         this->charm_ = {};
         this->charm_.target = target; this->charm_.index = index; this->charm_.owner = owner; this->charm_.zone = zone; this->charm_.attempted = now;
         this->charm_.main_job = player->GetMainJob(); this->charm_.sub_job = player->GetSubJob();
@@ -101,6 +109,8 @@ namespace xiui
             }
         // Only send the level check while a Charm estimate would be displayed.
         if (!this->charm_checks_) return true;
+        this->charm_.level = this->RecentLevel(owner, zone, target, index, now);
+        if (this->charm_.level != 0) return true;
         std::array<uint8_t, 16> check{};
         std::memcpy(check.data() + 4, &target, 4); std::memcpy(check.data() + 8, &index, 4);
         this->charm_.check_pending = this->charm_.check_owned = true;
@@ -114,21 +124,22 @@ namespace xiui
         if (id != 0x001A || data.size() < 16) return;
         uint16_t category{}, ability{}, index{}; uint32_t target{};
         std::memcpy(&category, data.data() + 10, 2); std::memcpy(&ability, data.data() + 12, 2);
-        if (category != 9 || ability != 52) return;
+        if (category != 9 || (ability != 52 && ability != 52 + 512)) return;
         std::memcpy(&target, data.data() + 4, 4); std::memcpy(&index, data.data() + 8, 2);
         this->BeginCharm(core, target, index, now);
     }
 
     auto pet_source::ObserveCheck(const std::span<const uint8_t> data, const uint64_t now) -> bool
     {
-        if (!this->charm_.check_pending || data.size() < 28 || now < this->charm_.attempted || now - this->charm_.attempted >= 30000) return false;
-        uint32_t actor{}, target{}, level{}, parameter{}; uint16_t message{};
-        std::memcpy(&actor, data.data() + 4, 4); std::memcpy(&target, data.data() + 8, 4); std::memcpy(&level, data.data() + 12, 4);
-        std::memcpy(&parameter, data.data() + 16, 4); std::memcpy(&message, data.data() + 24, 2); message &= 0x7FFF;
-        if (actor != this->charm_.owner || target != this->charm_.target ||
-            !((message >= 0xAA && message <= 0xB2 && parameter >= 0x40 && parameter <= 0x47) || message == 0xF9)) return false;
+        const auto reply = ReadMobCheck(data);
+        if (!reply) return false;
+        if (this->charm_checks_ && this->state_.owner == reply->owner && reply->index)
+            this->recent_check_ = {*reply, this->state_.zone, now};
+        if (!this->charm_.check_pending || now < this->charm_.attempted || now - this->charm_.attempted >= 30000 ||
+            reply->owner != this->charm_.owner || reply->target != this->charm_.target ||
+            (reply->index != 0 && reply->index != this->charm_.index)) return false;
         this->charm_.check_pending = false;
-        if (level > 0 && level <= 255 && message != 0xF9) this->charm_.level = level;
+        this->charm_.level = reply->level;
         return this->charm_.check_owned;
     }
 
@@ -153,9 +164,29 @@ namespace xiui
         if (id == 0x000A || id == 0x000B) { this->Clear(); return false; }
         const auto* memory = core ? core->GetMemoryManager() : nullptr;
         const auto party = memory ? xiui::ashita::View(memory->GetParty()) : nullptr;
-        if (!party || party->GetMemberServerId(0) != this->charm_.owner || party->GetMemberZone(0) != this->charm_.zone) return false;
-        if (id == 0x29) return this->ObserveCheck(data, now);
-        if (id == 0x28 && decoded && decoded->Action()) this->ObserveAction(*decoded->Action(), now);
+        if (!party) return false;
+        const auto owner = party->GetMemberServerId(0);
+        const auto zone = party->GetMemberZone(0);
+        const bool same = owner == this->charm_.owner && zone == this->charm_.zone;
+        if (id == 0x29)
+        {
+            if (!same && (owner != this->state_.owner || zone != this->state_.zone)) return false;
+            if (!same) this->charm_ = {};
+            return this->ObserveCheck(data, now);
+        }
+        if (id != 0x28 || !decoded || !decoded->Action()) return false;
+        const auto& action = *decoded->Action();
+        if (!owner || action.actor != owner || action.category != 6 || !action.target_count) return false;
+        const auto& target = action.targets[0];
+        const auto ability = action.parameter & 0xFFFF;
+        // Some addons send Charm without an observable outgoing action. Recover only on confirmed success.
+        if ((ability == 52 || ability == 52 + 512) && target.message == 136 &&
+            (!same || target.id != this->charm_.target || now < this->charm_.attempted || now - this->charm_.attempted >= 30000))
+        {
+            if (!this->BeginCharm(core, target.id, FindEntityIndex(*core, target.id), now, true)) return false;
+        }
+        else if (!same) return false;
+        this->ObserveAction(action, now);
         return false;
     }
     auto pet_source::Update(IAshitaCore* core, const combat_source& combat, const uint64_t now) -> void

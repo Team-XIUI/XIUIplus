@@ -28,6 +28,11 @@ int main(const int argc, char** argv)
             "inactive, hidden NPC, monster and Monstrosity dots retain native eligibility");
         Check(CompassRadarColor(0x10, 0, false, true) == 0xFF808080 && CompassRadarColor(0x10, 2, false, true) == 0xFF206060,
             "enabled native enemy radar retains living and defeated colors");
+        const auto bearing = WideScanBearing({1, 310, -87, 420, 42, 1}, 10, 20);
+        Check(bearing && bearing->wide_scan && std::abs(bearing->x - 0.6f) < 0.001f && std::abs(bearing->y - 0.8f) < 0.001f,
+            "Wide Scan keeps the horizontal bearing of a tracked target beyond radar range");
+        Check(!WideScanBearing({2, 310, 0, 420, 42, 1}, 10, 20) && !WideScanBearing({1, 10, 0, 20, 42, 1}, 10, 20) &&
+            !WideScanBearing({1, 310, 0, 420, 0, 1}, 10, 20), "lost, coincident or invalid tracks have no bearing");
         const auto epoch = DecodeVanaTime(0), day = DecodeVanaTime(3456), month = DecodeVanaTime(103680), year = DecodeVanaTime(1244160);
         Check(epoch.year == 886 && epoch.month == 1 && epoch.day == 1 && epoch.weekday == 0, "Vana epoch");
         Check(day.day == 2 && day.weekday == 1 && day.hour == 0 && day.minute == 0, "day rollover");

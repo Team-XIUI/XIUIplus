@@ -22,7 +22,9 @@ Layout → Lock position defaults off and is independent of global HUD editing. 
 
 Container opacity defaults to 0.35. A one-time migration replaces the old opaque default while preserving other custom opacities, including profile overlays. Focused check: `xiui_satchel_ui_smoke --container-opacity-only`.
 
-Transfers require both bag changes and the native inventory-completion acknowledgment. Server stacking skips settled bags with no combinable partial stacks; real sorts verify the final stack state as well as completion. Autosort coalesces per destination bag and defers during the native per-bag cooldown without holding the action dispatcher busy. Incomplete live bag reads keep the current action pending.
+An unlocked Locker or other home storage can report capacity without loading its contents, including a Whitegate-only Locker inside another Mog House. These bags remain unavailable for transfers and incomplete snapshots cannot replace saved inventories. Loaded portable bags still support item actions.
+
+Transfers require both bag changes and the native inventory-completion acknowledgment. Server stacking skips settled bags with no combinable partial stacks; real sorts verify the final stack state as well as completion. Autosort coalesces per destination bag and defers during the native per-bag cooldown without holding the action dispatcher busy. Incomplete reads of the affected bags keep the current action pending.
 
 **Focused check:** `xiui_satchel_ui_smoke --input-ownership-only`; `--autosort-only` checks deferred sorting and cancellation. Item validation and completion use `xiui_satchel_actions_smoke`.
 

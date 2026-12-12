@@ -174,21 +174,28 @@ namespace xiui
         const auto* name = party->GetMemberName(0);
         if (name != nullptr) next.name = FromGameText(std::string{name, strnlen_s(name, 16)});
         next.character_id = characterId; next.zone = zone; next.observed = now;
+        this->ReadBags(*inventory, inventoryState, next);
+        this->Publish(std::move(next));
+        this->next_scan_ = now + 100;
+    }
+
+    auto satchel_source::ReadBags(const IInventory& inventory, const inventory_state& state, satchel_snapshot& next) -> void
+    {
         next.ready = true;
         for (uint8_t bag = 0; bag < next.bags.size(); ++bag)
         {
-            next.bags[bag] = ReadBag(*inventory, bag, inventoryState.bags[bag].ready, SatchelBagAccessible(bag, this->in_mog_house_));
+            const bool accessible = SatchelBagAccessible(bag, this->in_mog_house_);
+            next.bags[bag] = ReadBag(inventory, bag, state.bags[bag].ready, accessible);
             if (next.bags[bag].ready) SatchelApplyNativeOrder(next.bags[bag].items, this->native_order_.Read(bag));
-            const auto nativeCapacity = inventory->GetContainerCountMax(bag);
-            if (bag != 3 && nativeCapacity != 0) next.ready = next.ready && next.bags[bag].ready;
-            if (!next.bags[bag].ready && this->snapshot_.character_id == characterId)
+            // A Locker can report capacity even in Mog Houses where the character cannot access it.
+            const auto capacity = inventory.GetContainerCountMax(bag);
+            if (bag != 3 && (capacity > 80 || (SatchelBagAccessible(bag, false) && capacity != 0 && !next.bags[bag].ready))) next.ready = false;
+            if (!next.bags[bag].ready && this->snapshot_.character_id == next.character_id)
                 next.bags[bag].items = this->snapshot_.bags[bag].items;
         }
-        const auto* gil = inventory->GetContainerItem(0, 0);
+        const auto* gil = inventory.GetContainerItem(0, 0);
         const bool gilReady = next.bags[0].ready && gil != nullptr && gil->Id == 0xFFFF;
         next.ready = next.ready && gilReady;
         next.gil = gilReady ? gil->Count : this->snapshot_.gil;
-        this->Publish(std::move(next));
-        this->next_scan_ = now + 100;
     }
 }

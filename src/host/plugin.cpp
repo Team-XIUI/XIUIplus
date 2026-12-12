@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "ashita_compat.hpp"
+#include "mob_check.hpp"
 #include "world_projection.hpp"
 #include "xiui_version.hpp"
 #include "localization/localization.hpp"
@@ -395,6 +396,9 @@ namespace xiui
         UNREFERENCED_PARAMETER(modified);
         UNREFERENCED_PARAMETER(sizeChunk);
         UNREFERENCED_PARAMETER(dataChunk);
+        // A checker addon can own the chat line while Charm still needs the observed level.
+        if (blocked && !injected && id == 0x0029 && data != nullptr && ReadMobCheck({data, size}))
+            this->runtime_.HandlePacket(id, data, size);
         if (!injected && !blocked && (id == 0x000A || id == 0x000B || id == 0x0017 || id == 0x001D || id == 0x001E || id == 0x001F || id == 0x0020 || id == 0x0021 || id == 0x0096 || id == 0x0097 ||
             id == 0x0028 || id == 0x0029 || id == 0x002D || id == 0x0050 || id == 0x0055 || id == 0x00A0 || id == 0x00D2 || id == 0x00D3 || id == 0x00DC))
             return this->runtime_.HandlePacket(id, data, size);

@@ -95,6 +95,7 @@ namespace xiui
         auto HideTargetBox(uintptr_t owner, uintptr_t primitive) -> bool;
         auto RestoreTargetBox(void) -> void;
         auto SetClock(bool hidden) -> void;
+        auto SupportedMask(uint32_t requested) const -> uint32_t;
         auto LoggedIn(void) const -> bool;
     };
 } // namespace xiui

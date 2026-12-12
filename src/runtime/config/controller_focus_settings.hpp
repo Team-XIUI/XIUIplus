@@ -8,8 +8,9 @@ namespace xiui::ui
 {
     struct controller_focus_settings
     {
-        static constexpr size_t option_count = 14;
+        static constexpr size_t option_count = 15;
         focus_frame_style style{};
+        bool status_help{true};
 
         auto Reset(D3DCOLOR highlight) -> void;
         auto Load(const settings_store& store) -> void;

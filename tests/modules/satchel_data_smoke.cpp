@@ -104,6 +104,29 @@ namespace xiui
                 !SatchelBagAccessible(9, false) && SatchelBagAccessible(5, false) && SatchelBagAccessible(8, false) && SatchelBagAccessible(1, true),
                 "Mog storage actions require an observed Mog context");
 
+            native.used[0] = 1; native.items[0][0].Id = 0xFFFF;
+            native.capacity[4] = 50; native.capacity[5] = 80;
+            native.flags = (1u << 0) | (1u << 5);
+            inventory_state state{};
+            state.bags[0].ready = state.bags[5].ready = true;
+            satchel_source scanner;
+            satchel_snapshot outside;
+            scanner.ReadBags(native, state, outside);
+            Check(outside.ready && outside.bags[0].accessible && outside.bags[5].accessible &&
+                outside.bags[4].capacity == 50 && !outside.bags[4].ready && !outside.bags[4].accessible,
+                "an unlocked but unloaded Mog Locker outside the Mog House leaves Inventory and Satchel usable");
+            scanner.in_mog_house_ = true;
+            satchel_snapshot inside;
+            scanner.ReadBags(native, state, inside);
+            Check(inside.ready && inside.bags[0].accessible && inside.bags[5].accessible && !inside.bags[4].accessible,
+                "a Whitegate-only Locker does not block portable bags inside another Mog House");
+            native.flags |= 1u << 4; state.bags[4].ready = true;
+            scanner.ReadBags(native, state, inside);
+            Check(inside.ready && inside.bags[4].accessible, "a loaded Mog Locker is available inside the Mog House");
+            native.flags &= ~(1u << 5);
+            scanner.ReadBags(native, state, inside);
+            Check(!inside.ready, "incomplete portable bag updates still block actions");
+
             satchel_snapshot live;
             live.identity = "world-10-123"; live.character_id = 123; live.name = "Test"; live.gil = 999; live.ready = true;
             live.bags[0] = bag;
@@ -163,6 +186,9 @@ namespace xiui
             auto partial = live; partial.gil = 0; partial.bags[0].ready = false;
             cache.Observe(partial, 500); cache.Observe(partial, 1000);
             Check(cache.Characters()[0].gil == 999, "partial bags never overwrite a complete cache");
+            partial = live; partial.gil = 0; partial.bags[4] = outside.bags[4];
+            cache.Observe(partial, 1100); cache.Observe(partial, 1500);
+            Check(cache.Characters()[0].gil == 999, "an unavailable Locker prevents overwriting a complete cache");
             auto ambiguous = live; ambiguous.identity = "local-123";
             cache.Observe(ambiguous, 1100); cache.Observe(ambiguous, 1500);
             Check(cache.Characters().size() == 1, "world-ambiguous fallback identities cannot collide in the offline cache");

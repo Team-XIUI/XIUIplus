@@ -18,12 +18,19 @@ namespace
     {
         for (const auto backend : {controller_backend::xinput, controller_backend::direct_input})
         {
-            controller_normalizer input; input.Configure(backend, {}); input.SetNavigationOnly(true); input.SetNativeWindowCycle(true);
+            controller_normalizer input; input.Configure(backend, {}); input.SetNavigationOnly(true);
             controller_mailbox mailbox;
-            mailbox.Publish(static_cast<uint32_t>(controller_capture_mode::navigation) | controller_native_cycle | ControllerEntryBit(controller_action::cycle_window));
+            const auto state = static_cast<uint32_t>(controller_capture_mode::navigation) | controller_native_cycle | controller_native_cancel |
+                ControllerEntryBit(controller_action::cycle_window);
+            mailbox.Publish(state);
+            input.SetNativeWindowActions(state);
             const auto dispatch = [&](const controller_event& event) { return mailbox.Submit(event, true); };
             const uint32_t cycle = backend == controller_backend::xinput ? 15 : 51;
             const uint32_t confirm = backend == controller_backend::xinput ? 12 : 49;
+            const uint32_t cancel = backend == controller_backend::xinput ? 13 : 50;
+            if (!require(!input.Raw(cancel, 1, 5, false, false, true, dispatch) && !input.Suppress(cancel, 1, true) &&
+                !input.Raw(cancel, 0, 6, false, false, true, dispatch) && !input.Suppress(cancel, 0, true),
+                "a mirrored selector leaves Cancel press, hold and release with the native window")) return false;
             if (!require(!input.Raw(cycle, 1, 10, false, false, true, dispatch) && !input.Suppress(cycle, 1, true) &&
                 !input.Raw(cycle, 0, 20, false, false, true, dispatch) && !input.Suppress(cycle, 0, true),
                 "native window cycle press, held state and release remain available in both backends")) return false;

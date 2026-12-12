@@ -34,6 +34,7 @@ namespace xiui
             bool open{true};
         };
         std::array<menu, native_window_count> windows_{};
+        std::array<menu, native_window_count> pending_restore_{};
         size_t window_count_{};
         std::array<uintptr_t, native_hud_window_count> hud_slots_{};
         std::array<uintptr_t, std::size(native_menu_windows)> dialog_slots_{};

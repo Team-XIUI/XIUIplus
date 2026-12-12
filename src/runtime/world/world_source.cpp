@@ -32,6 +32,13 @@ namespace
         __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     }
 
+    auto ReadWideScan(const uintptr_t function, xiui::wide_scan_track& track) noexcept -> bool
+    {
+        if (function == 0) return false;
+        __try { return Read(reinterpret_cast<uintptr_t(__stdcall*)(void)>(function)(), track); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+
     auto CompassEntityVisible(const uintptr_t function, const uintptr_t entity) noexcept -> bool
     {
         if (function == 0 || entity == 0) return false;
@@ -75,6 +82,9 @@ namespace xiui
         }
         const auto radar = find("A1????????85C0742ED9442404D80D????????8B4C2404894834D95838D94424088B15????????8A44240CD95A308B0D????????88412FC3");
         if (radar != 0 && Read(radar + 1, offset) && inside(offset, 4)) this->compass_state_slot_ = offset;
+        // gcTrackingPosGet is also used by Ashita's <scan> target helper.
+        const auto track = find("A1????????85C0742AF780????????FFFF0000761E8A88????????F7C1FF00000076108B88????????05????????83F901740233C0C3");
+        if (track != 0 && Read(track + 1, offset) && inside(offset, 4)) this->wide_scan_function_ = track;
         const auto markers = find("6A008BCDE8????????84C00F84????????8B85A000000085C0741F8A88B200000084C90F88????????85C0740DF680B3000000010F85????????8B9DD001000085DB");
         if (markers != 0 && Read(markers + 5, relative))
         {
@@ -148,5 +158,8 @@ namespace xiui
             }
         }
         add(selected, 0xFFFFFFFF);
+        wide_scan_track track{};
+        if (ReadWideScan(this->wide_scan_function_, track))
+            if (const auto bearing = WideScanBearing(track, x, y)) this->state_.markers.push_back(*bearing);
     }
 }

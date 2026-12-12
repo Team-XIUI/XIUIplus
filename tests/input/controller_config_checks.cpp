@@ -116,10 +116,13 @@ namespace xiui
             runtime.HandleControllerConfig(action::right, false);
             runtime.HandleControllerConfig(action::cancel, false);
             *runtime.general_.Option(runtime.general_.FocusStart()).color = 0x8F80B0FF;
+            const auto help = runtime.general_.Option(runtime.general_.FocusStart() + 14);
+            if (!Check(help.toggle && runtime.general_.ShowStatusHelp(), "status hints default to visible")) return false;
+            *help.toggle = false;
             auto focusSettings = settings_store::FromIniText("");
             runtime.general_.Save(focusSettings);
             restored.Load(focusSettings.Preferences(""));
-            if (!Check(restored.FocusStyle().thickness == 2.5f && restored.FocusStyle().color == 0x8F80B0FF &&
+            if (!Check(!restored.ShowStatusHelp() && restored.FocusStyle().thickness == 2.5f && restored.FocusStyle().color == 0x8F80B0FF &&
                 restored.FocusStyle().glow && restored.FocusStyle().shadow && restored.FocusStyle().shadow_y == 1,
                 "focus styling, effects and color alpha survive portable profile settings")) return false;
 

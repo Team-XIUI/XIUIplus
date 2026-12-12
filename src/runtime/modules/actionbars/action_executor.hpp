@@ -81,8 +81,12 @@ namespace xiui
         uint32_t utc_{};
         auto StepReady(uint64_t now) const -> bool
         { return now >= this->due_ && (!this->native_input_busy_ || this->next_ >= this->pending_.size() || this->pending_[this->next_].command.empty()); }
+        // True while the macro still waits for its subtarget line's selection or has stopped.
+        auto WaitSubtarget(bool mismatch, bool active, uint64_t now) -> bool;
         auto BuildSteps(const action_slot& slot, const std::vector<std::string>& commands,
             const std::function<std::string(const action_slot&)>& resolveName, bool& timed) -> std::vector<macro_step>;
+        auto BeginRun(const action_slot& slot, const std::function<std::string(const action_slot&)>& resolveName,
+            uint64_t now, bool& timed) -> std::vector<macro_step>;
         auto ReadItems(IAshitaCore* core) -> void;
     };
 }

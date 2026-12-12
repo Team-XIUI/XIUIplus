@@ -2,6 +2,7 @@
 #include "ashita_compat.hpp"
 #include "chat/chat_encoding.hpp"
 #include "input/keyboard_policy.hpp"
+#include "modules/actionbars/palette_command.hpp"
 #include "native_target.hpp"
 
 #include <algorithm>
@@ -52,7 +53,8 @@ namespace xiui
         // NPC dialogue uses the native logs even when XIUI replaces normal chat.
         if (this->visible_ && this->visibility_context_.event_active)
             mask &= ~(NativeHudBit(native_hud_element::chat1) | NativeHudBit(native_hud_element::chat2) | NativeHudBit(native_hud_element::chatlog));
-        if (this->visible_ && this->visibility_context_.window_focus == native_window_focus::chatlog)
+        if (this->visible_ && this->visibility_context_.window_focus == native_window_focus::chatlog &&
+            !this->window_input_suspended_ && this->GameWindowFocused())
             mask &= ~NativeHudBit(native_hud_element::chatlog);
         if (this->visible_ && this->native_input_exposed_) mask |= native_chat_input_visible;
         return mask | (this->NativeEditMode() ? native_edit_windows : 0) | (this->actionbars_.ReplaceNativeMacros() ? native_keyboard_macro_palette :
@@ -109,7 +111,8 @@ namespace xiui
             !this->ControllerNativeBusy() && (!this->ControllerNativeMenuOpen() || this->ActionBarsNativeMenuAllowed()) &&
             !this->editing_ && !this->visibility_context_.event_active && !this->visibility_context_.map_open &&
             !this->visibility_context_.interface_hidden && !this->party_source_.InCutscene();
-        if ((settings.enabled || settings.suppress_native_macros) && this->ActionBarsNativeMenuAllowed())
+        // Keep the same live focus slot across combat transitions so held triggers stay armed.
+        if ((settings.enabled || settings.suppress_native_macros) && this->visibility_context_.menu_available)
             settings.allowed_menu_slot = this->visibility_context_.window_focus_slot;
         return settings;
     }
@@ -204,12 +207,31 @@ namespace xiui
         std::string normalized{command};
         std::transform(normalized.begin(), normalized.end(), normalized.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
         command = normalized;
-        const auto space = command.find(' ');
+        const auto space = command.find_first_of(" \t");
         const auto name = command.substr(0, space);
-        if (name != "hotbar" && name != "crossbar" && name != "macros" && name != "palettes" && name != "actionbars" && name != "keybinds") return false;
+        const bool palette = name == "palette" || name == "pal";
+        if (!palette && name != "hotbar" && name != "crossbar" && name != "macros" && name != "palettes" && name != "actionbars" && name != "keybinds") return false;
         auto argument = space == std::string_view::npos ? std::string_view{} : command.substr(space + 1);
-        while (!argument.empty() && argument.front() == ' ') argument.remove_prefix(1);
+        while (!argument.empty() && (argument.front() == ' ' || argument.front() == '\t')) argument.remove_prefix(1);
         const bool crossbar = name == "crossbar" || (name == "keybinds" && argument == "crossbar");
+        if (palette && !argument.empty())
+        {
+            auto* chat = this->core_ != nullptr ? this->core_->GetChatManager() : nullptr;
+            const auto write = [&](const std::string& text) {
+                std::string encoded;
+                if (chat != nullptr) chat->Write(1, false, ToGameText(text, encoded) ? encoded.c_str() : text.c_str());
+            };
+            const auto list = [&](const action_surface surface, const size_t bar) {
+                write(surface == action_surface::hotbar ? i18n::Text("Hotbar action sets (all bars)") : i18n::Text("Crossbar action sets"));
+                const auto* active = this->action_store_.ActivePalette(surface, bar);
+                for (const auto* entry : this->action_store_.Palettes(surface, bar))
+                    write((entry == active ? "* " : "  ") + entry->name);
+            };
+            const auto result = RunPaletteCommand(this->action_store_, FromGameText(original.substr(original.size() - argument.size())), list);
+            if (result == palette_result::usage) write(i18n::Text("Usage: /xiuiplus palette <name|list|next|prev|first> [1-10|crossbar|all]"));
+            if (result == palette_result::missing) write(i18n::Text("Palette not found. Use /xiuiplus palette list to see available sets."));
+            return true;
+        }
         if (argument == "cancel" || (name == "macros" && argument == "stop"))
         { this->action_executor_.Cancel(); this->SuspendActionBarsInput(); return true; }
         if (name == "actionbars" && (argument == "run" || argument.starts_with("run ")))
@@ -327,13 +349,15 @@ namespace xiui
                 const auto* memory = this->core_->GetMemoryManager();
                 const auto party = memory != nullptr ? xiui::ashita::View(memory->GetParty()) : nullptr;
                 const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
+                const auto selection = ReadNativeTargetSelection(target);
                 this->core_->GetChatManager()->Writef(1, false, "[XIUI+] Action Bars: %zu palettes, %zu shared actions, 7 stored crossbar banks; crossbar %s; native macro replacement %s. %s",
                     this->action_store_.AllPalettes().size(), this->action_store_.Macros().size(),
                     crossbarState, this->actionbars_.ReplaceNativeMacros() ? "on" : "off", this->action_executor_.Status().c_str());
                 this->core_->GetChatManager()->Writef(1, false, "[XIUI+] Action input: native window %.8s; native menu permission %s; target selection %s; runtime execution %s.",
                     reinterpret_cast<const char*>(&this->visibility_context_.window_focus_name), this->ActionBarsNativeMenuAllowed() ? "allowed" : "blocked",
-                    NativeTargetSelectionActive(memory) ? "active" : "idle", this->ActionBarsExecutionAvailable() ? "ready" : "paused");
-                if (target != nullptr)
+                    selection.mismatch ? "ignored (invalid target data)" : NativeTargetSelectionActive(selection) ? "active" : "idle",
+                    this->ActionBarsExecutionAvailable() ? "ready" : "paused");
+                if (target != nullptr && !selection.mismatch)
                     this->core_->GetChatManager()->Writef(1, false, "[XIUI+] Native targeting: action %u; subtarget %u; type %u; id %u; action callback %s; cancel callback %s. Pointer held %s; drag %s.",
                         static_cast<unsigned>(target->GetActionTargetActive()), static_cast<unsigned>(target->GetIsSubTargetActive()),
                         static_cast<unsigned>(target->GetActionType()), target->GetActionId(), target->GetActionCallback() != 0 ? "pending" : "none",
@@ -365,7 +389,7 @@ namespace xiui
         this->SuspendSatchelInput();
         if (name == "keybinds" || argument == "keybinds" || argument == "binds") this->actionbars_.OpenKeybinds(crossbar);
         else if (argument == "setup") this->actionbars_.OpenSetup();
-        else if (name == "palettes" || argument == "palettes") this->actionbars_.OpenPalettes(crossbar);
+        else if (palette || name == "palettes" || argument == "palettes") this->actionbars_.OpenPalettes(crossbar);
         else if (argument == "import") this->actionbars_.OpenImport();
         else if (name == "macros" || argument == "edit" || argument == "actions") this->actionbars_.OpenLibrary(crossbar);
         else

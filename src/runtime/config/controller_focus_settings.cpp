@@ -13,12 +13,14 @@ namespace xiui::ui
     {
         this->default_color_ = highlight;
         this->style = {};
+        this->status_help = true;
         this->style.color = this->style.glow_color = highlight;
     }
 
     auto controller_focus_settings::Load(const settings_store& store) -> void
     {
         this->Reset(this->default_color_);
+        this->status_help = store.ReadBool(section, "status_help", true);
         const auto read = [&](const char* key, const float value, const float minimum, const float maximum) {
             const auto saved = store.ReadFloat(section, key, value);
             return std::isfinite(saved) ? std::clamp(saved, minimum, maximum) : value;
@@ -49,6 +51,7 @@ namespace xiui::ui
     {
         const auto& frame = this->style;
         store.WriteInt(section, "color_version", 1);
+        store.WriteBool(section, "status_help", this->status_help);
         store.WriteArgb(section, "color", frame.color);
         store.WriteFloat(section, "thickness", frame.thickness);
         store.WriteFloat(section, "radius", frame.radius);
@@ -85,6 +88,7 @@ namespace xiui::ui
         case 11: return module_option::Slider("Shadow softness", scope, &frame.shadow_size, 0, 12, 1).Ordered(603).VisibleWhen(frame.shadow);
         case 12: return module_option::Slider("Shadow X offset", scope, &frame.shadow_x, -8, 8, 1).Ordered(606, true).VisibleWhen(frame.shadow);
         case 13: return module_option::Slider("Shadow Y offset", scope, &frame.shadow_y, -8, 8, 1).Ordered(607).VisibleWhen(frame.shadow);
+        case 14: return module_option::Toggle("Status effect controls", "Show button hints at the bottom of the screen when browsing status effects.", &this->status_help).Ordered(400);
         default: return {};
         }
     }

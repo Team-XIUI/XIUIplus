@@ -34,7 +34,7 @@ namespace xiui
         auto KeyboardInputState(void) const -> uint32_t { return this->keyboard_input_state_.load(std::memory_order_acquire); }
         auto CrossbarSettings(void) const -> controller_crossbar_settings;
         auto ControllerRevision(void) const -> uint32_t { return this->controller_mailbox_.State() & controller_revision_mask; }
-        auto NativeWindowCycle(void) const -> bool { return (this->controller_mailbox_.State() & controller_native_cycle) != 0; }
+        auto ControllerInputState(bool menuOpen) const -> uint32_t { return this->controller_mailbox_.State(menuOpen); }
         auto HandleController(const controller_event& event, bool nativeMenuOpen = false) -> bool;
         auto ControllerCapture(bool nativeMenuOpen = false) const -> controller_capture_mode;
         auto SuspendControllerInput(void) -> void;

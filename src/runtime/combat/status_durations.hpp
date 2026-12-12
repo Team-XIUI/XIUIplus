@@ -46,7 +46,12 @@ namespace xiui
         uint32_t seconds{};
         switch (category)
         {
-        case 4: seconds = FindStatusDuration(xiui_spells_durations, action, status); break;
+        case 4:
+            // Protect(ra) and Shell(ra) share status IDs with shorter monster self-buffs.
+            if (status == 40 && ((action >= 43 && action <= 47) || (action >= 125 && action <= 129))) return 1800;
+            if (status == 41 && ((action >= 48 && action <= 52) || (action >= 130 && action <= 134))) return 1800;
+            seconds = FindStatusDuration(xiui_spells_durations, action, status);
+            break;
         case 3:
             if (message == 127 || message == 266 || message == 267 || message == 319 || message == 320)
                 seconds = FindStatusDuration(xiui_ja_durations, ability, status);

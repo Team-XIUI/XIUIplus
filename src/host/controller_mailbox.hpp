@@ -34,6 +34,7 @@ namespace xiui
             auto state = FilterControllerMenu(this->state_, menuOpen);
             if (event.action == controller_action::none || event.action > controller_action::palette_next) return false;
             if (event.action == controller_action::cycle_window && (state & controller_native_cycle) != 0) return false;
+            if (event.action == controller_action::cancel && (state & controller_native_cancel) != 0) return false;
             if (event.action > controller_action::focus)
             {
                 if (event.repeated || CrossbarNativeMenuBlocked(menuOpen, this->crossbar_settings_.allowed_menu_slot) ||

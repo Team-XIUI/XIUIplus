@@ -1,5 +1,6 @@
 #include "satchel_actions.hpp"
 #include "ashita_compat.hpp"
+#include "native_target.hpp"
 #include "Ashita.h"
 
 #include <algorithm>
@@ -48,7 +49,7 @@ namespace
             snapshot.zone == 0 || party->GetMemberZone(0) != snapshot.zone || index == 0 ||
             index >= entity->GetEntityMapSize() || entity->GetServerId(index) != snapshot.character_id)
             return "Your character or zone changed; select the item again.";
-        if (target->GetIsMenuOpen() || target->GetActionTargetActive() || target->GetIsSubTargetActive() || entity->GetStatus(index) == 4)
+        if (target->GetIsMenuOpen() || xiui::NativeTargetFlagsActive(target) || entity->GetStatus(index) == 4)
             return "Close the native menu or finish the current action first.";
         return {};
     }
@@ -433,8 +434,11 @@ namespace xiui
             this->Cancel();
             return;
         }
-        if (!snapshot.ready) { this->Expire(now); return; }
         const auto& request = this->pending_;
+        const auto loaded = [&](const uint8_t bag) { return bag < snapshot.bags.size() && snapshot.bags[bag].ready; };
+        if (!snapshot.ready || !loaded(request.item.bag) ||
+            ((request.action == satchel_action::move || request.action == satchel_action::split) && !loaded(request.destination)))
+        { this->Expire(now); return; }
         const auto* current = SatchelFind(snapshot, request.item.bag, request.item.slot);
         bool confirmed{};
         const auto reduced = [&] {

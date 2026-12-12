@@ -1,6 +1,7 @@
 #include "treasure_source.hpp"
 #include "ashita_compat.hpp"
 #include "chat/chat_encoding.hpp"
+#include "native_target.hpp"
 #include <algorithm>
 #include <cstring>
 
@@ -215,7 +216,7 @@ namespace xiui
         auto* packets = core != nullptr ? core->GetPacketManager() : nullptr;
         auto* properties = core != nullptr ? core->GetProperties() : nullptr;
         if (player == nullptr || player->GetIsZoning() || chat == nullptr || chat->IsInputOpen() || packets == nullptr ||
-            (target != nullptr && (target->GetIsMenuOpen() || target->GetActionTargetActive() || target->GetIsSubTargetActive())) ||
+            (target != nullptr && target->GetIsMenuOpen()) || NativeTargetFlagsActive(target) ||
             (properties != nullptr && ::GetForegroundWindow() != properties->GetFinalFantasyHwnd()))
         {
             this->error_ = "Finish the current game interaction first.";

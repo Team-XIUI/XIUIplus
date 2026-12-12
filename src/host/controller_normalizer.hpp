@@ -134,7 +134,11 @@ namespace xiui
         }
 
         auto NavigationOnly(void) const -> bool { return this->navigation_only_; }
-        auto SetNativeWindowCycle(const bool enabled) -> void { this->native_cycle_ = enabled; }
+        auto SetNativeWindowActions(const uint32_t state) -> void
+        {
+            this->native_cycle_ = (state & controller_native_cycle) != 0;
+            this->native_cancel_ = (state & controller_native_cancel) != 0;
+        }
         auto SetNavigationOnly(const bool enabled) -> void
         {
             if (this->navigation_only_ == enabled) return;
@@ -172,7 +176,7 @@ namespace xiui
         std::array<bool, 12> repeat_injected_{};
         std::array<bool, 176> navigation_fields_{};
         bool navigation_only_{};
-        bool native_cycle_{};
+        bool native_cycle_{}, native_cancel_{};
 
         auto RebuildNavigationFields(void) -> void
         {
@@ -185,6 +189,7 @@ namespace xiui
         auto Owns(const uint32_t field, const bool captured) const -> bool
         {
             if (this->native_cycle_ && static_cast<int32_t>(field) == this->Field(this->Binding(controller_action::cycle_window))) return false;
+            if (this->native_cancel_ && static_cast<int32_t>(field) == this->Field(this->Binding(controller_action::cancel))) return false;
             return captured && (!this->navigation_only_ || (field < this->navigation_fields_.size() && this->navigation_fields_[field]));
         }
 

@@ -179,9 +179,9 @@ namespace xiui
     auto controller_input::Captured(void) -> bool
     {
         if (this->runtime_ != nullptr && this->NativeBusy()) this->runtime_->SuspendControllerInput();
-        const auto mode = this->runtime_ != nullptr ? this->runtime_->ControllerCapture(this->NativeMenuOpen()) : controller_capture_mode::none;
-        const bool nativeCycle = this->runtime_ != nullptr && this->runtime_->NativeWindowCycle();
-        this->direct_.SetNativeWindowCycle(nativeCycle); this->xinput_.SetNativeWindowCycle(nativeCycle);
+        const auto state = this->runtime_ != nullptr ? this->runtime_->ControllerInputState(this->NativeMenuOpen()) : 0;
+        const auto mode = static_cast<controller_capture_mode>(state & controller_capture_mask);
+        this->direct_.SetNativeWindowActions(state); this->xinput_.SetNativeWindowActions(state);
         this->direct_.SetNavigationOnly(mode == controller_capture_mode::navigation);
         this->xinput_.SetNavigationOnly(mode == controller_capture_mode::navigation);
         return mode != controller_capture_mode::none;
@@ -232,6 +232,11 @@ namespace xiui
         }
         this->was_suspended_ = this->status_.suspended;
         this->RefreshCrossbar();
+        if (this->status_.suspended)
+        {
+            this->crossbar_direct_.ForgetRest();
+            this->crossbar_xinput_.ForgetRest();
+        }
         if (this->status_.suspended || now >= this->next_status_at_ || runtimeReplaced)
         {
             this->runtime_->UpdateControllerStatus(this->status_);

@@ -106,6 +106,21 @@ namespace
 
 namespace xiui
 {
+    auto action_import_preview::HasOrderedBanks(void) const -> bool
+    {
+        const auto ordered = [](const action_layout& layout) {
+            for (const auto bank : {2, 3})
+                for (const auto& slot : layout.crossbar[bank]) if (!slot.Empty()) return true;
+            return false;
+        };
+        for (const auto& palette : this->palettes)
+        {
+            if (ordered(palette.actions)) return true;
+            for (const auto& pet : palette.pets) if (ordered(pet.actions)) return true;
+        }
+        return false;
+    }
+
     auto PreviewActionImport(std::string_view text, std::string_view sourceName) -> action_import_preview
     {
         action_import_preview preview{};

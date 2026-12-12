@@ -42,7 +42,7 @@ namespace xiui
         auto PreviewVisible(void) const -> bool override { return this->ModuleEnabled() && this->state_.enabled && (this->group_ == 0 || !this->hide_preview_); }
         auto Load(const settings_store& settings) -> void override;
         auto Save(const settings_store& settings) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return job_theme_option + 1; }
+        auto ContentOptionCount(void) const -> size_t override { return status_opacity_option + 1; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
@@ -98,6 +98,7 @@ namespace xiui
         static constexpr size_t selection_size_options_start = leader_option + 1;
         static constexpr size_t copy_options_start = selection_size_options_start + 2;
         static constexpr size_t job_theme_option = copy_options_start + 2;
+        static constexpr size_t status_opacity_option = job_theme_option + 1;
         std::array<party_module*, 2> preset_alliances_{};
         std::array<const party_module*, 2> copy_sources_{};
         static constexpr size_t heading_text = 6;
@@ -136,6 +137,7 @@ namespace xiui
         float status_columns_{8}, status_spacing_{2}, status_gap_{8}, status_row_spacing_{2};
         int status_order_{}, selected_status_group_{};
         int status_theme_{};
+        float status_icon_opacity_{1};
         float split_status_gap_{4};
         bool status_timers_{}, status_tooltips_{true}, controller_status_active_{};
         uint16_t controller_status_id_{};
