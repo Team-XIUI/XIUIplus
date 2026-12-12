@@ -176,6 +176,7 @@ namespace xiui
         static auto NotificationGroupsInput(void) -> bool;
         static auto MinimapEdgeButtons(void) -> bool;
         static auto AllUiVisibility(void) -> bool;
+        static auto ModuleCommands(void) -> bool;
         static auto PetTabs(void) -> bool;
         static auto Navigation(void) -> bool;
         static auto ExperiencePositionPersistence(void) -> bool;

@@ -48,4 +48,20 @@ Portable sharing exports self-contained `.xiuiplus` files and accepts older `.xi
 
 `settings/profile_share.*` and `profile_share_delta.*` retain XIUI1/XIUI2 compatibility through **Paste old key**; new exports never generate keys. Keep the XIUI2 preset immutable. Focused check: `profile-sharing`, including current defaults, large file round trips, failed writes, damaged files, Unicode paths, legacy keys and shared controller navigation. Native file pickers require Windows pointer/keyboard interaction; opening them from controller focus does not establish controller-only file selection.
 
+## Show and hide commands
+
+`/xiuiplus <module> show|hide|toggle` turns one module on or off through its **Global → Enabled Modules** switch: the same toggle, change notification and save, so the command, the page and `settings.ini` agree. `on` and `off` are synonyms. The name is the module ID: `castbar`, `castcost`, `recast`, `chat`, `chat2`, `chat.bubbles` (or `bubbles`), `enemylist`, `experience` (or `exp`), `inventory`, `equipment`, `gil`, `treasure`, `minimap`, `notifications`, `party`, `pet`, `player`, `buffs`, `debuffs`, `target`, `targetrecipient`, `subtarget`, `compass`, `world`, `bluemagic`, `phantomroll`, `readycheck`, `magicburst`, `fishing`, `chains` and `zonename`. `party` and `inventory` switch the grouped master, keeping each list's own switch. Pet switches Pet even when its settings were left on the Pet Target tab. Action bars use `hotbar`, `hotbar 2` … `hotbar 10` (or `hotbar2`) and `crossbar`, each bar's own Enabled switch, whichever bar Action Bars settings show; hiding a bar releases action bar input as that switch does. `satchel show|hide|toggle` keeps opening and closing the Satchel window, so it is not in the list. An unknown name, or a bar number that names no bar, replies with the valid names; a new Enabled Modules row gets a command from its ID. `/readycheck show|hide|on|off|toggle` only prints the `/readycheck` usage; use `/xiuiplus readycheck hide` to switch the module.
+
+`/xiuiplus nativeui show|hide|toggle <window>` sets the saved Show/Hide choice of Native UI Edit Mode for any native window key, also while that editor is open: the HUD elements (`player`, `chat1` …), the menus (`commands`, `merchant`, `macros` …) and `window.<name>` dialogs. An unknown key lists all but the `window.` ones. `/xiuiplus gamehud show|hide|toggle <element|all>` sets the native HUD elements (see [Game HUD](game-hud.md)); hiding one element turns on **Apply visibility choices**, as the Edit Mode button does, and showing one leaves it as it is. These commands save like their settings. Each command replies in chat, also when nothing changed. `/xiuiplus hide`, `show` and `toggleui` still hide everything for the session only.
+
+### Bind to a key or macro
+
+Any of these lines works where a slash command does:
+
+- Game macro: a macro line `/xiuiplus party toggle`.
+- XIUI+ macro: a macro whose line is `/xiuiplus chat toggle`, placed on a hotbar slot with a key. It runs only while XIUI+ is visible and the bar is shown, so it cannot bring back a bar it hid.
+- Ashita key bind: `/bind F9 /xiuiplus minimap toggle`. It works whatever XIUI+ shows.
+
+Focused check: `module-commands`.
+
 [Detailed guide](configuration.md) · [Shared foundations](../foundations.md) · [Check commands](../../tests/README.md)

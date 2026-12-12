@@ -45,6 +45,7 @@ namespace xiui
         inline static constexpr const char* input_modes[]{"Auto", "Keyboard & Mouse", "Controller"};
         inline static constexpr const char* appearance_tabs[]{"Window", "Global Text", "Config Settings", "Controller Focus", "HP Feedback"};
         auto SetModules(std::span<hud_module* const> modules) -> void { this->modules_.assign(modules.begin(), modules.end()); }
+        auto EnabledModules(void) const -> std::span<hud_module* const> { return this->modules_; }
         auto SetTextModules(std::span<hud_module* const> modules) -> void { this->text_modules_.assign(modules.begin(), modules.end()); }
         auto SetVisibilityModules(std::span<hud_module* const> modules) -> void { this->visibility_.SetModules(modules); }
         auto Visibility(void) -> module_visibility_settings& { return this->visibility_; }

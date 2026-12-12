@@ -200,6 +200,7 @@ Action data, macro commands and presentation settings follow normal XIUI+ profil
 ### Commands and validation
 
 - `/xiuiplus hotbar` or `/xiuiplus crossbar`: open configuration for that surface.
+- `/xiuiplus hotbar [1-10] show|hide|toggle` (also `hotbar2` … and `on|off`), `/xiuiplus crossbar show|hide|toggle`: switch that bar's Enabled setting and save it, whichever bar the settings show. Hiding a bar releases action bar input. A bar number that names no bar is reported. See [show and hide commands](general.md#show-and-hide-commands).
 - `/xiuiplus hotbar actions` (or `edit`), `/xiuiplus crossbar actions`, `/xiuiplus macros`: open the action library.
 - `/xiuiplus hotbar palettes`, `/xiuiplus crossbar palettes`: manage palettes.
 - `/xiuiplus palette` opens the manager. `/xiui palette` and `/xiui pal` also work in imported macros. For example, `/xiui palette Ifrit` selects the hotbar set and `/xiuiplus palette "Garuda 2" cb` selects the crossbar set without interrupting later macro lines.
