@@ -24,7 +24,7 @@ Container opacity defaults to 0.35. A one-time migration replaces the old opaque
 
 An unlocked Locker or other home storage can report capacity without loading its contents, including a Whitegate-only Locker inside another Mog House. These bags remain unavailable for transfers and incomplete snapshots cannot replace saved inventories. Loaded portable bags still support item actions.
 
-Transfers require both bag changes and the native inventory-completion acknowledgment. Server stacking skips settled bags with no combinable partial stacks; real sorts verify the final stack state as well as completion. Autosort coalesces per destination bag and defers during the native per-bag cooldown without holding the action dispatcher busy. Incomplete reads of the affected bags keep the current action pending.
+Transfers require both bag changes and server completion for both bags. The dispatcher collects completion flags for the current transfer, clearing them on a fresh inventory sync or a new request. It waits for those flags before reading the affected bags again. Incomplete reads keep the action pending. Server stacking skips settled bags without combinable partial stacks. Autosort runs after queued moves, combines requests for the same bag and respects the native sort cooldown.
 
 **Focused check:** `xiui_satchel_ui_smoke --input-ownership-only`; `--autosort-only` checks deferred sorting and cancellation. Item validation and completion use `xiui_satchel_actions_smoke`.
 
@@ -56,7 +56,9 @@ Drag an item onto a bag in the left menu to transfer it. Double-click targets Sa
 
 Server Sort is separate from display sorting and combines eligible partial stacks. Already-stacked bags complete immediately without a server request. Optional autosort runs after a confirmed Satchel move/split; repeated transfers share one pending sort per destination bag. The server's per-bag sort cooldown defers sorting without blocking transfers. Sorting does not repeat from its own updates. Item actions are disabled in cached/slip views and when Read only is enabled. Temporary items cannot transfer between bags. Home storage requires observed Mog House access. A runtime first loaded inside a Mog House may require leaving and reentering before home-storage transfers become available.
 
-Transfers remain pending until both source reduction and destination growth are observed and the server confirms inventory completion for the affected bags. Server Sort waits for completion and verifies that all eligible partial stacks have been combined, including multi-stack sorts that send intermediate completion packets. Other actions require their appropriate inventory/equipment changes. Temporary incomplete bag reads retain the pending action; unconfirmed actions still time out. Zoning, character changes and hidden/suspended input cancel observation and deferred autosorts. Cancellation cannot undo a packet already submitted.
+While a transfer is pending, double-click or drag an item from another slot in the same bag to queue one more move to the same destination. The next move waits until the first is confirmed, then rechecks the original item, available space and live bag contents. A changed source slot, inventory refresh, timeout, switch to a saved character or slip, or loss of input cancels the waiting move. Only one request is sent at a time.
+
+Server Sort waits for completion and verifies that all eligible partial stacks have been combined, including multi-stack sorts that send intermediate completion packets. Other actions require their corresponding inventory or equipment changes. Zoning, character changes and hidden or suspended input cancel observation and deferred autosorts. Cancellation cannot undo a packet already submitted.
 
 ### Saved characters and storage slips
 

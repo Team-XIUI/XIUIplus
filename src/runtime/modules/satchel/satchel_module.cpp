@@ -420,12 +420,14 @@ namespace xiui
         if (this->rebuild_ || (snapshot && snapshot->generation != this->last_generation_) || this->last_bag_ != this->bag_ ||
             this->last_slip_ != this->slip_ || this->last_sort_ != this->sort_ || this->last_character_ != this->character_ || this->last_query_ != this->query_) this->Rebuild();
         const auto* live = this->source_ ? &this->source_->Snapshot() : nullptr;
-        if (!this->autosort_ || !this->opened_ || !this->Live() || this->restricted_ || !live || live->read_only ||
-            (!this->autosort_identity_.empty() && live->identity != this->autosort_identity_))
+        if (!this->opened_ || !this->Live() || this->restricted_ || !live || live->read_only)
         {
             this->ClearAutosort();
+            if (this->actions_) this->actions_->ClearQueuedMove();
             return;
         }
+        if (!this->autosort_ || (!this->autosort_identity_.empty() && live->identity != this->autosort_identity_))
+            this->ClearAutosort();
         if (!this->actions_ || this->actions_->Busy()) return;
         if (this->pending_autosort_bag_ >= 0)
         {
@@ -433,14 +435,21 @@ namespace xiui
             if (static_cast<size_t>(bag) < this->autosort_bags_.size() && this->actions_->Outcome() == satchel_action_outcome::observed)
                 this->autosort_bags_[bag] = true;
         }
-        if (!live->ready) return;
+        if (auto queued = this->actions_->TakeQueuedMove(*live))
+        {
+            // Submit repeats all live checks and plans the destination from its updated contents.
+            this->actions_->Submit(this->core_, *live, std::move(*queued), now);
+            return;
+        }
+        if (!this->autosort_ || !live->ready) return;
         for (uint8_t bag = 0; bag < this->autosort_bags_.size(); ++bag)
         {
             if (!this->autosort_bags_[bag] || !this->actions_->SortReady(bag, now)) continue;
             satchel_action_request request{}; request.action = satchel_action::sort; request.identity = live->identity; request.item.bag = bag;
-            if (this->actions_->Eligibility(this->core_, *live, request).empty())
+            request.autosort = true;
+            if (this->actions_->Submit(this->core_, *live, request, now))
             {
-                if (this->actions_->Submit(this->core_, *live, request, now)) this->autosort_bags_[bag] = false;
+                this->autosort_bags_[bag] = false;
                 break;
             }
         }

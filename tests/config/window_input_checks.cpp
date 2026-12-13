@@ -34,6 +34,23 @@ namespace xiui
             !ui::color_picker::ParseHex("#xyzxyz") && !ui::color_picker::ParseHex("#12345"),
             "hex colors accept RGB/RGBA with optional # and reject invalid input")) return false;
         auto runtime = std::make_unique<hud_runtime>(); auto& hud = *runtime;
+        {
+            const D3DVIEWPORT8 screen{0, 0, 2560, 1440, 0, 1};
+            auto& log = hud.chat_.State();
+            const auto original = log.bounds;
+            log.bounds = {8, 1222, 690, 200};
+            hud.native_ui_.reference_height = 1080;
+            hud.native_input_exposed_ = true;
+            hud.ResolveHudTransforms(screen);
+            const auto lifted = log.transform.Map(log.bounds);
+            if (!check(lifted.y + lifted.height <= 1386 && log.bounds.y == 1222,
+                "native chat input stays clear at 1440p without changing the saved log position")) return false;
+            hud.native_input_exposed_ = false;
+            hud.ResolveHudTransforms(screen);
+            if (!check(log.transform.Map(log.bounds).y == 1222, "closing the native composer restores the log")) return false;
+            log.bounds = original;
+            hud.native_ui_.reference_height = 0;
+        }
         const auto japanese = reinterpret_cast<HKL>(0x04110411u);
         const auto english = reinterpret_cast<HKL>(0x04090409u);
         const auto chatOpen = static_cast<uint8_t>(Ashita::ChatInputOpenStatus::OpenedChat);

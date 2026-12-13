@@ -154,7 +154,7 @@ namespace xiui
             Check(actions.Outcome() == satchel_action_outcome::none, "a fresh dispatcher has no action outcome");
             const auto start = [&](const satchel_action action) {
                 actions.before_ = before; actions.pending_ = Request(before, action); actions.busy_ = true;
-                actions.inventory_ack_ = false;
+                actions.completed_bags_ = 0;
                 actions.outcome_ = satchel_action_outcome::pending;
                 actions.plan_ = {}; actions.plan_.quantity = 8; actions.deadline_ = 5000;
             };
@@ -174,6 +174,16 @@ namespace xiui
             Check(actions.Busy(), "stale contents of an unloaded destination cannot confirm a transfer");
             Acknowledge(actions, (1u << 0) | (1u << 5)); actions.Observe(moved, 2320);
             Check(!actions.Busy() && actions.Outcome() == satchel_action_outcome::observed, "a complete two-sided transfer is released immediately after acknowledgment");
+            start(satchel_action::move);
+            Acknowledge(actions, 1u << 5); actions.Observe(moved, 2330);
+            Check(actions.Busy(), "a single destination acknowledgment cannot unlock another transfer");
+            Acknowledge(actions, 1u << 0); actions.Observe(moved, 2340);
+            Check(!actions.Busy() && actions.Outcome() == satchel_action_outcome::observed,
+                "separate destination and source completions finish the same transfer without a timeout");
+            start(satchel_action::move);
+            Acknowledge(actions, 1u << 0); Acknowledge(actions, 0, 0); Acknowledge(actions, 1u << 5);
+            actions.Observe(moved, 2350);
+            Check(actions.Busy(), "separate completions cannot cross a new inventory sync");
             start(satchel_action::move); Acknowledge(actions); actions.Observe(partial, 2400);
             Check(actions.Busy(), "an acknowledgment alone cannot confirm an incomplete transfer");
             auto loading = before; loading.ready = false; actions.Observe(loading, 2500);
@@ -212,6 +222,54 @@ namespace xiui
             std::array<uint8_t, 12> packet{}; packet[4] = state;
             for (size_t index = 0; index < 4; ++index) packet[8 + index] = static_cast<uint8_t>(flags >> (index * 8));
             actions.HandlePacket(0x001D, packet);
+        }
+
+        static auto QueuedMove(void) -> void
+        {
+            auto before = Snapshot();
+            auto second = before.bags[0].items.front();
+            second.slot = 2; second.id = 4113; second.generation = 13;
+            before.bags[0].items.push_back(second);
+            auto moved = before;
+            moved.bags[5].items = {before.bags[0].items.front()};
+            moved.bags[5].items.front().bag = 5;
+            moved.bags[0].items = {second};
+            ++moved.generation;
+            const auto first = Request(before, satchel_action::move);
+            auto next = first; next.item = second;
+            satchel_actions actions{};
+            const auto start = [&] {
+                actions.Cancel();
+                actions.before_ = before; actions.pending_ = first; actions.busy_ = true;
+                actions.outcome_ = satchel_action_outcome::pending; actions.deadline_ = 5000;
+                actions.plan_.quantity = first.item.count;
+            };
+            start();
+            auto other = next; other.destination = 6;
+            Check(!actions.Submit(nullptr, before, first, 1) && !actions.Submit(nullptr, before, other, 2),
+                "repeated clicks on the same slot and different transfer routes are not queued");
+            other = next; other.action = satchel_action::drop;
+            Check(!actions.Submit(nullptr, before, other, 3) && actions.Outcome() == satchel_action_outcome::pending,
+                "non-move requests cannot displace the pending transfer");
+            Check(actions.Submit(nullptr, before, next, 4) && !actions.Submit(nullptr, before, next, 5) &&
+                !actions.TakeQueuedMove(before), "only one independent move can wait and it cannot dispatch early");
+            actions.Observe(moved, 10);
+            Check(actions.Busy() && !actions.TakeQueuedMove(moved), "queued work waits for server completion even after both bags change");
+            Acknowledge(actions); actions.Observe(moved, 20);
+            auto ready = actions.TakeQueuedMove(moved);
+            Check(ready && ready->item == second && !actions.TakeQueuedMove(moved),
+                "an unchanged second slot survives the first move's inventory generation change exactly once");
+            Check(!actions.Submit(nullptr, moved, *ready, 20) && actions.Outcome() == satchel_action_outcome::rejected,
+                "the second move must still pass live service validation before dispatch");
+            start(); actions.Submit(nullptr, before, next, 1); Acknowledge(actions);
+            auto stale = moved; ++stale.bags[0].items[0].generation; actions.Observe(stale, 20);
+            Check(!actions.Busy() && !actions.TakeQueuedMove(stale), "replacement of the queued source slot cancels the move");
+            start(); actions.Submit(nullptr, before, next, 1); actions.Observe(before, 5000);
+            Check(!actions.queued_move_ && !actions.Busy(), "unconfirmed transfers discard the waiting move");
+            start(); actions.Submit(nullptr, before, next, 1); Acknowledge(actions, 0, 0);
+            Check(!actions.queued_move_ && actions.Busy(), "refresh drops queued work without skipping current confirmation");
+            start(); actions.Submit(nullptr, before, next, 1); actions.Cancel();
+            Check(!actions.queued_move_ && !actions.completed_bags_, "cancellation clears both queued work and completion flags");
         }
 
         static auto Stacking(void) -> void
@@ -255,6 +313,7 @@ int main(void)
         xiui::satchel_actions_test::IdentityAndPlanning();
         xiui::satchel_actions_test::RestrictionsAndPackets();
         xiui::satchel_actions_test::Observations();
+        xiui::satchel_actions_test::QueuedMove();
         xiui::satchel_actions_test::Stacking();
         std::puts("Satchel actions smoke passed.");
         return 0;

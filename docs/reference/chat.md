@@ -10,6 +10,8 @@ Expanded history fills the current game viewport independently of the compact wi
 
 Expanded history can start at a negative module coordinate when the compact log is scaled. Only a visible completion panel shortens the log clip.
 
+While the native typing line is visible, XIUI+ leaves room for it at the bottom of the screen. Both chat windows move together and return to their saved positions when the editor closes.
+
 Two independently placed chat windows share captured messages, composition, reply history, alerts and color preferences. History browsing and typing have distinct ownership.
 
 Chat decodes and sends FFXI's Western character extensions, including accented Latin-1 letters and Œ/œ, Š/š, Ž/ž and Ÿ. They retain their accents alongside Japanese and auto-translate tokens and consume two native bytes in the input budget. Existing Shift-JIS mappings remain preferred; unsupported characters still leave the draft unsent. The extension mapping follows [POLUtils' FFXI conversion table](https://github.com/Windower/POLUtils/blob/master/PlayOnline.FFXI/ConversionTables/85xx.dat). Focused check: `xiui_chat_smoke --encoding-only`.

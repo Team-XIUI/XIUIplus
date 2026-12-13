@@ -63,6 +63,19 @@ namespace
         }
         return false;
     }
+    auto ActionSnapshot(const xiui::satchel_snapshot& snapshot, const xiui::satchel_action_request& request) -> xiui::satchel_snapshot
+    {
+        xiui::satchel_snapshot live{};
+        live.identity = snapshot.identity;
+        live.character_id = snapshot.character_id;
+        live.zone = snapshot.zone;
+        live.ready = snapshot.ready;
+        live.read_only = snapshot.read_only;
+        if (request.item.bag < live.bags.size()) live.bags[request.item.bag] = snapshot.bags[request.item.bag];
+        if (request.action == xiui::satchel_action::move && request.destination != request.item.bag && request.destination < live.bags.size())
+            live.bags[request.destination] = snapshot.bags[request.destination];
+        return live;
+    }
     auto ReadBag(const IInventory& inventory, xiui::satchel_snapshot& snapshot, const uint8_t bag) -> bool
     {
         if (bag >= snapshot.bags.size()) return false;
@@ -252,7 +265,7 @@ namespace xiui
         if (const auto reason = LiveGuard(core, snapshot); !reason.empty()) return reason;
         const auto* memory = core->GetMemoryManager();
         const auto* inventory = memory->GetInventory();
-        live = snapshot;
+        live = ActionSnapshot(snapshot, request);
         if (!ReadBag(*inventory, live, request.item.bag)) return "The source bag is still loading.";
         if (request.action == satchel_action::move && request.destination != request.item.bag &&
             !ReadBag(*inventory, live, request.destination)) return "The destination bag is still loading.";
@@ -286,17 +299,49 @@ namespace xiui
         return {};
     }
 
-    auto satchel_actions::Eligibility(IAshitaCore* core, const satchel_snapshot& snapshot, const satchel_action_request& request) const -> std::string
+    auto satchel_actions::ClearQueuedMove(void) -> void
     {
-        satchel_snapshot live{}; plan result{};
-        return this->Prepare(core, snapshot, request, live, result);
+        if (this->queued_move_ && this->busy_) this->status_ = "Waiting for the previous inventory action.";
+        this->queued_move_.reset();
+    }
+
+    auto satchel_actions::QueueMove(const satchel_snapshot& snapshot, satchel_action_request request) -> bool
+    {
+        // A second explicit transfer may use another source slot on the same route.
+        if (!this->busy_ || this->restricted_ || this->queued_move_ || this->pending_.action != satchel_action::move ||
+            request.action != satchel_action::move || request.destination_slot != 0x52 || request.destination == request.item.bag ||
+            request.destination != this->pending_.destination || request.item.bag != this->pending_.item.bag ||
+            request.item.slot == this->pending_.item.slot || request.destination >= snapshot.bags.size() ||
+            snapshot.character_id != this->before_.character_id || snapshot.zone != this->before_.zone ||
+            !SnapshotEligibility(this->before_, request).empty() || !SnapshotEligibility(snapshot, request).empty()) return false;
+        const auto& destination = snapshot.bags[request.destination];
+        if (!destination.ready || !destination.accessible || request.quantity > request.item.count ||
+            request.item.flags || request.item.price || request.item.equipped) return false;
+        this->queued_move_ = std::move(request);
+        this->status_ = "Move queued behind the current transfer.";
+        return true;
+    }
+
+    auto satchel_actions::TakeQueuedMove(const satchel_snapshot& snapshot) -> std::optional<satchel_action_request>
+    {
+        if (this->busy_ || !this->queued_move_) return std::nullopt;
+        auto queued = std::exchange(this->queued_move_, std::nullopt);
+        if (this->outcome_ != satchel_action_outcome::observed || snapshot.character_id != this->before_.character_id ||
+            snapshot.zone != this->before_.zone || !SnapshotEligibility(snapshot, *queued).empty())
+        {
+            this->status_ = "Queued move cancelled because inventory changed.";
+            return std::nullopt;
+        }
+        return queued;
     }
 
     auto satchel_actions::Submit(IAshitaCore* core, const satchel_snapshot& snapshot, satchel_action_request request, const uint64_t now) -> bool
     {
+        if (this->busy_) return this->QueueMove(snapshot, std::move(request));
         satchel_snapshot live{}; plan result{};
         if (const auto reason = this->Prepare(core, snapshot, request, live, result); !reason.empty())
         {
+            if (request.autosort) return false;
             this->status_ = reason;
             this->outcome_ = satchel_action_outcome::rejected;
             return false;
@@ -320,7 +365,7 @@ namespace xiui
         this->pending_ = std::move(request);
         this->plan_ = result;
         this->busy_ = true;
-        this->inventory_ack_ = false;
+        this->completed_bags_ = 0;
         this->outcome_ = satchel_action_outcome::pending;
         this->deadline_ = now + (this->pending_.action == satchel_action::use ? 15000 : 5000);
         this->status_ = std::string{ActionName(this->pending_.action)} + " submitted; waiting for an inventory update.";
@@ -404,23 +449,29 @@ namespace xiui
     {
         if (id == 0x000A || id == 0x000B) { this->Cancel(); return; }
         if (!this->busy_ || id != 0x001D || data.size() < 12 || data[4] > 1) return;
-        if (data[4] == 0) { this->inventory_ack_ = false; return; }
-        if (this->pending_.item.bag >= this->before_.bags.size()) return;
-        uint32_t flags{};
-        for (size_t index = 0; index < 4; ++index) flags |= uint32_t{data[8 + index]} << (index * 8);
+        if (data[4] == 0) { this->completed_bags_ = 0; this->ClearQueuedMove(); return; }
+        for (size_t index = 0; index < 4; ++index) this->completed_bags_ |= uint32_t{data[8 + index]} << (index * 8);
+    }
+
+    auto satchel_actions::WaitingForCompletion(void) const -> bool
+    {
+        const auto action = this->pending_.action;
+        if (action != satchel_action::move && action != satchel_action::split && action != satchel_action::sort) return false;
+        if (this->pending_.item.bag >= this->before_.bags.size()) return true;
         auto required = uint32_t{1} << this->pending_.item.bag;
-        if (this->pending_.action == satchel_action::move || this->pending_.action == satchel_action::split)
+        if (action != satchel_action::sort)
         {
-            if (this->pending_.destination >= this->before_.bags.size()) return;
+            if (this->pending_.destination >= this->before_.bags.size()) return true;
             required |= uint32_t{1} << this->pending_.destination;
         }
-        if ((flags & required) == required) this->inventory_ack_ = true;
+        return (this->completed_bags_ & required) != required;
     }
 
     auto satchel_actions::Expire(const uint64_t now) -> void
     {
         if (!this->busy_ || now < this->deadline_) return;
         this->busy_ = false;
+        this->ClearQueuedMove();
         this->outcome_ = satchel_action_outcome::unconfirmed;
         this->status_ = std::string{ActionName(this->pending_.action)} + " submitted; no confirming inventory change was observed.";
     }
@@ -436,7 +487,7 @@ namespace xiui
         }
         const auto& request = this->pending_;
         const auto loaded = [&](const uint8_t bag) { return bag < snapshot.bags.size() && snapshot.bags[bag].ready; };
-        if (!snapshot.ready || !loaded(request.item.bag) ||
+        if (this->WaitingForCompletion() || !snapshot.ready || !loaded(request.item.bag) ||
             ((request.action == satchel_action::move || request.action == satchel_action::split) && !loaded(request.destination)))
         { this->Expire(now); return; }
         const auto* current = SatchelFind(snapshot, request.item.bag, request.item.slot);
@@ -484,8 +535,6 @@ namespace xiui
                 SameQuantities(this->before_.bags[request.item.bag], snapshot.bags[request.item.bag]);
             break;
         }
-        if (request.action == satchel_action::move || request.action == satchel_action::split || request.action == satchel_action::sort)
-            confirmed = confirmed && this->inventory_ack_;
         if (confirmed)
         {
             this->busy_ = false;
@@ -501,7 +550,8 @@ namespace xiui
     {
         if (!this->busy_) return;
         if (this->restricted_ || !LiveGuard(core, this->before_).empty()) { this->Cancel(); return; }
-        auto live = snapshot;
+        if (this->WaitingForCompletion()) { this->Observe(snapshot, now); return; }
+        auto live = ActionSnapshot(snapshot, this->pending_);
         const auto* inventory = core->GetMemoryManager()->GetInventory();
         if (!ReadBag(*inventory, live, this->pending_.item.bag) ||
             ((this->pending_.action == satchel_action::move || this->pending_.action == satchel_action::split) &&
@@ -524,7 +574,8 @@ namespace xiui
             this->outcome_ = satchel_action_outcome::cancelled;
         }
         this->busy_ = false;
-        this->inventory_ack_ = false;
+        this->completed_bags_ = 0;
+        this->ClearQueuedMove();
         this->pending_ = {};
         this->before_ = {};
         this->deadline_ = 0;

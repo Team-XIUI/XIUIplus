@@ -2,6 +2,7 @@
 
 #include "satchel_model.hpp"
 
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -22,12 +23,15 @@ namespace xiui
         uint32_t quantity{}, price{};
         int equipment_slot{-1};
         uint8_t destination_slot{0x52};
+        bool autosort{};
     };
 
     class satchel_actions
     {
     public:
         auto Submit(IAshitaCore* core, const satchel_snapshot& snapshot, satchel_action_request request, uint64_t now) -> bool;
+        auto TakeQueuedMove(const satchel_snapshot& snapshot) -> std::optional<satchel_action_request>;
+        auto ClearQueuedMove(void) -> void;
         auto Update(IAshitaCore* core, const satchel_snapshot& snapshot, uint64_t now) -> void;
         auto HandlePacket(uint16_t id, std::span<const uint8_t> data) -> void;
         auto SortReady(uint8_t bag, uint64_t now) const -> bool
@@ -37,7 +41,6 @@ namespace xiui
         auto Busy(void) const -> bool { return this->busy_; }
         auto Outcome(void) const -> satchel_action_outcome { return this->outcome_; }
         auto Status(void) const -> const std::string& { return this->status_; }
-        auto Eligibility(IAshitaCore* core, const satchel_snapshot& snapshot, const satchel_action_request& request) const -> std::string;
 
     private:
         friend struct satchel_actions_test;
@@ -61,15 +64,19 @@ namespace xiui
         auto Prepare(IAshitaCore* core, const satchel_snapshot& snapshot, const satchel_action_request& request,
             satchel_snapshot& live, plan& result) const -> std::string;
         auto Observe(const satchel_snapshot& snapshot, uint64_t now, bool equipment_ack = false) -> void;
+        auto WaitingForCompletion(void) const -> bool;
+        auto QueueMove(const satchel_snapshot& snapshot, satchel_action_request request) -> bool;
         auto Expire(uint64_t now) -> void;
         static auto SortComplete(const satchel_bag& bag, std::span<const std::pair<uint16_t, uint16_t>> stackLimits) -> bool;
 
         satchel_action_request pending_{};
+        std::optional<satchel_action_request> queued_move_{};
         satchel_snapshot before_{};
         plan plan_{};
         uint64_t deadline_{};
         std::array<uint64_t, 17> next_sort_{};
-        bool busy_{}, restricted_{}, inventory_ack_{};
+        uint32_t completed_bags_{};
+        bool busy_{}, restricted_{};
         satchel_action_outcome outcome_{};
         std::string status_{};
     };

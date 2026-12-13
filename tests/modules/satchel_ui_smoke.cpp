@@ -34,6 +34,12 @@ namespace xiui
 
     struct satchel_actions_test
     {
+        static auto Moving(satchel_actions& actions, const satchel_snapshot& snapshot) -> void
+        {
+            actions.before_ = snapshot; actions.busy_ = true; actions.outcome_ = satchel_action_outcome::pending;
+            actions.pending_.item = snapshot.bags[0].items[0]; actions.pending_.destination = 5;
+        }
+        static auto Queued(const satchel_actions& actions) -> bool { return actions.queued_move_.has_value(); }
         static auto Completed(satchel_actions& actions) -> void
         { actions.busy_ = false; actions.outcome_ = satchel_action_outcome::observed; }
         static auto Cooling(satchel_actions& actions, const uint8_t bag, const uint64_t until) -> void
@@ -76,6 +82,16 @@ namespace xiui
             module.autosort_bags_[5] = true; module.pending_autosort_bag_ = 1; module.SuspendInput();
             Check(!module.autosort_bags_[5] && module.pending_autosort_bag_ == -1 && module.autosort_identity_.empty(),
                 "input suspension cancels pending and deferred sorts together");
+            satchel_actions_test::Moving(actions, snapshot);
+            module.Transfer(snapshot.bags[0].items[1], -1);
+            Check(satchel_actions_test::Queued(actions), "a second quick transfer can wait even with autosort disabled");
+            satchel_actions_test::Completed(actions); module.Update(6400);
+            Check(!satchel_actions_test::Queued(actions) && actions.Outcome() == satchel_action_outcome::rejected,
+                "the next update sends the queued move through normal validation, which requires live services");
+            satchel_actions_test::Moving(actions, snapshot);
+            module.Transfer(snapshot.bags[0].items[1], -1);
+            module.character_ = "saved"; module.Update(6500);
+            Check(!satchel_actions_test::Queued(actions), "changing to an offline view cancels the waiting transfer");
         }
 
         static auto ContextMenu(void) -> void

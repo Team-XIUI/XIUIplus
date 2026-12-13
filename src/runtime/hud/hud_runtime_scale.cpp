@@ -9,6 +9,11 @@ namespace xiui
     {
         this->hud_viewport_ = viewport;
         const float global = this->general_.HudScale();
+        // The native composer occupies 22 game UI units above the 16-unit bottom margin.
+        const float nativeScale = this->native_ui_.reference_height > 0 ? viewport.Height / this->native_ui_.reference_height : 1.0f;
+        const bool typing = this->native_input_exposed_ && !this->editing_;
+        const float bottom = viewport.Height - (typing ? std::ceil(40.0f * nativeScale) : 0.0f);
+        float lift = 0;
         for (auto* module : this->modules_.All())
         {
             auto& state = module->State();
@@ -25,6 +30,24 @@ namespace xiui
                 transform.offset_y += std::clamp(bounds.y, 0.0f, std::max(0.0f, viewport.Height - bounds.height)) - bounds.y;
             }
             state.transform = transform;
+            if (!typing) continue;
+            const auto bounds = transform.Map(state.bounds);
+            const float overlap = bounds.y + bounds.height - bottom;
+            if (module == &this->chat_ || module == &this->chat_second_)
+            {
+                if (module->State().enabled && module->HasEditableBounds()) lift = std::max(lift, overlap);
+            }
+            else if (overlap > 0 && module->SupportsScale() && module->HasEditableBounds() && module->PositionBoundsReady())
+                state.transform.offset_y -= std::min(overlap, std::max(0.0f, bounds.y));
+        }
+        // Keep stacked logs together without changing either saved anchor.
+        if (lift > 0)
+        {
+            for (auto* chat : {&this->chat_, &this->chat_second_})
+            {
+                auto& state = chat->State();
+                state.transform.offset_y -= std::min(lift, std::max(0.0f, state.transform.Map(state.bounds).y));
+            }
         }
     }
 
