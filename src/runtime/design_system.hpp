@@ -282,6 +282,7 @@ namespace xiui::ui
             std::optional<rect> previous_;
         };
         auto Clip(const rect& bounds) const -> clip_scope { return clip_scope{*this, bounds}; }
+        auto VisibleBounds(const rect& bounds) const -> rect;
         class fade_scope
         {
         public:

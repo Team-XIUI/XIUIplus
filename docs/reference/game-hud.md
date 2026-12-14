@@ -14,6 +14,8 @@ Native owner slots supplement the active-menu list for geometry. The client's 44
 
 **Focused checks:** `native-ui` and `xiui_native_hud_target_smoke --menus-only`. The menu check exercises first-draw placement/visibility for the complete menu catalog and supported HUD owners, mid-pass creation, page reuse, native resets, attached content and restoration.
 
+Custom positions for native Chat Window 1 and Chat Window 2 preserve the bottom edge when the game changes the number of visible lines. The editor uses the saved native height to recover that edge on reload. Dragging a log or editing its Y position establishes a new edge. Resetting its custom position returns control to the game.
+
 Fishing stamina shares the party draw call. Keep party suppression active and expose live stamina through the separate [Fishing module](fishing.md).
 
 ## Native game HUD visibility

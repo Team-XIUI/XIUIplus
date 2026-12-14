@@ -1,6 +1,8 @@
 #include "plugin.hpp"
 #include "ashita_compat.hpp"
+#include "combat_message.hpp"
 #include "mob_check.hpp"
+#include "native_target.hpp"
 #include "world_projection.hpp"
 #include "xiui_version.hpp"
 #include "localization/localization.hpp"
@@ -396,9 +398,13 @@ namespace xiui
         UNREFERENCED_PARAMETER(modified);
         UNREFERENCED_PARAMETER(sizeChunk);
         UNREFERENCED_PARAMETER(dataChunk);
-        // A checker addon can own the chat line while Charm still needs the observed level.
-        if (blocked && !injected && id == 0x0029 && data != nullptr && ReadMobCheck({data, size}))
-            this->runtime_.HandlePacket(id, data, size);
+        // Observe real removals and level checks even when another addon owns the chat line.
+        if (blocked && !injected && id == 0x0029 && data != nullptr)
+        {
+            const auto event = ReadCombatMessage({data, size});
+            if (event && (IsStatusLoss(event->message) || ReadMobCheck({data, size})))
+                this->runtime_.HandlePacket(id, data, size);
+        }
         if (!injected && !blocked && (id == 0x000A || id == 0x000B || id == 0x0017 || id == 0x001D || id == 0x001E || id == 0x001F || id == 0x0020 || id == 0x0021 || id == 0x0096 || id == 0x0097 ||
             id == 0x0028 || id == 0x0029 || id == 0x002D || id == 0x0050 || id == 0x0055 || id == 0x00A0 || id == 0x00D2 || id == 0x00D3 || id == 0x00DC))
             return this->runtime_.HandlePacket(id, data, size);
@@ -845,7 +851,7 @@ namespace xiui
         auto target=memory ? xiui::ashita::View(memory->GetTarget()) : nullptr;
         auto entity=memory ? xiui::ashita::View(memory->GetEntity()) : nullptr;
         if (!target || !entity) return 0;
-        const auto index=target->GetTargetIndex(0);
+        const auto index=ReadNativeTargetIndices(target).main;
         if (!index || index>=entity->GetEntityMapSize()) return 0;
         position={entity->GetLocalPositionX(index),entity->GetLocalPositionZ(index),entity->GetLocalPositionY(index)};
         for (float value : position) if (!std::isfinite(value)) return 0;
@@ -961,7 +967,7 @@ namespace xiui
         snapshot.exp_current = player->GetExpCurrent();
         snapshot.exp_needed = std::max<uint32_t>(1, player->GetExpNeeded());
 
-        const auto targetIndex = target->GetTargetIndex(0);
+        const auto targetIndex = ReadNativeTargetIndices(target).main;
         const bool validIndex = targetIndex > 0 && targetIndex < entity->GetEntityMapSize();
         const char* targetName = validIndex ? entity->GetName(targetIndex) : nullptr;
         snapshot.target_valid = targetName != nullptr && targetName[0] != '\0';

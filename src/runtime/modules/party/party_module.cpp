@@ -1292,7 +1292,8 @@ namespace xiui
         {
             const auto tpStyle = ui::Xiv1ResourceValue(this->text_[tp_text], 0, true).style;
             const auto tp = ui::LayoutXiv1TPNumber(entry.resources.bars[2], 0, design.MeasureText("3000", tpStyle), 0, design.TextHeight(tpStyle));
-            headerRight = std::min(headerRight, (this->casts_ && this->cast_placement_ == cast_tp ? entry.resources.bars[2].x : tp.value.x) - 8);
+            const float left = casting && this->cast_placement_ == cast_tp ? this->CastBounds(entry.resources.bars[2]).x : tp.value.x;
+            headerRight = std::min(headerRight, left - 8);
         }
         if (const auto lot = this->TreasureLot(member))
         {

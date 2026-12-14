@@ -2,7 +2,11 @@
 
 Main Target owns mob information, cast presentation, the world HP bar and target rings. Subtarget and Target of Target have independent saved display settings.
 
-Lock highlight follows the main target's native lock flags, including a lock during subtarget selection. Both themes draw the highlight around the HP meter independently of Auto Follow.
+During native subtarget selection, the main window and target ring stay on the original target (Ashita slot 1). The Subtarget window and Cure preview follow the cursor (slot 0). Returning to the original target hides the duplicate Subtarget window.
+
+Lock highlight follows the main target's native lock flags, including a lock during subtarget selection. Both themes draw the outline behind the HP meter and its percentage, independently of Auto Follow. The inner edge follows the visible track, including its end caps, custom border and independent horizontal and vertical scale.
+
+XIUI+ still observes native status removal messages when another addon handles the chat line. An explicit Bind removal clears the matching target's icon. Damage alone can wake a sleeping enemy without necessarily breaking Bind.
 
 Shared combat tracking imports spell behavior from the retained database through `scripts/assets/build-status-rules.py`, including damage application, secondary-effect confidence, compound effects and display variants. Dia/Bio/Diaga and Helix damage results map to effect IDs; damage amounts never become status IDs. Blue Magic secondaries inferred from a connecting hit carry a `?` marker and an unconfirmed tooltip until observed application or no-effect evidence confirms them. Failed casts do not create or refresh effects, and possible secondaries cannot replace confirmed records. Known Dia/Bio tiers retain overwrite priority.
 

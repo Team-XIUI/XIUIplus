@@ -29,6 +29,7 @@ namespace xiui
     struct satchel_data_test
     {
         static auto Set(satchel_source& source, satchel_snapshot snapshot) -> void { source.snapshot_ = std::move(snapshot); }
+        static auto Publish(satchel_source& source, satchel_snapshot snapshot) -> void { source.Publish(std::move(snapshot)); }
         static auto Set(satchel_cache& cache, satchel_snapshot snapshot) -> void { cache.characters_ = {std::move(snapshot)}; }
     };
 
@@ -439,6 +440,21 @@ namespace xiui
             Check(module.SidebarScrollbar().Visible() && module.GridScrollbar().Visible() && module.PageCount() == 8,
                 "compact bags and item pages expose independent overflow scrollbars");
             const auto sidebar = module.SidebarBounds(), grid = module.GridBounds();
+            {
+                ui::design_system design;
+                const auto clip = design.Clip(sidebar);
+                const auto inventory = module.BagBounds(1);
+                Check(design.VisibleBounds(inventory).height == inventory.height && design.VisibleBounds(module.SlipBounds()).height == 0,
+                    "the selected bag is visible while offscreen slips have no highlight");
+                module.Scroll(satchel_module::scroll_area::bags, static_cast<int>(inventory.y - sidebar.y) + 10);
+                const auto partial = design.VisibleBounds(module.BagBounds(1));
+                Check(partial.y == sidebar.y && partial.height == inventory.height - 10,
+                    "a partially scrolled bag only paints the visible part of its highlight");
+                module.Scroll(satchel_module::scroll_area::bags, module.SidebarScrollbar().Maximum());
+                Check(module.bag_ == 0 && design.VisibleBounds(module.BagBounds(1)).height == 0 &&
+                    design.VisibleBounds(module.SlipBounds()).height > 0, "the selected inventory highlight cannot float above the window");
+                module.Scroll(satchel_module::scroll_area::bags, 0);
+            }
             const auto wheelDown = MAKEWPARAM(0, static_cast<WORD>(-WHEEL_DELTA));
             Check(module.HandleMouse(WM_MOUSEWHEEL, wheelDown, sidebar.x + 20, sidebar.y + 20, false) && module.sidebar_scroll_ > 0 && module.bag_ == 0,
                 "sidebar wheel scrolls clipped rows without selecting a bag");
@@ -723,6 +739,35 @@ namespace xiui
             runtime->previous_mouse_blocked_ = true;
             Check(runtime->PointerInputBlocked(true), "configuration capture retains a preexisting external block");
             runtime->mouse_block_state_saved_ = runtime->mouse_captured_ = false;
+
+            const auto cell = module.CellBounds(0);
+            Check(runtime->HandleSatchelMouse(WM_LBUTTONDOWN, 0, cell.x + 5, cell.y + 5, false) && module.PointerDown(),
+                "a drag can be in flight when a zone transition starts");
+            std::array<uint8_t, 0x81> zone{};
+            runtime->HandlePacket(0xB, zone.data(), static_cast<uint32_t>(zone.size()));
+            Check(module.Opened() && !module.ShouldRender({}) && !module.PointerDown() && !runtime->SatchelInputAvailable(true),
+                "leaving a zone suspends the window immediately without changing its open preference");
+            Check(runtime->HandleSatchelMouse(WM_LBUTTONUP, 0, cell.x + 5, cell.y + 5, false) &&
+                !module.InputFocused(), "the stale release drains without opening an item action");
+            auto& source = runtime->satchel_source_;
+            source.HandlePacket(0xA, zone);
+            zone[4] = 1;
+            source.HandlePacket(0x1D, zone);
+            auto next = Fixture(); next.character_id = 123; next.zone = 42; next.bags[0].ready = false;
+            satchel_data_test::Publish(source, next);
+            Check(!module.ShouldRender({}), "a zone acknowledgement alone does not restore a stale grid");
+            next.bags[0].ready = true; next.bags[0].items.erase(next.bags[0].items.begin());
+            satchel_data_test::Publish(source, next);
+            module.Update(2000);
+            Check(module.ShouldRender({}) && !module.cells_.empty() && module.cells_.front().item.id == 101,
+                "the original open window returns with the new zone's inventory");
+            runtime->inventory_source_.state_.available = true;
+            Check(runtime->HandleSatchelMouse(WM_LBUTTONDOWN, 0, cell.x + 5, cell.y + 5, false), "the new grid accepts a press");
+            runtime->CancelLostPointer(MK_LBUTTON, "test");
+            Check(!module.PointerDown() && !runtime->HudPointerHeld(), "a lost release cannot leave Satchel consuming mouse movement");
+            Check(runtime->HandleSatchelMouse(WM_LBUTTONDOWN, 0, cell.x + 5, cell.y + 5, false), "a fresh press can start another gesture");
+            runtime->SuspendWindowInput();
+            Check(!module.PointerDown() && !runtime->HudPointerHeld() && !input.GetBlockInput(), "focus loss clears held Satchel input and its mouse block");
         }
 
         static auto Run(void) -> void
@@ -871,6 +916,11 @@ auto main(const int argc, char** argv) -> int
     {
         try { xiui::satchel_ui_test::ContainerOpacity(); std::puts("Satchel and Treasure container opacity migration and profile checks passed."); return 0; }
         catch (const std::exception& error) { std::fprintf(stderr, "Container opacity check failed: %s\n", error.what()); return 1; }
+    }
+    if (argc == 2 && std::strcmp(argv[1], "--sidebar-only") == 0)
+    {
+        try { xiui::satchel_ui_test::CompactInteraction(); std::puts("Satchel scrolling, clipping and compact controls passed."); return 0; }
+        catch (const std::exception& error) { std::fprintf(stderr, "Satchel sidebar check failed: %s\n", error.what()); return 1; }
     }
     if (argc == 2 && std::strcmp(argv[1], "--input-ownership-only") == 0)
     {

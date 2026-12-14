@@ -26,7 +26,10 @@ namespace xiui
         { return this->LayoutSoundTarget(this->state_.transform.InverseX(x), this->state_.transform.InverseY(y)); }
         auto Update(IAshitaCore* core, bool available) -> void;
         auto Open(void) -> void { this->forced_ = true; }
+        auto Close(void) -> void { this->forced_ = this->details_ = false; this->EndInput(); }
+        auto CanBrowse(void) const -> bool;
         auto EndInput(void) -> void { this->browse_ = false; this->pressed_.reset(); }
+        auto CancelPointer(void) -> void { this->pointer_down_ = false; this->pressed_.reset(); }
         auto InputFocused(void) const -> bool { return this->browse_; }
         auto SelectedItem(void) const -> std::optional<treasure_selection>;
         auto MemberSelection(void) const -> std::optional<treasure_selection>
@@ -71,7 +74,7 @@ namespace xiui
         ui::native_ui_sounds* sounds_{};
         ui::focus_frame_style focus_style_{};
         bool automatic_{true}, expanded_{true}, forced_{}, details_{}, browse_{}, available_{}, changed_{};
-        bool member_status_{true};
+        bool member_status_{true}, browsing_empty_{};
         size_t focus_{}, selected_{};
         int selected_text_{};
         ui::container_style container_{0.35f, 5, 10, false};

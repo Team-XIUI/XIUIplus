@@ -1,4 +1,5 @@
 #include "target_rings.hpp"
+#include "native_target.hpp"
 #include "ashita_compat.hpp"
 #include "world/entity_render_position.hpp"
 #include "Memory.h"
@@ -345,7 +346,7 @@ namespace xiui
         this->UpdateGround(zone);
         this->stage_=!zone ? "zoning" : !this->ground_ ? "loading terrain" : !snapshot.camera_valid ? "missing camera" : "no living target";
         if (!zone || !this->ground_ || !entity || !target || !snapshot.camera_valid || !snapshot.target_valid) return;
-        const auto index=target->GetTargetIndex(0);
+        const auto index=ReadNativeTargetIndices(target).main;
         this->current_index_=index; this->spawn_flags_=index<entity->GetEntityMapSize() ? entity->GetSpawnFlags(index) : 0;
         this->render_flags_=index<entity->GetEntityMapSize() ? entity->GetRenderFlags0(index) : 0;
         this->stage_="target type disabled or not visible";

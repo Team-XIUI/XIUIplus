@@ -25,12 +25,14 @@ namespace xiui
 
     auto hud_runtime::UpdateSatchel(const uint64_t now) -> void
     {
-        this->satchel_source_.Update(this->core_, this->inventory_source_.State(), this->profile_identity_.Read(this->core_), now);
+        const auto& inventory = this->inventory_source_.State();
+        this->satchel_source_.Update(this->core_, inventory, inventory.available ? this->profile_identity_.Read(this->core_) : std::nullopt, now);
         this->satchel_cache_.Observe(this->satchel_source_.Snapshot(), now);
         // The pending mouse-up commits the drag, so held state follows button messages rather than polling or capture.
         if (this->satchel_.PointerDown() && (this->mouse_input_.Buttons() & (MK_LBUTTON | MK_RBUTTON)) == 0)
             this->SuspendSatchelInput();
         if (!this->SatchelInputAvailable(true)) this->SuspendSatchelInput();
+        if (this->satchel_source_.Zoning()) return;
         this->satchel_actions_.Update(this->core_, this->satchel_source_.Snapshot(), now);
         this->satchel_.SetFocusStyle(this->general_.FocusStyle());
         this->satchel_.SetConfigText(&this->general_.ConfigText());

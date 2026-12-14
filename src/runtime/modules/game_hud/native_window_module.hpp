@@ -26,7 +26,7 @@ namespace xiui
         auto OnScreen(void) const -> bool { return this->editing_ && this->native_visible_; }
         auto HeaderWidth(void) const -> float { return std::max(160.0f, this->state_.bounds.width); }
         auto SetEditing(bool editing) -> void { this->editing_ = editing; }
-        auto ResetDefaults(const ui::theme&) -> void override { this->custom_ = this->hidden_ = false; this->visibility_edited_ = this->preferences_known_ = true; }
+        auto ResetDefaults(const ui::theme&) -> void override { this->custom_ = this->hidden_ = false; this->visibility_edited_ = this->preferences_known_ = true; this->chat_bottom_ = -1; }
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
         auto ContentOptionCount(void) const -> size_t override { return 5; }
@@ -50,8 +50,14 @@ namespace xiui
             return module_option::Action("Restore native position", "Clear this window's custom position. Visibility is kept.", "Reset position").Ordered(4);
         }
         auto OnContentOptionChanged(size_t index) -> void override
-        { this->preferences_known_ = true; if (index == 4) this->custom_ = false; else if (index == 2 || index == 3) this->custom_ = true; else if (index == 1) this->visibility_edited_ = true; }
-        auto OnPositionChanged(void) -> void override { this->custom_ = this->preferences_known_ = true; }
+        {
+            this->preferences_known_ = true;
+            if (index == 4) this->custom_ = false;
+            else if (index == 2 || index == 3) this->custom_ = true;
+            else if (index == 1) this->visibility_edited_ = true;
+            if (index == 0 || index == 3 || index == 4) this->chat_bottom_ = -1;
+        }
+        auto OnPositionChanged(void) -> void override { this->custom_ = this->preferences_known_ = true; this->chat_bottom_ = -1; }
         auto Placement(void) const -> native_window_placement { return {this->custom_, this->hidden_, this->state_.bounds.x, this->state_.bounds.y}; }
         auto Hidden(void) const -> bool { return this->hidden_; }
         auto SetHidden(bool hidden) -> void { this->hidden_ = hidden; this->visibility_edited_ = this->preferences_known_ = true; }
@@ -63,6 +69,11 @@ namespace xiui
             auto& bounds = this->state_.bounds;
             this->movable_ = window.movable;
             this->native_visible_ = window.live && window.visible;
+            const bool chat = this->index_ == static_cast<size_t>(native_hud_element::chat1) ||
+                this->index_ == static_cast<size_t>(native_hud_element::chat2);
+            // Keep the log's lower edge through native line-count changes, even when its top is clipped.
+            if (!this->custom_ || moving) this->chat_bottom_ = -1;
+            else if (chat && this->observed_ && this->chat_bottom_ < 0) this->chat_bottom_ = bounds.y + this->native_bounds_.height;
             if (window.live)
             {
                 this->native_bounds_ = {window.x * scaleX, window.y * scaleY, window.width * scaleX, window.height * scaleY};
@@ -82,6 +93,7 @@ namespace xiui
             }
             if (this->custom_ || moving)
             {
+                if (this->chat_bottom_ >= 0) bounds.y = this->chat_bottom_ - bounds.height;
                 bounds.x = std::clamp(bounds.x, 0.0f, std::max(0.0f, width - bounds.width));
                 bounds.y = std::clamp(bounds.y, 0.0f, std::max(0.0f, height - bounds.height));
             }
@@ -92,6 +104,7 @@ namespace xiui
         std::string id_{};
         module_state state_{true, {}, 32, 24};
         ui::rect native_bounds_{};
+        float chat_bottom_{-1};
         bool preferences_known_{};
         bool custom_{}, hidden_{}, movable_{}, observed_{}, editing_{};
         bool native_visible_{}, visibility_edited_{};

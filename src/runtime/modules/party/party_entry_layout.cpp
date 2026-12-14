@@ -105,7 +105,10 @@ namespace xiui
             if (headerTP)
             {
                 const auto& anchor = result.resources.bars[slots.mp ? 1 : 0];
-                result.resources.bars[2] = {anchor.x, result.header.y + this->text_[0].offset_y, anchor.width, headerHeight};
+                // With no MP bar, a cast replacing TP still shares the header with the name.
+                const bool split = !slots.mp && slots.casting && this->cast_placement_ == cast_tp;
+                const float tpWidth = split ? std::max(1.0f, (anchor.width - ui::xiv1_resource_gap) * .5f) : anchor.width;
+                result.resources.bars[2] = {anchor.x + (anchor.width - tpWidth), result.header.y + this->text_[0].offset_y, tpWidth, headerHeight};
             }
             if (this->jobs_ && this->job_anchor_ == job_anchor_hp)
                 jobText(this->HPJobTextBounds(result.resources.bars[0]));

@@ -1,5 +1,6 @@
 #include "localization/localization.hpp"
 #include "ashita_compat.hpp"
+#include "chat/chat_encoding.hpp"
 #include "ui/text_fit.hpp"
 #include "actionbars_module.hpp"
 #include "combat/server_rules.hpp"
@@ -651,6 +652,9 @@ namespace xiui
         if (this->dialog_ == dialog::icons) this->SyncCustomIconCatalog();
         const auto elapsed = this->visibility_updated_ && now >= this->visibility_updated_ ? (now - this->visibility_updated_) / 1000.0f : 0.0f;
         this->visibility_updated_ = now; this->now_ = now;
+        const auto* properties = this->core_ ? this->core_->GetProperties() : nullptr;
+        const auto window = properties ? properties->GetFinalFantasyHwnd() : nullptr;
+        this->binding_layout_ = ::GetKeyboardLayout(window ? ::GetWindowThreadProcessId(window, nullptr) : 0);
         const auto* memory = this->core_ ? this->core_->GetMemoryManager() : nullptr;
         const auto party = memory ? xiui::ashita::View(memory->GetParty()) : nullptr;
         const auto entity = memory ? xiui::ashita::View(memory->GetEntity()) : nullptr;
@@ -1588,14 +1592,24 @@ namespace xiui
 
     auto actionbars_module::Binding(const address& value) const -> actionbar_binding
     { return value.surface == action_surface::hotbar && value.slot < action_bar_slots ? this->Presentation(value).keys[value.slot] : actionbar_binding{}; }
-    auto actionbars_module::BindingLabel(const actionbar_binding value) -> std::string
+    auto actionbars_module::BindingLabel(const actionbar_binding value) const -> std::string
     {
-        if (value.key == 0) return "Unbound";
+        if (value.key == 0) return i18n::Text("Unbound");
         std::string label;
         if (value.modifiers & 1) label += "Ctrl+"; if (value.modifiers & 2) label += "Alt+"; if (value.modifiers & 4) label += "Shift+";
-        char keyName[64]{}; const auto scan = MapVirtualKeyA(value.key, MAPVK_VK_TO_VSC);
-        if (GetKeyNameTextA(static_cast<LONG>(scan << 16), keyName, static_cast<int>(sizeof(keyName))) > 0) label += keyName;
-        else label += "Key " + std::to_string(value.key);
+        const auto layout = this->binding_layout_ ? this->binding_layout_ : ::GetKeyboardLayout(0);
+        if (value.key >= '0' && value.key <= '9')
+        {
+            // Read the unshifted legend without consuming a pending dead key.
+            const auto mapped = ::MapVirtualKeyExW(value.key, MAPVK_VK_TO_CHAR, layout);
+            const wchar_t glyph = static_cast<wchar_t>(mapped & 0xFFFF);
+            if (glyph > L' ' && (glyph < 0xD800 || glyph > 0xDFFF)) return label + ToUtf8({&glyph, 1});
+        }
+        wchar_t keyName[64]{};
+        const auto scan = ::MapVirtualKeyExW(value.key, MAPVK_VK_TO_VSC, layout);
+        const auto length = ::GetKeyNameTextW(static_cast<LONG>(scan << 16), keyName, static_cast<int>(std::size(keyName)));
+        if (length > 0) label += ToUtf8({keyName, static_cast<size_t>(length)});
+        else label += i18n::Format("Key %u", static_cast<unsigned>(value.key));
         return label;
     }
     auto actionbars_module::HandleKey(const WPARAM key, const LPARAM flags, const bool blocked) -> bool

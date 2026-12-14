@@ -54,7 +54,7 @@ namespace xiui
 
         auto Reset(void) -> void
         {
-            this->buttons_ = this->confirmed_ = this->releasing_ = this->ignored_ = this->lost_ = this->repeated_ = 0;
+            this->buttons_ = this->move_flags_ = this->confirmed_ = this->releasing_ = this->ignored_ = this->lost_ = this->repeated_ = 0;
         }
         auto Normalize(const uint32_t message, const WPARAM data, const uint32_t physicalButtons, const uint32_t modifiers, const uint64_t now) -> WPARAM
         {
@@ -79,6 +79,7 @@ namespace xiui
                 this->repeated_ = this->buttons_ & pressed;
                 if (this->repeated_ != 0) ++this->stats_.repeated_presses;
                 this->buttons_ |= pressed;
+                this->move_flags_ &= ~pressed;
                 this->confirmed_ = (this->confirmed_ & ~pressed) | (physicalButtons & pressed);
                 this->releasing_ &= ~pressed; this->ignored_ &= ~pressed;
             }
@@ -93,26 +94,29 @@ namespace xiui
         auto Stats(void) const -> const mouse_input_stats& { return this->stats_; }
         auto ClearStats(void) -> void { this->stats_ = {.move_flags = this->stats_.move_flags}; }
     private:
-        uint32_t buttons_{}, confirmed_{}, releasing_{}, ignored_{}, lost_{}, repeated_{};
+        uint32_t buttons_{}, move_flags_{}, confirmed_{}, releasing_{}, ignored_{}, lost_{}, repeated_{};
         std::array<uint64_t, 5> released_at_{};
         mouse_input_stats stats_{};
 
         auto Forget(const uint32_t buttons) -> void
         {
-            this->buttons_ &= ~buttons; this->confirmed_ &= ~buttons; this->releasing_ &= ~buttons; this->ignored_ &= ~buttons;
+            this->buttons_ &= ~buttons; this->move_flags_ &= ~buttons; this->confirmed_ &= ~buttons;
+            this->releasing_ &= ~buttons; this->ignored_ &= ~buttons;
         }
         auto Reconcile(const uint32_t flags, const uint32_t physical, const uint64_t now) -> void
         {
-            // Some hosts send zero data; held flags on movement are trusted only once a host has sent them.
-            if ((flags & this->buttons_) != 0) this->stats_.move_flags = true;
-            if (this->stats_.move_flags) this->lost_ = this->buttons_ & ~flags & ~physical;
-            else
+            // A host can send held flags for one gesture and zero data for the next.
+            this->move_flags_ |= flags & this->buttons_;
+            if (this->move_flags_ != 0) this->stats_.move_flags = true;
+            this->lost_ = this->move_flags_ & ~flags & ~physical;
+            const auto unflagged = this->buttons_ & ~this->move_flags_;
+            if (unflagged != 0)
             {
                 constexpr uint32_t bits[]{MK_LBUTTON, MK_RBUTTON, MK_MBUTTON, MK_XBUTTON1, MK_XBUTTON2};
                 for (size_t index = 0; index < std::size(bits); ++index)
                 {
                     const auto bit = bits[index];
-                    if ((this->buttons_ & bit) == 0) continue;
+                    if ((unflagged & bit) == 0) continue;
                     if ((physical & bit) != 0) { this->confirmed_ |= bit; this->releasing_ &= ~bit; continue; }
                     // Polling that never saw this press cannot prove its release.
                     if ((this->confirmed_ & bit) == 0)

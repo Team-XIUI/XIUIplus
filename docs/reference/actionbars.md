@@ -26,6 +26,10 @@ Verified native Attack/command menus permit assigned action-bar shortcuts, click
 
 Controller callbacks and the mailbox re-read the verified native focus slot before allowing that menu exception. Keep that slot stable between idle play and the command menu so held triggers and queued presses survive the transition. A newly focused inventory or other menu still owns input. The same check permits native trigger suppression and handles an already-open replacement macro palette. `xiui_crossbar_input_smoke` covers both controller backends and live permission changes.
 
+When a menu opens during a hold, the mailbox still accepts releases for previously owned slots, palettes and triggers. This keeps the next press usable even when the menu closes before the next HUD frame. After losing contact with the pad, the host lets a fresh state packet establish neutral again. A held packet cannot reactivate the previous bank.
+
+If Ashita's target record is invalid, its menu flag may also be stale. Action bars can ignore that flag only when the independent native window scan reports no visible menu and the live focus slot reads zero. Missing or unreadable focus information keeps the guard in place.
+
 An active native macro palette can sit above a still-visible command menu. Identify ownership from the verified focused palette, not the presence of a background menu; holding Ctrl/Alt must not cancel delayed macro lines.
 
 `shared/native_target.hpp` identifies actual target selection from an explicit subtarget or pending native action/cancel callbacks. Action flags, types and IDs can remain after dispatch, including a zero ID from ranged attacks; they do not establish input ownership. Host/controller input, action execution and macro waits share this check so completed targeted macros do not disable later hotbar input. Real selectors remain guarded even for zero-ID actions. `xiui_actionbars_data_smoke` covers retained flags/IDs, callback completion and native selection ownership.
@@ -117,6 +121,8 @@ Keyboard, pointer and controller activation use the same executor. It checks the
 The game's macro palette is recognized separately from other native menus. A native execution guard blocks palette confirmation as well as keyboard/trigger starts, while explicit XIUI-macro actions use the guarded host bridge to run their selected book/set. Keyboard and controller state, buffered input and owned releases are handled together so quick taps or a preference change cannot replay a native macro activation.
 
 Keyboard bindings follow the game's keyboard mode. Compact layouts retain ordinary letter/number bindings. Explicit number-row bindings work in every layout, including after zoning. Full mode reserves unbound digits, unfocused letters, punctuation, Space and Shift-only text for chat; Ctrl/Alt combinations and function keys remain available for global actions. Explicit editor/binding-capture focus still receives typing. A held action key drains through release if the keyboard mode changes.
+
+Number-row captions use the unshifted symbols from the game window's Windows keyboard layout. On French AZERTY, the first two keys show & and é. Modifiers stay separate, so Shift+é still identifies the same physical key. Switching layouts refreshes captions and preserves saved bindings.
 
 ### Custom icon files
 

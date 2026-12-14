@@ -65,8 +65,11 @@ namespace xiui::ui
 
     auto config_controls::NavigationItem(const rect& bounds, const char* label, const bool selected, const bool hovered, const bool enabled, const bool translate) const -> void
     {
+        // Clip the background only. Keeping the full row for text avoids shifting a half-visible label.
+        const auto visible = this->design_.VisibleBounds(bounds);
+        if (visible.width <= 0 || visible.height <= 0) return;
         if (translate) label = i18n::Text(label);
-        this->NavigationHighlight(bounds, enabled && selected, enabled && hovered);
+        this->NavigationHighlight(visible, enabled && selected, enabled && hovered);
         auto style = this->design_.GetTheme().body_text;
         style.scale = 0.72f;
         style.alignment = text_alignment::left;

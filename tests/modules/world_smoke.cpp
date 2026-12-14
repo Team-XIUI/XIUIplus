@@ -1,4 +1,6 @@
 #include "world/world_state.hpp"
+#include "chat/chat_encoding.hpp"
+#include "localization/localization.hpp"
 #include "world/compass_radar.hpp"
 #include "modules/compass/compass_module.hpp"
 #include "modules/world/world_info_module.hpp"
@@ -41,6 +43,21 @@ int main(const int argc, char** argv)
         Check(time.hour == 1 && time.minute == 30, "Vana hour and minute rate");
         Check(std::string{HeadingName(-1.570796327f)} == "N" && std::string{HeadingName(0)} == "E" && std::string{HeadingName(1.570796327f)} == "S", "client heading convention");
         Check(WeatherElement(0) == -1 && WeatherElement(6) == 2 && WeatherElement(8) == 1 && WeatherElement(19) == 7, "weather icon mapping");
+        {
+            const i18n::scope japanese{i18n::language::japanese};
+            const auto translated = [](const char* label, const char* original) {
+                return std::string_view{label} != original && ToUtf8(FromUtf8(label)) == label;
+            };
+            for (uint32_t i = 0; i < vana_days.size(); ++i)
+                Check(translated(WorldWeekdayLabel(i), vana_days[i]), "every weekday has a UTF-8 Japanese label");
+            for (int i = 0; i < static_cast<int>(weather_names.size()); ++i)
+                Check(translated(WorldWeatherLabel(i), weather_names[i]), "every weather type has a UTF-8 Japanese label");
+            Check(FromUtf8(WorldWeekdayLabel(0)) == L"\u706B\u66DC\u65E5" && FromUtf8(WorldWeatherLabel(0)) == L"\u6674\u308C" &&
+                FromUtf8(WorldWeatherLabel(19)) == L"\u95C7" && translated(WorldWeatherLabel(-1), "Weather unavailable"),
+                "Firesday, clear skies and darkness use calendar and weather terms");
+        }
+        Check(std::string_view{WorldWeatherLabel(0)} == "Clear" && std::string_view{WorldWeatherLabel(19)} == "Darkness" &&
+            std::string_view{WorldWeatherLabel(20)} == "Weather unavailable", "switching back to English restores the original weather names");
         const auto north = ProjectCompassPoint(0, 140, 3.141592654f, 0.4f);
         const auto east = ProjectCompassPoint(-140, 0, 3.141592654f, 0.4f);
         const auto turned = ProjectCompassPoint(0, 140, 1.570796327f, 0.4f);

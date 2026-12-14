@@ -14,6 +14,23 @@ namespace
 
 namespace xiui
 {
+    auto chat_module::ObserveNativeChannelMenu(const bool open, std::optional<std::string> prefix) -> bool
+    {
+        const auto mode = DescribeChatDestination(prefix.value_or("")).mode;
+        if (open)
+        {
+            if (!this->native_picker_mode_) this->native_picker_mode_ = mode;
+            return false;
+        }
+        const auto before = std::exchange(this->native_picker_mode_, std::nullopt);
+        if (!before || mode == 0) return false;
+        this->native_send_prefix_ = std::move(prefix);
+        // Only a confirmed mode change in the native picker supersedes a saved XIUI+ override.
+        if (*before == 0 || *before == mode || this->FollowsGameChannel()) return false;
+        this->channel_ = game_channel;
+        return true;
+    }
+
     auto chat_module::ChannelPickerLayout(const ui::design_system& design) const -> channel_picker_layout
     {
         channel_picker_layout result{};

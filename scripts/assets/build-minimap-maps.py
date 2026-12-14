@@ -4,6 +4,7 @@ import concurrent.futures
 import io
 import json
 from pathlib import Path
+import re
 import struct
 import time
 import urllib.request
@@ -51,41 +52,51 @@ def fetch(url, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wiki", type=Path, nargs="?", help="phoenix-platform/standalone/wiki")
-    parser.add_argument("--cached", action="store_true", help="Rebuild existing map entries from cached original images")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--cached", action="store_true", help="Rebuild existing map entries from cached original images")
+    mode.add_argument("--refresh-enhanced", action="store_true", help="Update Remapster maps using the current pack's regular images")
     args = parser.parse_args()
     cache = ROOT / "out/minimap-downloads"
     cache.mkdir(parents=True, exist_ok=True)
     output = ROOT / "assets/minimap"
     jobs = []
-    if args.cached:
+    records = []
+    if args.cached or args.refresh_enhanced:
         catalog = json.loads((output / "catalog.json").read_text(encoding="utf-8"))
         packed = (output / "maps.bin").read_bytes()
         magic, count = struct.unpack_from("<4sI", packed)
         if magic != b"XMAP" or count == 0 or count > 2048 or len(packed) < 8 + count * 16:
             raise ValueError("Invalid existing map index")
         for index in range(count):
-            zone, floor, style = struct.unpack_from("<HhB", packed, 8 + index * 16)
-            jobs.append((zone, floor, style, None))
+            zone, floor, style, offset, size = struct.unpack_from("<HhB3xII", packed, 8 + index * 16)
+            if args.cached:
+                jobs.append((zone, floor, style, None))
+            elif style == 0:
+                if not size or offset < 8 + count * 16 or offset + size > len(packed):
+                    raise ValueError("Invalid regular map record")
+                records.append((zone, floor, style, packed[offset:offset + size]))
     else:
         if args.wiki is None:
-            parser.error("provide a wiki directory or --cached")
+            parser.error("provide a wiki directory, --refresh-enhanced or --cached")
         catalog = json.loads((args.wiki / "assets/zone-maps.json").read_text(encoding="utf-8"))
-        commit = catalog["remapsterCommit"]
-        tree = json.loads(fetch(
-            f"https://api.github.com/repos/AkadenTK/remapster_maps/git/trees/{commit}?recursive=1",
-            cache / f"tree-{commit}.json"))
-        enhanced = {Path(entry["path"]).stem: entry["path"] for entry in tree["tree"]
-                    if entry["path"].startswith("minimaps/ffxidb/") and entry["path"].endswith(".png")}
         for zone in catalog["zones"]:
             for floor in zone["original"]:
                 key = f'{zone["id"]}_{floor}'
                 jobs.append((zone["id"], floor, 0,
                              f"https://cdn.phoenix-xi.com/wiki/maps/v1/original/{key}.webp"))
-                # Native floor IDs can be nonsequential; wiki page numbers cannot select floors.
-                if key in enhanced:
-                    jobs.append((zone["id"], floor, 1,
-                                 f"https://raw.githubusercontent.com/AkadenTK/remapster_maps/{commit}/{enhanced[key]}"))
     commit = catalog["remapsterCommit"]
+    if not args.cached:
+        tree = json.loads(fetch(
+            f"https://api.github.com/repos/AkadenTK/remapster_maps/git/trees/{commit}?recursive=1",
+            cache / f"tree-{commit}.json"))
+        if tree.get("truncated"):
+            raise ValueError("Incomplete Remapster tree")
+        # These filenames use native floor IDs, including zones absent from the wiki.
+        for entry in tree["tree"]:
+            match = re.fullmatch(r"minimaps/ffxidb/([0-9]+)_([0-9]+)\.png", entry["path"])
+            if match and entry["type"] == "blob":
+                jobs.append((int(match[1]), int(match[2]), 1,
+                             f"https://raw.githubusercontent.com/AkadenTK/remapster_maps/{commit}/{entry['path']}"))
 
     def prepare(job):
         zone, floor, style, url = job
@@ -106,7 +117,6 @@ def main():
                 image.save(target, format="WEBP", quality=90, method=4)
         return zone, floor, style, target.read_bytes()
 
-    records = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         for index, result in enumerate(pool.map(prepare, jobs), 1):
             records.append(result)

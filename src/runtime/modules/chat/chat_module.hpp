@@ -12,6 +12,7 @@
 #include "ui/native_ui_sounds.hpp"
 #include "ui/native_window_config.hpp"
 #include "controller_input.hpp"
+#include "wheel_input.hpp"
 #include <optional>
 #include <unordered_map>
 #include <utility>
@@ -56,6 +57,9 @@ namespace xiui
         auto SetInputContext(IChatManager* chat) -> void;
         auto SetNativeDestination(std::optional<std::string> prefix, std::string reply) -> void
         { this->native_send_prefix_ = std::move(prefix); this->native_reply_recipient_ = std::move(reply); }
+        auto NativeChannelPending(void) const -> bool { return this->native_picker_mode_.has_value(); }
+        auto ObserveNativeChannelMenu(bool open, std::optional<std::string> prefix) -> bool;
+        auto FollowsGameChannel(void) const -> bool { return this->channel_ == game_channel; }
         auto SendChannelLabel(void) const -> std::string { return this->InputDestination().label; }
         auto SetDialogueActive(bool active) -> void;
         auto HandleKey(IAshitaCore* core, WPARAM key, LPARAM flags, bool blocked, bool replaceNative, std::span<const std::string> replyTargets = {}, bool startTyping = false) -> bool;
@@ -82,6 +86,8 @@ namespace xiui
         auto Count(void) const -> size_t { return this->History().Lines().size(); }
         auto CapturedLine(uint64_t sequence) const -> const chat_line*
         { const auto& lines = this->History().Lines(); return !lines.empty() && lines.back().sequence == sequence ? &lines.back() : nullptr; }
+        struct linkshell_route { uint32_t admitted{}, displayed{}; };
+        auto LastLinkshellRoute(bool secondShell) const -> linkshell_route { return this->linkshell_routes_[secondShell]; }
         auto ColorOverrides(void) const -> const chat_color_overrides& { return this->Colors(); }
         auto AttachSecondWindow(chat_module& second) -> void;
         auto InitializeNativeWindows(std::optional<unsigned> count) -> bool;
@@ -122,6 +128,11 @@ namespace xiui
         auto HistoryFocused(void) const -> bool { return this->history_view_.focused && this->WindowVisible(); }
         auto ScrollBy(int rows) -> void { this->Scroll(rows); }
         auto HistoryExpanded(void) const -> bool { return this->HistoryFocused() && this->history_view_.expanded; }
+        auto SharedHistoryExpanded(void) const -> bool
+        {
+            return this->HistoryExpanded() || (this->parent_ != nullptr && this->parent_->HistoryExpanded()) ||
+                (this->second_window_ != nullptr && this->second_window_->HistoryExpanded());
+        }
         auto ControllerBounds(const ui::design_system& design) const -> ui::rect { return this->state_.transform.Map(this->HistoryExpanded() ? this->HistoryLayout(design).frame : this->VisualBounds(design)); }
         auto SetHistoryViewport(const ui::rect& viewport) -> void { this->history_view_.viewport = this->state_.transform.Inverse(viewport); }
         auto HandleHistoryKey(WPARAM key, LPARAM flags, bool blocked, bool replaceNative, const ui::design_system& design) -> bool;
@@ -177,6 +188,8 @@ namespace xiui
         std::string reply_destination_{};
         ui::native_ui_sounds* sounds_{};
         native_chat_filters* native_filters_{};
+        std::array<linkshell_route, 2> linkshell_routes_{};
+        auto ReceiveRouted(IAshitaCore* core, const chat_event& event, bool audible) -> void;
         chat_alerts alerts_{};
         chat_color_overrides colors_{};
         std::array<tab_state, static_cast<size_t>(chat_tab::count)> tabs_{};
@@ -196,6 +209,7 @@ namespace xiui
         static constexpr int game_channel = 9;
         int channel_{game_channel};
         bool focused_{}, resizing_{}, pointer_down_{};
+        wheel_input wheel_{};
         bool dialogue_active_{};
         bool hovered_{};
         ui::point hover_point_{};
@@ -221,6 +235,7 @@ namespace xiui
         uint32_t input_limit_{255};
         IChatManager* input_chat_{};
         std::optional<std::string> native_send_prefix_{};
+        std::optional<uint32_t> native_picker_mode_{};
         std::string native_reply_recipient_{};
         auto InputDestination(void) const -> chat_destination;
         auto InputCommand(std::string_view text) const -> std::string;

@@ -37,13 +37,15 @@ namespace xiui
             if (event.action == controller_action::cancel && (state & controller_native_cancel) != 0) return false;
             if (event.action > controller_action::focus)
             {
-                if (event.repeated || CrossbarNativeMenuBlocked(menuOpen, this->crossbar_settings_.allowed_menu_slot) ||
-                    !this->crossbar_settings_.enabled || !this->crossbar_settings_.replace_native ||
-                    (state & controller_capture_mask) != 0) return false;
+                if (event.repeated || !this->crossbar_settings_.enabled || !this->crossbar_settings_.replace_native) return false;
+                // A menu can open and close between frames. Drain held inputs even while it owns new presses.
+                if (event.pressed && (CrossbarNativeMenuBlocked(menuOpen, this->crossbar_settings_.allowed_menu_slot) ||
+                    (state & controller_capture_mask) != 0)) return false;
                 if (event.action == controller_action::crossbar_bank)
                 {
                     if (event.bank > crossbar_bank::right_double || event.slot != 0 || event.triggers > 3 ||
-                        event.pressed != (event.bank != crossbar_bank::none)) return false;
+                        event.pressed != (event.bank != crossbar_bank::none) ||
+                        (!event.pressed && this->crossbar_bank_ == crossbar_bank::none)) return false;
                     this->crossbar_bank_ = event.bank;
                 }
                 else if (event.action == controller_action::crossbar_slot)

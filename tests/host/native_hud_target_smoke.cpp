@@ -128,6 +128,38 @@ namespace xiui
                     if (!check(details.Coordinates() == std::array<int16_t, 2>{350, 400}, "clearing a tooltip's own placement restores its native position")) return false;
                     controller.Shutdown();
                 }
+            for (const char* resource : {"equip   ", "link13  "})
+            {
+                command = {}; magic = {}; details = {};
+                const auto name = std::string{"menu    "} + resource;
+                initialize(command, name.c_str(), {130, 48, 312, 238}, 0);
+                initialize(magic, resource[0] == 'e' ? "menu    mnstorag" : "menu    link6   ", {314, 48, 496, 238}, 0);
+                link(manager, 0, command.node.data()); link(command.node, 0, magic.node.data());
+                controller.manager_ = reinterpret_cast<uintptr_t>(manager.data());
+                controller.state_.menu_available = true;
+                controller.reposition_ = reinterpret_cast<uintptr_t>(&Position);
+                native_menu_layout layout{};
+                layout.windows[native_hud_window_count + NativeMenuWindowIndex(resource)] = {true, false, 300, 350};
+                controller.Update(layout);
+                const auto placed = calls;
+                link(details.component_node, 0x10, details.component.data());
+                link(command.component_node, 0, details.component_node.data());
+                const auto primitive = reinterpret_cast<uintptr_t>(command.primitive.data());
+                controller.BeforeDraw(primitive);
+                if (!check(calls == placed + 1 && command.Coordinates() == std::array<int16_t, 2>{300, 350} &&
+                    magic.Coordinates() == std::array<int16_t, 2>{314, 48},
+                    "late Equipment and Linkshell Rank controls refresh their native placement without moving sibling menus")) return false;
+                controller.BeforeDraw(primitive);
+                if (!check(calls == placed + 1, "unchanged child controls do not reposition on every draw")) return false;
+                link(details.component_node, 0x10, storage.component.data());
+                controller.BeforeDraw(primitive);
+                if (!check(calls == placed + 2, "replacing a control in an existing node refreshes the native layout")) return false;
+                link(manager, 0, magic.node.data()); controller.Update(layout);
+                link(manager, 0, command.node.data()); controller.Update(layout);
+                if (!check(calls == placed + 3, "returning with an offset frame reapplies placement to reopened controls")) return false;
+                controller.Shutdown();
+                if (!check(command.Coordinates() == std::array<int16_t, 2>{130, 48}, "removing placement restores the parent and its controls")) return false;
+            }
             command = {}; magic = {}; details = {}; money = {};
             initialize(command, "menu    shop    ", {16, 48, 272, 238}, 0);
             initialize(magic, "menu    shopsell", {16, 256, 128, 296}, 2);
@@ -270,10 +302,16 @@ namespace xiui
                 "restoring equipment also restores its native numeric text coordinates")) return false;
             const auto inventory = native_hud_window_count + NativeMenuWindowIndex("inventor");
             equipmentLayout.windows[inventory] = {true, false, 600, 250};
+            equipmentLayout.windows[equipment].hidden = true;
             controller.Update(equipmentLayout);
+            const auto equipmentPrimitive = reinterpret_cast<uintptr_t>(command.primitive.data());
+            controller.BeforeDraw(equipmentPrimitive);
+            if (!check(controller.ShouldHide(equipmentPrimitive), "active equipment respects its visibility setting")) return false;
             uintptr_t equipmentOwner = reinterpret_cast<uintptr_t>(command.owner.data());
             controller.dialog_slots_[NativeMenuWindowIndex("equip   ")] = reinterpret_cast<uintptr_t>(&equipmentOwner);
             command.node[0x14] = 1;
+            if (!check(!controller.ShouldHide(equipmentPrimitive),
+                "a panel removed between the menu scan and draw no longer takes part in suppression")) return false;
             link(magic.node, 0, details.node.data());
             const auto moves = calls;
             controller.Update({});
@@ -414,6 +452,11 @@ namespace xiui
             chatLayout.windows[buy] = {}; chatLayout.chat_windows[1] = {}; controller.Update(chatLayout);
             if (!check(command.Coordinates() == std::array<int16_t, 2>{16, 875} && magic.Coordinates() == std::array<int16_t, 2>{16, 843},
                 "a single chat window raises the stack only as far as it covers it")) return false;
+            chatLayout.chat_windows[1] = {2400, 1008, 150, 201}; controller.Update(chatLayout);
+            if (!check(command.Coordinates() == std::array<int16_t, 2>{16, 875} && magic.Coordinates() == std::array<int16_t, 2>{16, 843} &&
+                money.Coordinates() == std::array<int16_t, 2>{1500, 800},
+                "a taller log on the right does not lift left menus or menus in the gap between logs")) return false;
+            chatLayout.chat_windows[1] = {};
             chatLayout.chat_windows[0] = {8, 100, 695, 207}; controller.Update(chatLayout);
             if (!check(command.Coordinates() == std::array<int16_t, 2>{16, 888}, "chat in the upper half leaves bottom menus native")) return false;
             chatLayout.chat_windows = {}; controller.Update(chatLayout);

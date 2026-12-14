@@ -244,10 +244,14 @@ auto RunMinimapChecks(void) -> bool
         ui::design_system design;
         minimap_maps maps;
         Check(maps.Count() == 0, "the map atlas is untouched at startup");
-        Check(maps.Acquire(100, 0, true).known && maps.Acquire(100, 0, true).enhanced && maps.Count() == 662 &&
+        Check(maps.Acquire(100, 0, true).known && maps.Acquire(100, 0, true).enhanced && maps.Count() == 718 &&
             !maps.Acquire(100, 0, false).enhanced && maps.Acquire(1, 0, true).known && !maps.Acquire(1, 0, true).enhanced &&
             !maps.Acquire(999, 0, true).known && !maps.Acquire(184, 99, true).known,
             "both embedded sets resolve by native floor ID with a regular fallback and no stale-map substitution");
+        Check(maps.Acquire(288, 0, true).enhanced && !maps.Acquire(288, 0, false).known &&
+            maps.Acquire(256, 0, true).enhanced && maps.Acquire(257, 0, true).enhanced &&
+            maps.Acquire(291, 1, true).enhanced && !maps.Acquire(291, 0, true).known,
+            "Escha and Adoulin resolve without a regular atlas entry and keep the native floor ID");
         Check(maps.Acquire(196, 1, true).known && maps.Acquire(196, 15, true).known &&
             maps.Acquire(196, 16, true).known && maps.Acquire(196, 17, true).known &&
             maps.Acquire(196, 14, true).known && !maps.Acquire(196, 14, true).enhanced,

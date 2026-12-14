@@ -398,6 +398,25 @@ namespace
         forgotten.raw(16, 0); forgotten.raw(16, 80);
         if (!require(forgotten.input.Bank() == crossbar_bank::left, "after forgotten rest a release and fresh press work")) return false;
 
+        for (const auto backend : {controller_backend::xinput, controller_backend::direct_input})
+        {
+            fixture resumed{backend};
+            const uint32_t trigger = backend == controller_backend::xinput ? 16 : 54;
+            const uint32_t face = backend == controller_backend::xinput ? 15 : 51;
+            auto neutral = resumed.input.Values();
+            resumed.raw(trigger, 128); resumed.raw(face, 1);
+            resumed.suspend(); resumed.input.ForgetRest();
+            resumed.state(resumed.input.Values());
+            if (!require(resumed.input.Bank() == crossbar_bank::none && resumed.presses(controller_action::crossbar_slot) == 1,
+                "a held packet after losing contact cannot reactivate the old bank")) return false;
+            resumed.state(neutral);
+            if (!require(!resumed.input.Suppress(trigger, 0, false) && !resumed.input.Suppress(face, 0, false),
+                "the first neutral packet drains releases missed during loss of contact")) return false;
+            resumed.raw(trigger, 128); resumed.raw(face, 1);
+            if (!require(resumed.input.Bank() == crossbar_bank::left && resumed.presses(controller_action::crossbar_slot) == 2,
+                "a fresh trigger and slot work after missed callbacks on both backends")) return false;
+        }
+
         fixture unmapped;
         unmapped.raw(17, 0);
         packet = unmapped.input.Values(); packet[16] = 80; unmapped.state(packet);
@@ -602,6 +621,17 @@ namespace
             if (!require(events.count == 2 && events.events[0].action == controller_action::crossbar_bank &&
                 events.events[1].action == controller_action::crossbar_slot && events.events[1].slot == 5,
                 "normalizer and mailbox deliver the command-menu crossbar action once for both backends")) return false;
+            focus("itemctrl");
+            raw(face, 0); raw(trigger, 0);
+            const auto releases = mailbox.Take();
+            if (!require(releases.count == 2 && !releases.events[0].pressed && !releases.events[1].pressed &&
+                !mailbox.Submit(bank, true), "a menu opening during a hold drains both releases and blocks new presses")) return false;
+            focus("playermo");
+            raw(trigger, 128); raw(face, 1);
+            const auto fresh = mailbox.Take();
+            if (!require(fresh.count == 2 && fresh.events[1].action == controller_action::crossbar_slot && fresh.events[1].pressed &&
+                fresh.events[1].bank == events.events[1].bank && fresh.events[1].slot == events.events[1].slot,
+                "the first new press of the same slot works after a transient menu between frames")) return false;
             raw(face, 0); raw(trigger, 0); mailbox.Take();
             focus("itemctrl");
             if (!require(CrossbarNativeMenuBlocked(true, slot) && !raw(trigger, 128) && !mailbox.Submit(bank, true),
@@ -616,8 +646,12 @@ namespace
             config.allowed_menu_slot = 0; config.enabled = false; mailbox.CrossbarSettings(config);
             if (!require(!mailbox.Submit(bank, true), "disabling replacement invalidates native-menu permission immediately")) return false;
         }
+        focus("itemctrl");
+        if (!require(!IgnoreInvalidTargetMenu(true, slot) && !IgnoreInvalidTargetMenu(true, 0),
+            "invalid target data never overrides a live menu or unavailable focus information")) return false;
         focused = 0;
-        return require(CrossbarNativeMenuBlocked(true, slot), "missing focused menu fails closed instead of claiming native input");
+        return require(CrossbarNativeMenuBlocked(true, slot) && !IgnoreInvalidTargetMenu(false, slot) && IgnoreInvalidTargetMenu(true, slot),
+            "only a verified empty focus slot can clear a menu flag from a known invalid target record");
     }
 
     auto CheckMailbox(void) -> bool

@@ -1,6 +1,7 @@
 #include "chat_bubbles_module.hpp"
 #include "ashita_compat.hpp"
 #include "chat_theme.hpp"
+#include "chat/bubble_layout.hpp"
 #include "chat/chat_encoding.hpp"
 #include "chat/chat_text.hpp"
 #include "utf8.hpp"
@@ -326,7 +327,7 @@ namespace xiui
         if (entities == nullptr) return;
         const auto& viewport = context.Viewport();
         D3DVIEWPORT8 projectionViewport{static_cast<DWORD>(viewport.x), static_cast<DWORD>(viewport.y), static_cast<DWORD>(viewport.width), static_cast<DWORD>(viewport.height), 0, 1};
-        const float innerWidth = std::max(32.0f, std::min(this->width_, viewport.width - 16) - this->padding_ * 2);
+        const float innerWidth = std::max(32.0f, std::min(this->width_, (viewport.width - 16) / this->state_.transform.x) - this->padding_ * 2);
         const float lineHeight = context.Design().TextHeight(this->text_.style) + 2;
         const auto now = ::GetTickCount64();
         static const auto clientCode = Ashita::Memory::GetModuleBase("FFXiMain.dll");
@@ -348,21 +349,27 @@ namespace xiui
             const auto race = entities->GetRace(index);
             const float height = (race == 5 || race == 6 ? 1.0f : race == 3 || race == 4 || race == 8 ? 2.1f : 1.7f) * scale;
             head[1] -= height;
-            if (!ProjectWorldPoint(head, snapshot.scene_view, snapshot.scene_projection, projectionViewport, value.x, value.y)) continue;
-            const auto transform = context.Design().Transform(ui::hud_transform::At(value.x, value.y, this->state_.transform.x, this->state_.transform.y));
+            const bool projected = ProjectWorldPoint(head, snapshot.scene_view, snapshot.scene_projection, projectionViewport, value.x, value.y);
+            const bool dialogue = value.channel == bubble_channel::npc && !value.retiring && this->dialogue_active_ && value.id == this->npc_id_;
             float contentWidth{}; for (const auto& row : value.rows) contentWidth = std::max(contentWidth, row.width);
-            const bool prompt = value.prompt && !value.retiring && this->dialogue_active_ && value.id == this->npc_id_;
+            const bool prompt = value.prompt && dialogue;
             contentWidth = std::min(innerWidth, contentWidth);
             const float width = contentWidth + this->padding_ * 2;
             const float heightPixels = lineHeight * static_cast<float>(value.rows.size()) + this->padding_ * 2;
-            const float bottom = value.y - this->offset_y_ - 8 + motion.offset_y;
-            if (bottom - heightPixels < viewport.y + 4) continue;
-            const ui::rect bounds{std::clamp(value.x - width * 0.5f, viewport.x + 4, viewport.x + viewport.width - width - 4), bottom - heightPixels, width, heightPixels};
+            const auto placement = PlaceBubble(viewport, this->state_.transform, width, heightPixels, value.x, value.y,
+                this->offset_y_ + 8 - motion.offset_y, projected, dialogue);
+            const auto& bounds = placement.bounds;
+            if (bounds.width <= 0) continue;
+            const auto transform = context.Design().Transform(placement.transform);
             const float fade = motion.opacity;
             if (this->opacity_ > 0)
             {
                 const ui::container_style container{this->opacity_ * fade, 3, this->padding_, false, true};
                 context.DrawContainer(bounds, container);
+            }
+            if (this->opacity_ > 0 && placement.tail)
+            {
+                const float bottom = bounds.y + bounds.height;
                 const auto tailColor = (context.Containers() != nullptr ? context.Containers()->BackgroundColor() : 0xFF202030) & 0xFFFFFF;
                 const float tailX = std::clamp(value.x, bounds.x + 8, bounds.x + bounds.width - 8);
                 context.Design().DrawTriangle(tailX - 6, bottom - 1, tailX + 6, bottom - 1, tailX, bottom + 7,

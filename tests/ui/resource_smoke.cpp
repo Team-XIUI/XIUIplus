@@ -70,7 +70,7 @@ int main(const int argc, char** argv)
         Check(maps.size() >= 8 && std::memcmp(maps.data(), "XMAP", 4) == 0, "retain the native map record index");
         uint32_t count{};
         std::memcpy(&count, maps.data() + 4, 4);
-        Check(count == 662 && maps.size() >= 8 + count * 16, "retain all regular and enhanced map entries");
+        Check(count == 718 && maps.size() >= 8 + count * 16, "retain all regular and enhanced map entries");
         size_t decoded{};
         for (uint32_t index = 0; index < count; ++index)
         {

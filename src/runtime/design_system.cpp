@@ -1373,20 +1373,8 @@ namespace xiui::ui
             return;
 
         const bool themed = style.appearance == meter_style::window_theme && skin != nullptr;
-        const float shapeRadius = themed ? (style.themed_bookends ? bounds.height * 0.5f : 0.0f) : style.bookends
-            ? bounds.height * 0.5f : std::clamp(style.corner_radius, 0.0f, std::min(bounds.width, bounds.height) * 0.5f);
-        const float borderWidth = themed ? 0.0f : std::clamp(style.border_width, 0.0f, 20.0f);
-        const rect outlineBounds{
-            bounds.x - borderWidth,
-            bounds.y - borderWidth,
-            bounds.width + borderWidth * 2.0f,
-            bounds.height + borderWidth * 2.0f};
-        const float outlineRadius = style.bookends
-            ? outlineBounds.height * 0.5f
-            : (shapeRadius > 0.0f ? shapeRadius + borderWidth : 0.0f);
-        const rect& effectBounds = borderWidth > 0.0f ? outlineBounds : bounds;
+        const auto [effectBounds, effectRadius, shapeRadius, borderWidth] = LayoutMeterOutline(bounds, style, themed);
         this->TrackContentBounds(effectBounds);
-        const float effectRadius = borderWidth > 0.0f ? outlineRadius : shapeRadius;
         const auto drawSoftLayer = [this](const rect& targetBounds, const float targetRadius, const D3DCOLOR color, const float extent, const float offsetX, const float offsetY) {
             const int layers = std::clamp(static_cast<int>(std::ceil(extent)), 1, 8);
             for (int layer = layers; layer >= 1; --layer)
@@ -1417,7 +1405,7 @@ namespace xiui::ui
             drawSoftLayer(effectBounds, effectRadius, style.glow, style.glow_size, 0.0f, 0.0f);
 
         if (borderWidth > 0.0f)
-            this->GradientRoundedRect(outlineBounds, style.border, style.border, outlineRadius);
+            this->GradientRoundedRect(effectBounds, style.border, style.border, effectRadius);
 
         rect content = bounds;
         float contentRadius = shapeRadius;
@@ -1573,18 +1561,20 @@ namespace xiui::ui
         return this->content_bounds_;
     }
 
+    auto design_system::VisibleBounds(const rect& bounds) const -> rect
+    {
+        if (!this->clip_bounds_) return bounds;
+        const auto& clip = *this->clip_bounds_;
+        const auto left = std::max(bounds.x, clip.x), top = std::max(bounds.y, clip.y);
+        return {left, top, std::max(0.0f, std::min(bounds.x + bounds.width, clip.x + clip.width) - left),
+            std::max(0.0f, std::min(bounds.y + bounds.height, clip.y + clip.height) - top)};
+    }
+
     auto design_system::TrackContentBounds(const rect& bounds) const -> void
     {
         if (!this->tracking_content_bounds_ || bounds.width <= 0.0f || bounds.height <= 0.0f)
             return;
-        auto visible = bounds;
-        if (this->clip_bounds_)
-        {
-            const auto& clip = *this->clip_bounds_;
-            const auto left = std::max(bounds.x, clip.x), top = std::max(bounds.y, clip.y);
-            visible = {left, top, std::max(0.0f, std::min(bounds.x + bounds.width, clip.x + clip.width) - left),
-                std::max(0.0f, std::min(bounds.y + bounds.height, clip.y + clip.height) - top)};
-        }
+        const auto visible = this->VisibleBounds(bounds);
         if (visible.width <= 0 || visible.height <= 0) return;
         if (this->content_bounds_.width <= 0.0f || this->content_bounds_.height <= 0.0f)
         {
@@ -1639,15 +1629,7 @@ namespace xiui::ui
     design_system::clip_scope::clip_scope(const design_system& design, const rect& bounds)
         : design_(design), previous_(design.clip_bounds_)
     {
-        auto clipped = bounds;
-        if (this->previous_)
-        {
-            const auto& previous = *this->previous_;
-            const auto left = std::max(bounds.x, previous.x), top = std::max(bounds.y, previous.y);
-            clipped = {left, top, std::max(0.0f, std::min(bounds.x + bounds.width, previous.x + previous.width) - left),
-                std::max(0.0f, std::min(bounds.y + bounds.height, previous.y + previous.height) - top)};
-        }
-        design.clip_bounds_ = clipped;
+        design.clip_bounds_ = design.VisibleBounds(bounds);
     }
 
     design_system::clip_scope::~clip_scope(void) { this->design_.clip_bounds_ = this->previous_; }

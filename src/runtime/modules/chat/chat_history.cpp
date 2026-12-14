@@ -244,8 +244,10 @@ namespace xiui
         const auto layout = this->HistoryLayout(design);
         if (message == WM_MOUSEWHEEL)
         {
+            const int steps = this->wheel_.Steps(wheel_surface::history, wParam);
+            if (!steps) return true;
             this->RebuildRows(design, layout.log.width);
-            this->Scroll(static_cast<short>(HIWORD(wParam)) / WHEEL_DELTA * 3);
+            this->Scroll(steps * 3);
         }
         if (message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK)
         {

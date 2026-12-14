@@ -44,6 +44,13 @@ namespace xiui
         return text;
     }
 
+    inline auto IgnoreInvalidTargetMenu(const bool targetMismatch, const uintptr_t allowedMenuSlot) -> bool
+    {
+        // Invalid target offsets also affect the menu flag. Require an independent, readable empty focus slot.
+        uintptr_t focused{};
+        return targetMismatch && ReadNativeMenuValue(allowedMenuSlot, focused) && focused == 0;
+    }
+
     inline auto CrossbarNativeMenuBlocked(const bool menuOpen, const uintptr_t allowedMenuSlot) -> bool
     {
         if (!menuOpen) return false;

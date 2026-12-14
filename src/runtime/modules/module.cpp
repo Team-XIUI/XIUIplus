@@ -4,6 +4,7 @@
 #include "ui/button_renderer.hpp"
 #include "ui/tp_meter.hpp"
 #include "ui/health_colors.hpp"
+#include "ui/focus_frame.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -518,6 +519,17 @@ namespace xiui
         const auto skin = this->MeterSkin(style);
         return ui::LayoutMeterText(ui::LayoutMeterTrack(bounds, style), 0, 0, 0, ui::meter_text_anchor::automatic,
             ui::meter_text_anchor::automatic, skin ? &*skin : nullptr, style.themed_bookends).value;
+    }
+
+    auto module_render_context::DrawMeterFocus(const ui::rect& bounds, const ui::meter_style& style) const -> void
+    {
+        const auto outline = ui::LayoutMeterOutline(ui::LayoutMeterTrack(bounds, style), style, this->MeterSkin(style).has_value());
+        const auto& scale = this->design_.Transform();
+        const auto color = this->design_.GetTheme().colors.accent;
+        ui::focus_frame_style frame{.color = color, .glow_color = color};
+        frame.radius = outline.radius * scale.x + frame.padding;
+        frame.radius_y = outline.radius * scale.y + frame.padding;
+        this->design_.DrawFocusFrame(outline.bounds, frame);
     }
 
     auto module_render_context::DrawMeter(

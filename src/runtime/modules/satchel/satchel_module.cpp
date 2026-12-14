@@ -250,6 +250,9 @@ namespace xiui
         if (this->restricted_) { this->CancelDialog(); if (this->actions_) this->actions_->Cancel(); }
     }
 
+    auto satchel_module::ShouldRender(const hud_snapshot&) const -> bool
+    { return this->state_.enabled && this->opened_ && (!this->source_ || !this->source_->Zoning()); }
+
     auto satchel_module::Open(const bool opened) -> void
     {
         if (this->opened_ != opened) this->settings_changed_ = true;
@@ -1156,9 +1159,10 @@ namespace xiui
         }
         if (message == WM_MOUSEWHEEL && (inside || (this->dialog_ != dialog::none && Contains(this->DialogBounds(), x, y))))
         {
-            const int direction = GET_WHEEL_DELTA_WPARAM(value) > 0 ? -1 : 1;
             if (this->dialog_ != dialog::none && this->dialog_ != dialog::quantity && this->dialog_ != dialog::price)
             {
+                const int direction = -this->wheel_.Steps(wheel_surface::picker, value);
+                if (!direction) return true;
                 const auto pages = std::max<size_t>(1, (this->picks_.size() + picker_rows - 1) / picker_rows);
                 if (direction < 0 && this->pick_page_) --this->pick_page_;
                 else if (direction > 0 && this->pick_page_ + 1 < pages) ++this->pick_page_;
@@ -1166,8 +1170,15 @@ namespace xiui
             }
             else if (this->dialog_ == dialog::none && !this->minimized_)
             {
-                if (Contains(this->SidebarBounds(), x, y)) this->Scroll(scroll_area::bags, this->sidebar_scroll_ + direction * static_cast<int>(bag_pitch * 3));
-                else if (Contains(this->GridBounds(), x, y) || Contains(this->GridScrollbar().track, x, y)) this->Page(direction);
+                if (Contains(this->SidebarBounds(), x, y))
+                {
+                    if (const auto steps = this->wheel_.Steps(wheel_surface::bags, value))
+                        this->Scroll(scroll_area::bags, this->sidebar_scroll_ - steps * static_cast<int>(bag_pitch * 3));
+                }
+                else if (Contains(this->GridBounds(), x, y) || Contains(this->GridScrollbar().track, x, y))
+                {
+                    if (const auto steps = this->wheel_.Steps(wheel_surface::grid, value)) this->Page(-steps);
+                }
             }
             return true;
         }

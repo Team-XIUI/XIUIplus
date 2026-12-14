@@ -305,6 +305,7 @@ namespace xiui
         this->text_ = {};
         this->ApplyTextDefaults(theme);
         this->channel_ = game_channel;
+        this->native_picker_mode_.reset();
         this->source_ = this->secondary_ ? 1 : 0;
         this->active_tab_ = static_cast<int>(this->secondary_ ? chat_tab::window2 : chat_tab::window1);
         this->visible_tabs_ = {};
@@ -355,6 +356,7 @@ namespace xiui
         this->visible_tabs_[0] = !legacy && store.ReadBool(this->Id(), "tab_window1", false);
         this->visible_tabs_[1] = !legacy && store.ReadBool(this->Id(), "tab_window2", false);
         this->channel_ = std::clamp(store.ReadInt(this->Id(), "channel", game_channel), 0, static_cast<int>(std::size(channels)) - 1);
+        this->native_picker_mode_.reset();
         if (store.ReadInt(this->Id(), "channel_version", 0) < 1 && this->channel_ == 0) this->channel_ = game_channel;
         this->text_ = LoadTextProfile(store, this->secondary_ ? "chat2.text" : "chat.text", this->text_);
         this->chrome_ = LoadTextProfile(store, this->secondary_ ? "chat2.chrome" : "chat.chrome", this->chrome_);
@@ -694,6 +696,7 @@ namespace xiui
 
     auto chat_module::Clear(void) -> void
     {
+        this->linkshell_routes_ = {};
         this->ResetCollapse();
         this->message_entrances_.clear();
         this->model_.Clear();
@@ -719,6 +722,26 @@ namespace xiui
     auto chat_module::Receive(IAshitaCore* core, const chat_event& event, const bool audible) -> void
     {
         if (this->shared_model_ != nullptr) return;
+        const bool ls2 = ChatHistoryMatches(static_cast<size_t>(chat_history_tab::ls2), event.mode, event.windows);
+        if (ls2 || ChatHistoryMatches(static_cast<size_t>(chat_history_tab::ls1), event.mode, event.windows))
+        {
+            // Some clients admit Linkshell lines to the first log despite an exclusive Window 2 setting.
+            const auto windows = this->native_filters_ && this->WindowLayout() == chat_window_layout::follow_game &&
+                this->state_.enabled && this->second_window_->state_.enabled
+                ? this->native_filters_->LinkshellWindow(ls2, event.windows) : event.windows;
+            this->linkshell_routes_[ls2] = {event.windows, windows};
+            if (windows != event.windows)
+            {
+                auto routed = event;
+                routed.windows = windows;
+                return this->ReceiveRouted(core, routed, audible);
+            }
+        }
+        this->ReceiveRouted(core, event, audible);
+    }
+
+    auto chat_module::ReceiveRouted(IAshitaCore* core, const chat_event& event, const bool audible) -> void
+    {
         const auto duplicate = !this->model_.Lines().empty() && this->model_.Lines().back().sequence == event.sequence;
         const uint32_t previousWindows = duplicate ? this->model_.Lines().back().windows : 0;
         this->model_.Add(event, duplicate ? std::string{} : ExpandChatText(core != nullptr ? core->GetChatManager() : nullptr, event.text));
@@ -922,6 +945,7 @@ namespace xiui
     {
         if (this->channel_picker_open_) return true;
         if (this->HistoryExpanded()) return Contains(this->history_view_.viewport, x, y);
+        if (this->SharedHistoryExpanded()) return false;
         if (Contains(this->FrameBounds(design), x, y)) return true;
         const auto layout = this->Layout(design);
         return std::any_of(layout.tabs.begin(), layout.tabs.end(), [x, y](const auto& tab) { return Contains(tab, x, y); });
@@ -930,6 +954,7 @@ namespace xiui
     auto chat_module::LayoutSoundTarget(const ui::design_system& design, const float x, const float y, const bool editing) const -> uint32_t
     {
         if (this->HistoryExpanded()) return this->HistorySoundTarget(design, x, y);
+        if (this->SharedHistoryExpanded()) return 0;
         if (!this->WindowVisible() && (!editing || this->secondary_)) return 0;
         if (!this->MatchingWindow1() && Contains(this->Grip(design), x, y)) return 12;
         const auto layout = this->Layout(design);
@@ -1088,8 +1113,11 @@ namespace xiui
                 {
                     if (message == WM_MOUSEWHEEL && index == 0)
                     {
-                        this->AdjustControllerChannel(static_cast<short>(HIWORD(wParam)) > 0 ? -1 : 1);
-                        save = true;
+                        if (const auto steps = this->wheel_.Steps(wheel_surface::channel, wParam))
+                        {
+                            this->AdjustControllerChannel(steps > 0 ? -1 : 1);
+                            save = true;
+                        }
                     }
                     if (down)
                     {
@@ -1106,7 +1134,8 @@ namespace xiui
             if (message == WM_MOUSEWHEEL)
             {
                 const auto count = this->editor_.Completions().size();
-                const int step = static_cast<short>(HIWORD(wParam)) / WHEEL_DELTA;
+                const int step = this->wheel_.Steps(wheel_surface::completion, wParam);
+                if (!step || !count) return true;
                 this->editor_.SelectCompletion(static_cast<size_t>(std::clamp<int>(static_cast<int>(this->editor_.CompletionIndex()) - step, 0, static_cast<int>(count) - 1)));
             }
             if (down)
@@ -1123,7 +1152,11 @@ namespace xiui
             if (down) this->Focus(false);
             return false;
         }
-        if (message == WM_MOUSEWHEEL) { this->Scroll(static_cast<short>(HIWORD(wParam)) / WHEEL_DELTA * 3); return true; }
+        if (message == WM_MOUSEWHEEL)
+        {
+            if (const auto steps = this->wheel_.Steps(wheel_surface::log, wParam)) this->Scroll(steps * 3);
+            return true;
+        }
         if (!down) return false;
         this->pointer_down_ = true;
         if (Contains(this->ScrollMarker(design, layout.log), x, y)) { this->ReturnToLatest(false); return true; }
@@ -1894,7 +1927,7 @@ namespace xiui
 
     auto chat_module::Render(const hud_snapshot& snapshot, const module_render_context& context) -> void
     {
-        if (this->HistoryExpanded()) return;
+        if (this->SharedHistoryExpanded()) return;
         const auto now = ::GetTickCount64();
         this->SetLayoutEditing(context.IsEditing());
         this->channel_picker_viewport_ = context.Viewport();

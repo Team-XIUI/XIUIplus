@@ -28,7 +28,13 @@ namespace xiui
         this->FinishScale(false); this->FinishControllerMove(false); this->FinishConfigResize(false);
         this->FinishInteraction();
         this->chat_.CancelPointer(); this->chat_second_.CancelPointer(); this->ready_check_.CancelPointer();
+        this->treasure_.CancelPointer();
+        if (this->satchel_.PointerDown()) this->satchel_.SuspendInput();
+        if (this->actionbars_.PointerDown()) this->actionbars_.CancelPointerGesture(false);
+        this->satchel_pointer_release_ = this->actionbar_pointer_release_ = 0;
         this->chat_pointer_ = nullptr; this->mouse_down_ = false; this->mouse_buttons_ = 0;
+        this->hud_target_pressed_ = false; this->hud_target_module_ = nullptr; this->status_pointer_ = nullptr;
+        this->controller_pointer_down_ = false; this->visibility_pointer_release_ = false;
         if ((this->mouse_input_.Buttons() & MK_LBUTTON) != 0) this->mouse_release_reason_ = "focus";
         this->mouse_input_.Reset();
         this->confirmation_key_release_ = 0; this->chat_activation_enter_down_ = false;
@@ -236,8 +242,8 @@ namespace xiui
         if (this->ContextVisible(this->enemy_list_) && this->enemy_list_.ShouldRender({})) result.push_back(controller_surface::enemies);
         if (this->ContextVisible(this->ready_check_) && this->ready_check_.ControllerButtonCount() != 0) result.push_back(controller_surface::ready_check);
         if (this->ContextVisible(this->equipment_) && this->equipment_.ShouldRender({})) result.push_back(controller_surface::equipment);
-        if (this->ContextVisible(this->satchel_) && this->satchel_.State().enabled) result.push_back(controller_surface::satchel);
-        if (this->ContextVisible(this->treasure_) && this->treasure_.ShouldRender({}) && this->treasure_source_.Ready() && this->treasure_source_.Count() != 0) result.push_back(controller_surface::treasure);
+        if (!this->satchel_source_.Zoning() && this->ContextVisible(this->satchel_) && this->satchel_.State().enabled) result.push_back(controller_surface::satchel);
+        if (this->ContextVisible(this->treasure_) && this->treasure_.CanBrowse()) result.push_back(controller_surface::treasure);
         if (this->ContextVisible(this->actionbars_) && this->actionbars_.BarState(0).enabled) result.push_back(controller_surface::hotbar);
         if (this->ContextVisible(this->actionbar_children_.back()) && this->actionbars_.BarState(action_bar_count).enabled) result.push_back(controller_surface::crossbar);
         if (this->TargetStatusVisible()) result.push_back(controller_surface::target_status);
@@ -330,7 +336,7 @@ namespace xiui
         case controller_surface::picker: this->controller_picker_index_ = 0; break;
         case controller_surface::equipment: this->controller_equipment_slot_ = 0; break;
         case controller_surface::satchel:
-            if (this->ControllerNativeMenuOpen()) return false;
+            if (this->ControllerNativeMenuOpen() || this->satchel_source_.Zoning()) return false;
             this->satchel_.Open(true);
             this->satchel_.BeginControllerBrowse();
             break;

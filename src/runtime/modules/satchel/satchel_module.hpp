@@ -6,6 +6,7 @@
 #include "config/config_text.hpp"
 #include "config/config_scrollbar.hpp"
 #include "controller_input.hpp"
+#include "wheel_input.hpp"
 #include "ui/focus_frame.hpp"
 #include "ui/native_ui_sounds.hpp"
 
@@ -66,7 +67,7 @@ namespace xiui
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t, size_t) -> bool override;
         auto OnContentOptionChanged(size_t) -> void override;
-        auto ShouldRender(const hud_snapshot&) const -> bool override { return this->state_.enabled && this->opened_; }
+        auto ShouldRender(const hud_snapshot&) const -> bool override;
         auto Render(const hud_snapshot&, const module_render_context&) -> void override;
         auto RenderOverlay(const module_render_context&) -> void;
 
@@ -102,6 +103,7 @@ namespace xiui
         ui::container_style container_{0.35f, 5, 8, false};
         bool opened_{}, override_satchel_{}, empty_slots_{true}, all_bags_search_{true}, tooltips_{true}, restricted_{}, autosort_{};
         bool background_{true}, frames_{true}, controller_{}, keyboard_{}, settings_changed_{}, pointer_down_{}, dragging_{}, discard_pointer_release_{};
+        wheel_input wheel_{};
         bool help_open_{}, minimized_{}, navigation_focus_{}, position_locked_{};
         float slot_opacity_{0.8f};
         int sidebar_scroll_{};

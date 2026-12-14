@@ -1,4 +1,5 @@
 #include "world_info_module.hpp"
+#include "localization/localization.hpp"
 #include "ui/native_ui_assets.hpp"
 
 #include <algorithm>
@@ -13,6 +14,19 @@ namespace
 
 namespace xiui
 {
+    auto WorldWeekdayLabel(const uint32_t weekday) -> const char*
+    { return i18n::Text(vana_days[weekday % vana_days.size()]); }
+
+    auto WorldWeatherLabel(const int weather) -> const char*
+    {
+        if (weather < 0 || weather >= static_cast<int>(weather_names.size())) return i18n::Text("Weather unavailable");
+        if (i18n::current_language == i18n::language::english) return weather_names[weather];
+        // "Clear" is a command and "Darkness" a skillchain elsewhere in the catalog.
+        if (weather == 0) return i18n::Text("Clear skies");
+        if (weather == 19) return i18n::Text("Dark skies");
+        return i18n::Text(weather_names[weather]);
+    }
+
     auto world_info_part_module::ResetSettingsFrom(const hud_module& defaults, const ui::theme&) -> void
     {
         const auto& source = static_cast<const world_info_part_module&>(defaults);
@@ -173,7 +187,7 @@ namespace xiui
         {
             std::snprintf(parts[0].text.data(), parts[0].text.size(), "%02u:%02u", data.time.hour, data.time.minute);
             parts[1].element = static_cast<int>(data.time.weekday % 8);
-            std::snprintf(parts[1].text.data(), parts[1].text.size(), "%s", vana_days[data.time.weekday % 8]);
+            std::snprintf(parts[1].text.data(), parts[1].text.size(), "%s", WorldWeekdayLabel(data.time.weekday));
             std::snprintf(parts[3].text.data(), parts[3].text.size(), "%04u/%02u/%02u", data.time.year, data.time.month, data.time.day);
         }
         else
@@ -184,7 +198,7 @@ namespace xiui
         const bool weatherValid = data.weather_valid && data.weather >= 0 && data.weather < static_cast<int>(weather_names.size());
         parts[2].element = weatherValid ? WeatherElement(data.weather) : -1;
         parts[2].doubled = parts[2].element >= 0 && (data.weather & 1) != 0;
-        std::snprintf(parts[2].text.data(), parts[2].text.size(), "%s", weatherValid ? weather_names[data.weather] : "Weather unavailable");
+        std::snprintf(parts[2].text.data(), parts[2].text.size(), "%s", WorldWeatherLabel(weatherValid ? data.weather : -1));
         return parts;
     }
 

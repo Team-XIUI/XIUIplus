@@ -190,23 +190,52 @@ namespace xiui
     {
         if (this->matches_.empty())
         {
-            const auto prefix = this->CompletionPrefix();
+            const auto word = this->CompletionPrefix();
+            std::string_view prefix = word;
             this->completion_origin_ = this->text_;
             this->completion_start_ = this->caret_ - prefix.size();
             this->completion_end_ = this->caret_;
             this->completion_caret_ = this->caret_;
             this->completion_quote_ = this->completion_start_ > 0 && this->text_[this->completion_start_ - 1] == '"';
+            const auto startsWith = [](const std::string_view label, const std::string_view input) {
+                return label.size() >= input.size() && std::equal(input.begin(), input.end(), label.begin(),
+                    [](const unsigned char a, const unsigned char b) { return std::tolower(a) == std::tolower(b); });
+            };
+            // Prefer the longest dictionary phrase ending at the caret, without consuming preceding chat.
+            if (!this->completion_quote_ && !word.empty() && this->completion_start_ > 0)
+            {
+                const auto input = std::string_view{this->text_}.substr(0, this->caret_);
+                size_t first{};
+                for (size_t at = 0; at < this->completion_start_;)
+                {
+                    if (const auto token = ChatTokenSize(input, at); token != 0) { at += token; first = at; continue; }
+                    if (input[at++] == '"') first = at;
+                }
+                while (first < this->completion_start_)
+                {
+                    const auto phrase = input.substr(first);
+                    if (std::any_of(candidates.begin(), candidates.end(), [&](const auto& candidate) {
+                        return candidate.kind == chat_completion_kind::auto_translate && startsWith(candidate.label, phrase);
+                    }))
+                    {
+                        prefix = phrase;
+                        this->completion_start_ = first;
+                        break;
+                    }
+                    const auto space = input.find(' ', first);
+                    if (space == std::string_view::npos) break;
+                    first = space + 1;
+                }
+            }
             while (this->completion_end_ < this->text_.size() && this->text_[this->completion_end_] != '"' &&
+                ChatTokenSize(this->text_, this->completion_end_) == 0 &&
                 (this->completion_quote_ || !std::isspace(static_cast<unsigned char>(this->text_[this->completion_end_])))) ++this->completion_end_;
             if (this->completion_quote_ && this->completion_end_ < this->text_.size() && this->text_[this->completion_end_] == '"') ++this->completion_end_;
             std::unordered_set<std::string> seen;
             for (const auto& candidate : candidates)
             {
-                if (candidate.label.size() < prefix.size()) continue;
-                bool matches = true;
-                for (size_t i = 0; i < prefix.size(); ++i)
-                    if (std::tolower(static_cast<unsigned char>(prefix[i])) != std::tolower(static_cast<unsigned char>(candidate.label[i]))) { matches = false; break; }
-                if (matches && seen.insert(candidate.value).second) this->matches_.push_back(candidate);
+                if (prefix.size() != word.size() && candidate.kind != chat_completion_kind::auto_translate) continue;
+                if (startsWith(candidate.label, prefix) && seen.insert(candidate.value).second) this->matches_.push_back(candidate);
             }
             if (this->matches_.empty()) return;
             std::sort(this->matches_.begin(), this->matches_.end(), [](const auto& a, const auto& b) {

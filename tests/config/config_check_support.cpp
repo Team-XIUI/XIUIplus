@@ -1,4 +1,5 @@
 #include "support/config_input_fixture.hpp"
+#include "ui/rounded_rect.hpp"
 
 namespace xiui::config_checks
 {
@@ -196,6 +197,26 @@ namespace xiui::config_checks
         if (!check(!resources::ExtractMenuTexture(atlas, 7, 0, 2, 2) && !resources::ExtractMenuTexture(atlas, 0, 0, 0, 2),
             "invalid gauge regions are rejected before copying")) return false;
         const ui::meter_skin skin;
+        {
+            ui::meter_style style{};
+            style.height = 14;
+            const auto track = ui::LayoutMeterTrack({10, 20, 200, 16}, style);
+            const auto themed = ui::LayoutMeterOutline(track, style, true);
+            if (!check(themed.bounds.y == 21 && themed.bounds.height == 14 && themed.radius == 7 &&
+                themed.border == 0, "target lock follows the visible end caps without text padding")) return false;
+            style.themed_bookends = false;
+            if (!check(ui::LayoutMeterOutline(track, style, true).radius == 0, "uncapped meters keep square inner corners")) return false;
+            style.corner_radius = 3;
+            style.border_width = 2;
+            const auto custom = ui::LayoutMeterOutline(track, style, false);
+            if (!check(custom.bounds.x == 8 && custom.bounds.y == 19 && custom.bounds.width == 204 &&
+                custom.bounds.height == 18 && custom.radius == 5, "the lock includes the complete custom meter border")) return false;
+            const ui::rect frame{8, 19, 404, 18};
+            const auto top = ui::RoundedRectPoint(frame, ui::point{16, 9}, 0, 2);
+            const auto right = ui::RoundedRectPoint(frame, ui::point{16, 9}, ui::rounded_rect_corner_steps, 2);
+            if (!check(top.x == 396 && top.y == 21 && right.x == 410 && right.y == 28,
+                "the inner lock edge follows a horizontally stretched cap")) return false;
+        }
         const auto full = ui::LayoutMeterSkin({10, 20, 200, 16}, skin);
         const auto narrow = ui::LayoutMeterSkin({10, 20, 4, 16}, skin);
         const auto empty = ui::LayoutMeterSkin({10, 20, -1, 0}, skin);

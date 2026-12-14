@@ -3,6 +3,7 @@
 #include "chat/chat_encoding.hpp"
 #include "input/keyboard_policy.hpp"
 #include "modules/actionbars/palette_command.hpp"
+#include "native_menu_focus.hpp"
 #include "native_target.hpp"
 
 #include <algorithm>
@@ -19,8 +20,12 @@ namespace xiui
 
     auto hud_runtime::ActionBarsNativeMenuAllowed(const bool keyboardReplacement) const -> bool
     {
-        return (this->visibility_context_.menu_available && this->visibility_context_.window_focus == native_window_focus::commands &&
-            !this->visibility_context_.menu_open) || this->ActionBarsNativePaletteOwned(keyboardReplacement);
+        if (!this->visibility_context_.menu_available) return false;
+        if ((this->visibility_context_.window_focus == native_window_focus::commands && !this->visibility_context_.menu_open) ||
+            this->ActionBarsNativePaletteOwned(keyboardReplacement)) return true;
+        if (!this->native_ui_.menu_available || this->native_ui_.menu_visible || this->visibility_context_.window_focus_id != 0) return false;
+        const auto* memory = this->core_ != nullptr ? this->core_->GetMemoryManager() : nullptr;
+        return IgnoreInvalidTargetMenu(NativeTargetMismatch(memory), this->visibility_context_.window_focus_slot);
     }
 
     auto hud_runtime::PrepareActionBarsExecutor(const bool keyboardReplacement) -> void

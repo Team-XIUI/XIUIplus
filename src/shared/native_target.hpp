@@ -31,6 +31,25 @@ namespace xiui
         return target != nullptr && NativeTargetPlausible(target->GetTargetIndex(0), target->GetIsSubTargetActive());
     }
 
+    struct native_target_indices
+    {
+        uint32_t main{}, subtarget{};
+    };
+
+    template<typename Target>
+    inline auto ReadNativeTargetIndices(const Target& target) -> native_target_indices
+    {
+        if (target == nullptr) return {};
+        const auto selecting = target->GetIsSubTargetActive();
+        const auto cursor = target->GetTargetIndex(0);
+        if (!NativeTargetPlausible(cursor, selecting)) return {};
+        if (!selecting) return {cursor, 0};
+        // Ashita keeps <t> in slot 1 while the cursor in slot 0 selects <st>.
+        const auto main = target->GetTargetIndex(1);
+        if (!NativeTargetPlausible(main, selecting)) return {};
+        return {main, cursor != main ? cursor : 0u};
+    }
+
     template<typename Target>
     inline auto NativeTargetFlagsActive(const Target& target) -> bool
     {

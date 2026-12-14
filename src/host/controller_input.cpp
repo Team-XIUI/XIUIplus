@@ -140,7 +140,7 @@ namespace xiui
     auto controller_input::CrossbarEligible(const controller_backend backend) -> bool
     {
         return this->runtime_ != nullptr && this->Enabled(backend) && !this->NativeBusy() &&
-            !CrossbarNativeMenuBlocked(this->NativeMenuOpen(), this->crossbar_settings_.allowed_menu_slot) &&
+            !CrossbarNativeMenuBlocked(this->NativeMenuOpen(true), this->crossbar_settings_.allowed_menu_slot) &&
             this->runtime_->ControllerCapture() == controller_capture_mode::none;
     }
 
@@ -169,11 +169,12 @@ namespace xiui
         return NativeTargetSelectionActive(memory);
     }
 
-    auto controller_input::NativeMenuOpen(void) const -> bool
+    auto controller_input::NativeMenuOpen(const bool crossbar) const -> bool
     {
         const auto* memory = this->core_ != nullptr ? this->core_->GetMemoryManager() : nullptr;
         const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
-        return target != nullptr && target->GetIsMenuOpen() != 0;
+        if (target == nullptr || target->GetIsMenuOpen() == 0) return false;
+        return !crossbar || !IgnoreInvalidTargetMenu(!NativeTargetPlausible(target), this->crossbar_settings_.allowed_menu_slot);
     }
 
     auto controller_input::Captured(void) -> bool
@@ -206,7 +207,7 @@ namespace xiui
     {
         if (this->runtime_ == nullptr || !this->Enabled(event.backend) || this->NativeBusy()) return false;
         if (event.pressed && !event.repeated) this->Observe(event.backend, event.timestamp, false, true);
-        return this->runtime_->HandleController(event, this->NativeMenuOpen());
+        return this->runtime_->HandleController(event, this->NativeMenuOpen(event.action > controller_action::focus));
     }
 
     auto controller_input::Tick(const bool runtimeReplaced) -> void

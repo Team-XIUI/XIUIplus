@@ -186,7 +186,8 @@ namespace xiui
     auto status_effects_module::Layout(const effect_list& effects, const uint64_t now) const -> ui::status_strip_layout
     {
         const auto& style = this->StyleModule();
-        return this->design_ != nullptr ? ui::LayoutStatusStrip(effects.Effects(), this->StripBounds(), now, style.text_[1], *this->design_, style.settings_) :
+        // Keep the icon grid stable when the last timed effect expires.
+        return this->design_ != nullptr ? ui::LayoutStatusStrip(effects.Effects(), this->StripBounds(), now, style.text_[1], *this->design_, style.settings_, true) :
             ui::LayoutStatusStrip(effects.count, this->StripBounds(), style.settings_);
     }
 

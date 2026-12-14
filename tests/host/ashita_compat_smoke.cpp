@@ -1,5 +1,6 @@
 #include "ashita_compat.hpp"
 #include "mouse_input.hpp"
+#include "wheel_input.hpp"
 
 #include <array>
 #include <cstdio>
@@ -159,6 +160,15 @@ namespace
         Check(cursor.x == 1500 && cursor.y == 180 && xiui::mouse_input::ClientPoint(MAKELPARAM(-8, 180)).x == -8,
             "wheel callbacks retain the signed client position used by minimap hover");
         Check(mouse.Normalize(WM_MOUSEWHEEL, wheel, MK_RBUTTON, MK_CONTROL, 410) == (wheel | MK_RBUTTON | MK_CONTROL), "wheel sign and held buttons survive normalization");
+        xiui::wheel_input precise;
+        using surface = xiui::wheel_surface;
+        const auto half = MAKEWPARAM(0, WHEEL_DELTA / 2);
+        Check(precise.Steps(surface::options, half, 1) == 0 && precise.Steps(surface::options, half, 2) == 1 &&
+            precise.Steps(surface::options, MAKEWPARAM(0, 300), 3) == 2 && precise.Steps(surface::options, half, 4) == 1,
+            "fractional wheel input accumulates and retains the remainder after a fast scroll");
+        Check(precise.Steps(surface::grid, half, 5) == 0 && precise.Steps(surface::bags, half, 6) == 0 &&
+            precise.Steps(surface::bags, half, 1000) == 0 && precise.Steps(surface::bags, wheel, 1001) == -1,
+            "separate lists, gestures and reversed direction do not inherit a partial notch");
         Check(mouse.Normalize(WM_XBUTTONDOWN, MAKEWPARAM(0, XBUTTON2), MK_RBUTTON, 0, 420) == (MAKEWPARAM(0, XBUTTON2) | MK_RBUTTON | MK_XBUTTON2), "X button identity stays in the high word");
         mouse.Reset();
         Check(mouse.Normalize(WM_MOUSEMOVE, 0, MK_RBUTTON | MK_XBUTTON2, 0, 430) == 0, "suspension drains button history without adopting held input");
@@ -179,6 +189,14 @@ namespace
         Check(flagged.Normalize(WM_MOUSEMOVE, MK_LBUTTON, 0, 0, 10) == MK_LBUTTON && flagged.Stats().move_flags, "movement flags are trusted once a host reports them");
         Check(flagged.Normalize(WM_MOUSEMOVE, MK_LBUTTON, 0, 0, 20) == MK_LBUTTON, "synchronous held flags outrank a physical poll that ran ahead");
         Check(flagged.Normalize(WM_MOUSEMOVE, 0, 0, 0, 30) == 0 && flagged.Lost() == MK_LBUTTON, "synchronous flags end a lost release immediately");
+        flagged.Normalize(WM_LBUTTONDOWN, 0, 0, 0, 40);
+        Check(flagged.Normalize(WM_MOUSEMOVE, 0, 0, 0, 50) == MK_LBUTTON && flagged.Lost() == 0,
+            "movement flags from a previous gesture cannot cancel a new zero-data click");
+        flagged.Normalize(WM_RBUTTONDOWN, 0, 0, 0, 60);
+        Check(flagged.Normalize(WM_MOUSEMOVE, MK_RBUTTON, 0, 0, 70) == (MK_LBUTTON | MK_RBUTTON) &&
+            flagged.Normalize(WM_MOUSEMOVE, 0, 0, 0, 80) == MK_LBUTTON && flagged.Lost() == MK_RBUTTON,
+            "movement flags establish release evidence independently for each held button");
+        Check(flagged.Normalize(WM_LBUTTONUP, 0, 0, 0, 90) == 0, "a zero-data click ends on its matching message");
 
         xiui::mouse_button_trace trace;
         trace.Record(WM_LBUTTONDOWN, MK_LBUTTON, MK_LBUTTON, 0, 10, 20, false, false);

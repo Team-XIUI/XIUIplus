@@ -32,6 +32,8 @@ Each group offers an icon limit and overflow count, separate icon/row spacing, c
 
 Countdowns show seconds alone at 60 seconds or less, `MM:SS` under an hour and whole hours from one hour: `61 → 01:01`, `3599 → 59:59`, `3600 → 1h` and `21420 → 5h`. Minutes are dropped while an hour or more remains. Duration estimates use the same format while keeping their range and uncertainty markers. Buffs/Debuffs reserve space using the configured timer font, scale and effects, so long timers wrap with their icons instead of shrinking independently. Hover and controller inspection use the same measured layout.
 
+Buffs and Debuffs reserve countdown space even when only permanent effects remain. This keeps icon spacing and wrapping stable as timers start and end. Turning off timers releases that space.
+
 **Show preview**, under General, displays six sample buffs or debuffs and example countdowns in edit mode. The heading identifies preview content. Turning preview off shows actual effects or an empty-state label. Samples never enter gameplay data or render outside edit mode.
 
 Debuffs → General → **Follow Buffs settings** inherits the Buffs icon, timer, text, heading and container settings as they change. Inherited controls display the Buffs values and are read-only in Debuffs. Position, width, enabled state and preview remain independent. Turning follow off restores the retained Debuffs settings; enabling it never copies over those preferences.

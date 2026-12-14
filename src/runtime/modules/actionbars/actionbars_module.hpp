@@ -249,6 +249,7 @@ namespace xiui
         ui::container_style container_{1, 5, 8, false};
         ui::focus_frame_style focus_style_{};
         IAshitaCore* core_{};
+        HKL binding_layout_{};
         action_store* store_{};
         action_executor* executor_{};
         const skillchain_source* skillchains_{};
@@ -436,7 +437,7 @@ namespace xiui
         auto Notice(std::string) -> void;
         auto SyncStorage(void) -> void;
         auto Binding(const address&) const -> actionbar_binding;
-        static auto BindingLabel(actionbar_binding) -> std::string;
+        auto BindingLabel(actionbar_binding) const -> std::string;
         auto Mapping(void) -> controller_crossbar_mapping&;
         auto Mapping(void) const -> const controller_crossbar_mapping&;
     };

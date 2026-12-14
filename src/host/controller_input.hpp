@@ -51,7 +51,7 @@ namespace xiui
         auto Foreground(void) const -> bool;
         auto Enabled(controller_backend backend) const -> bool;
         auto NativeBusy(void) const -> bool;
-        auto NativeMenuOpen(void) const -> bool;
+        auto NativeMenuOpen(bool crossbar = false) const -> bool;
         auto Captured(void) -> bool;
         auto Observe(controller_backend backend, uint64_t now, bool state, bool meaningful) -> void;
         auto Dispatch(const controller_event& event) -> bool;

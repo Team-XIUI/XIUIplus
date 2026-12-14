@@ -34,6 +34,22 @@ namespace xiui::ui
         return {bounds.x, bounds.y + (bounds.height - height) * 0.5f, bounds.width, height};
     }
 
+    struct meter_outline
+    {
+        rect bounds{};
+        float radius{}, track_radius{}, border{};
+    };
+
+    inline auto LayoutMeterOutline(const rect& track, const meter_style& style, const bool themed) -> meter_outline
+    {
+        const float half = std::max(0.0f, std::min(track.width, track.height) * 0.5f);
+        const float radius = themed ? (style.themed_bookends ? half : 0.0f) :
+            style.bookends ? half : std::clamp(style.corner_radius, 0.0f, half);
+        const float border = themed ? 0.0f : std::clamp(style.border_width, 0.0f, 20.0f);
+        return {{track.x - border, track.y - border, track.width + 2 * border, track.height + 2 * border},
+            radius > 0 ? radius + border : 0.0f, radius, border};
+    }
+
     inline auto LayoutMeterFill(const rect& content, const float ratio, const bool fromRight = false) -> rect
     {
         const float width = content.width * std::clamp(ratio, 0.0f, 1.0f);

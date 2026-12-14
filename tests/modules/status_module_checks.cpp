@@ -116,6 +116,17 @@ namespace xiui
                     const auto caption = ui::StatusTimerProfile(timed.text_[1], timed.settings_);
                     if (!Check(large.count == 2 && large.cell_width > compactLayout.cell_width && large.timer_height > compactLayout.timer_height,
                         "Buffs and Debuffs honor configured timer text size for hour-long effects")) return false;
+                    auto permanent = effects;
+                    permanent.entries[0].expires = permanent.entries[1].expires = 0;
+                    const auto untimed = timed.Layout(permanent, now);
+                    if (!Check(untimed.cell_width == large.cell_width && untimed.pitch == large.pitch &&
+                        untimed.columns == large.columns && untimed.Icon(1).x == large.Icon(1).x && untimed.Icon(1).y == large.Icon(1).y,
+                        "losing the last countdown preserves native icon spacing, rows and hit positions")) return false;
+                    timed.settings_.timers = false;
+                    const auto hidden = timed.Layout(permanent, now);
+                    if (!Check(hidden.cell_width == timed.settings_.size && hidden.timer_height == 0,
+                        "disabling countdowns releases reserved space")) return false;
+                    timed.settings_.timers = true;
                     for (size_t i = 0; i < large.count; ++i)
                     {
                         const auto icon = large.Icon(i);

@@ -34,6 +34,11 @@ namespace xiui
         if (!check(runtime.HandleTreasureMouse(WM_LBUTTONDOWN, 1, 1, true) && runtime.treasure_.PointerDown(), "blocked treasure gestures retain only release ownership")) return false;
         if (!check(runtime.HandleTreasureMouse(WM_LBUTTONUP, 1, 1, true) && !runtime.treasure_.PointerDown(), "blocked treasure gestures drain their release")) return false;
         runtime.native_ui_.menu_visible = false;
+        runtime.treasure_.HandleMouse(WM_LBUTTONDOWN, 1, 1);
+        runtime.CancelLostPointer(MK_RBUTTON, "test");
+        if (!check(runtime.treasure_.PointerDown(), "losing a right-button release leaves a left-button treasure press intact")) return false;
+        runtime.CancelLostPointer(MK_LBUTTON, "test");
+        if (!check(!runtime.treasure_.PointerDown() && !runtime.HudPointerHeld(), "a lost treasure release cannot capture future game clicks")) return false;
         runtime.treasure_key_release_[VK_ESCAPE] = true;
         if (!check(runtime.HandleTreasureKey(VK_ESCAPE, 0x40000000u, false), "held Cancel stays consumed after leaving treasure focus")) return false;
         if (!check(runtime.HandleTreasureKey(VK_ESCAPE, 0xC0000000u, false) && !runtime.treasure_key_release_[VK_ESCAPE], "the owned Cancel release drains once")) return false;
@@ -96,6 +101,23 @@ namespace xiui
             if (!check(!party.TreasureLot(roster.members_[0]), "a reused treasure slot cannot display the previous item's decisions")) return false;
             rolls.BeginZone();
             if (!check(!rolls.MemberLot(1, rolls.Entries()[1].generation, 100) && !pool.SelectedItem(), "loading and zoning hide unavailable member decisions")) return false;
+            pool.Update(nullptr, false);
+            pool.Open(); pool.Update(nullptr, true); pool.Render({}, context);
+            const auto close = pool.controls_.back();
+            if (!check(close.kind == treasure_module::action::close && close.available, "the empty pool offers Close")) return false;
+            const auto x = close.bounds.x + 2, y = close.bounds.y + 2;
+            if (!check(pool.LayoutHandleMouse(WM_LBUTTONDOWN, x, y), "Close owns the press")) return false;
+            pool.Update(nullptr, true); pool.Render({}, context);
+            if (!check(pool.LayoutHandleMouse(WM_LBUTTONUP, x, y) && !pool.ShouldRender({}) && !pool.PointerDown(),
+                "an empty pool closes after a draw between press and release")) return false;
+            pool.Open(); pool.Update(nullptr, true); pool.Render({}, context);
+            if (!check(pool.BeginBrowse() && pool.HandleControllerAction(controller_action::confirm, false) &&
+                !pool.ShouldRender({}) && !pool.InputFocused(), "controller confirmation closes an empty pool")) return false;
+            pool.Open(); pool.Update(nullptr, true); pool.Render({}, context);
+            pool.LayoutHandleMouse(WM_LBUTTONDOWN, x, y);
+            rolls.Reconcile(items, true, 100, 1100); pool.Update(nullptr, true); pool.Render({}, context);
+            if (!check(pool.LayoutHandleMouse(WM_LBUTTONUP, x, y) && pool.ShouldRender({}) && !pool.details_ &&
+                rolls.Entries()[0].pending_until == 0, "new loot cancels a stale Close press without taking any action")) return false;
         }
         runtime.treasure_.State().enabled = false;
         return check(!runtime.TreasureInputAvailable(), "disabled treasure cannot capture input");

@@ -2,6 +2,7 @@
 
 #include "Ashita.h"
 #include "action_packet.hpp"
+#include "combat_message.hpp"
 #include "server_rules.hpp"
 #include "song_bonuses.hpp"
 
@@ -40,7 +41,6 @@ namespace xiui
 
     auto FindEntityIndex(IAshitaCore& core, uint32_t id) -> uint32_t;
     auto IsStatusGain(uint32_t message) -> bool;
-    auto IsStatusLoss(uint32_t message) -> bool;
 
     class combat_source
     {

@@ -13,6 +13,7 @@ namespace xiui
         auto Initialize(native_window_config& config) -> void;
         auto Refresh(void) -> void;
         auto WindowHasRouting(bool secondary) const -> std::optional<bool>;
+        auto LinkshellWindow(bool secondShell, uint32_t admitted) const -> uint32_t;
         auto Visible(size_t index, bool secondary = false) const -> bool;
         auto Option(size_t index, bool secondary = false) -> module_option;
         auto Apply(size_t index, bool secondary = false) -> bool;

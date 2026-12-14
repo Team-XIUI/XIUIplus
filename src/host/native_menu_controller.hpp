@@ -32,6 +32,8 @@ namespace xiui
             bool moved{};
             size_t window{native_window_count};
             bool open{true};
+            uintptr_t node{};
+            uint32_t components{};
         };
         std::array<menu, native_window_count> windows_{};
         std::array<menu, native_window_count> pending_restore_{};

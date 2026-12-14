@@ -20,6 +20,10 @@ The primary log's typing row reserves a narrow fixed left column for a channel t
 
 Ctrl/Alt + S, P, L, ; and T change the composing channel by scan code (AZERTY M is Linkshell 2) through `ChooseSendChannel`; `TakeChannelSave` lets the runtime persist it. Focused check: `--native-channel-only`.
 
+While the game channel selector is open, XIUI+ waits to take over the draft. A confirmed change of native destination restores Game routing. Cancelling or returning to the same channel preserves the XIUI+ override. `/xiuiplus chat input` reports both selectors, routing, native mode and whether the Enter release is still pending. Japanese IME and other game editors keep their own input.
+
+Tab tries the longest matching auto-translate phrase at the caret before falling back to a single word. `/xiuiplus chat complete South Gus` checks the candidate list without submitting chat. Both compact windows yield to expanded history.
+
 Tab completion draws its panel with the window's own Background, Frame and Opacity; `DrawLog` clips rows under the list instead of painting an opaque box. The kind badge column is measured.
 
 A native chat editor that stays open without handoff for 250 ms (Enter released) sets `native_chat_input_visible`, which draws only the native typing line while Chat Window 1 stays hidden. `/xiuiplus chat input` reports the last such editor's status and native state.
@@ -59,6 +63,8 @@ The normal Window 2 frame and its input/edit controls follow the same native win
 Bubbles have no edit-mode placeholder, frame, corner handle or movement-picker entry. Configure their appearance and scale through Chat → Bubbles; live overhead messages retain normal rendering and scaling.
 
 Bubble anchors use the same validated native model render position as target rings, then apply the existing head-height offset. Movement coordinates can lead the visible mesh; unavailable or replaced actors draw no bubble instead of using a predicted anchor.
+
+Bubble placement accounts for the final display scale. The current NPC dialogue stays inside the viewport near an edge and moves to the top center if the camera turns away from a valid speaker. Detached dialogue hides the pointer tail. Ordinary off-screen speech remains hidden.
 
 **Start in:** [chat_module.cpp](../../src/runtime/modules/chat/chat_module.cpp), [chat_history.cpp](../../src/runtime/modules/chat/chat_history.cpp), [native_chat_input.cpp](../../src/runtime/chat/native_chat_input.cpp), [hud_runtime.cpp](../../src/runtime/hud/hud_runtime.cpp).
 
@@ -144,7 +150,9 @@ For missing item-reward or inventory-full warnings, enable **Log: Window 1 > NPC
 
 These controls use the client's configuration setter and read back the result. They refresh both windows from the game, preserve unrelated bits, and are not copied into XIUI+ portable profiles or changed by XIUI+ Reset defaults. Unavailable client bindings disable the affected controls. Changes affect newly received messages; existing scrollback retains its original routing. Native Hold affects the game's log behavior; XIUI+ keeps its own bounded scrollback.
 
-`/xiuiplus chat status` reports native-filter availability and Window 1's Emotes routing.
+`/xiuiplus chat status` reports the live native window count, XIUI+ layout and effective second log visibility separately from saved settings. The LS1 and LS2 diagnostics compare native admission with XIUI+ routing without message text. Each mask is 0 for unseen, 1 for the first window, 2 for the second or 3 for both.
+
+In Follow game mode with two active logs, an admitted Linkshell line follows an unambiguous single-window filter for its shell. Single-window clients, combined and custom layouts, ambiguous filters, unavailable settings and dual admissions keep native routing. This never restores a line filtered out by the game.
 
 Implementation: [native filter controls](../../src/runtime/chat/native_chat_filters.cpp), [validated client settings](../../src/runtime/ui/native_window_config.cpp), and [native admission](../../src/host/native_chat_source.cpp). The setting IDs and setter follow the [official Ashita Config addon](https://github.com/AshitaXI/Ashita-v4beta/blob/main/addons/config/README.md); filter labels and definitions come from the running client's menu. Focused checks: `xiui_chat_smoke --native-filters-only` and `--history-only`.
 

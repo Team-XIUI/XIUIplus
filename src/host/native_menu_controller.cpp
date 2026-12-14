@@ -98,6 +98,26 @@ namespace
         return std::find(std::begin(menus), std::end(menus), id) != std::end(menus);
     }
 
+    auto ComponentSignature(const uintptr_t primitive) -> uint32_t
+    {
+        uintptr_t node{};
+        if (!Read(primitive + 0x14, node)) return 0;
+        uint32_t signature = 2166136261u;
+        for (size_t at = 0; node != 0 && at < 128; ++at)
+        {
+            uintptr_t next{}, component{};
+            uint8_t removed{};
+            if (!Read(node, next) || !Read(node + 0x10, component) || !Read(node + 0x14, removed)) return 0;
+            if (!removed && component != 0)
+            {
+                signature = (signature ^ static_cast<uint32_t>(node)) * 16777619u;
+                signature = (signature ^ static_cast<uint32_t>(component)) * 16777619u;
+            }
+            node = next;
+        }
+        return node == 0 ? signature : 0;
+    }
+
     auto DetailPanel(const std::array<char, 16>& name) -> bool
     {
         const std::string_view id{name.data() + 8, 8};
@@ -183,6 +203,14 @@ namespace xiui
 
     auto native_menu_controller::IsAttached(const menu& value) const -> bool
     {
+        // A panel may be retired between the frame scan and its draw callback.
+        if (value.node != 0)
+        {
+            uint8_t removed{};
+            uintptr_t current{};
+            if (!Read(value.node + 0x14, removed) || removed ||
+                !Read(value.node + 0x10, current) || current != value.primitive) return false;
+        }
         uintptr_t resource{}, owner{}, attached{};
         if (!Read(value.primitive + 4, resource) || resource != value.resource || !Read(value.primitive + 0x0C, owner) ||
             owner != value.owner || !Read(owner + 8, attached) || attached != value.primitive) return false;
@@ -286,7 +314,14 @@ namespace xiui
                 target[axis] = static_cast<int16_t>(std::lround(std::clamp(position[axis] + value.original[axis] - this->origins_[value.window][axis], -16000.0f, 16000.0f)));
             }
         }
-        if (current != target && !Reposition(this->reposition_, value.primitive, target[0], target[1])) return;
+        // These panels can attach more DAT controls after the frame has reached its saved position.
+        constexpr auto equipment = native_hud_window_count + NativeMenuWindowIndex("equip   ");
+        constexpr auto rank = native_hud_window_count + NativeMenuWindowIndex("link13  ");
+        const auto components = target != value.original && (value.window == equipment || value.window == rank)
+            ? ComponentSignature(value.primitive) : 0;
+        const bool refreshChildren = components != 0 && components != value.components;
+        if ((current != target || refreshChildren) && !Reposition(this->reposition_, value.primitive, target[0], target[1])) return;
+        value.components = components;
         this->UpdateOwnedContent(value);
         value.applied = target; value.moved = placement.enabled || shift != 0;
     }
@@ -298,22 +333,25 @@ namespace xiui
         if (height <= 0) return;
         const float scaleX = this->layout_.viewport_width > 0 && this->state_.reference_width > 0 ? this->state_.reference_width / this->layout_.viewport_width : 1;
         const float scaleY = this->layout_.viewport_height > 0 ? height / this->layout_.viewport_height : 1;
-        float top = 32000, left = 32000, right = -32000;
-        for (const auto& chat : this->layout_.chat_windows)
-        {
-            // Chat placed in the upper half does not stand in for the bottom log.
-            if (chat.width <= 0 || chat.height <= 0 || (chat.y + chat.height) * scaleY <= height * .5f) continue;
-            top = std::min(top, chat.y * scaleY);
-            left = std::min(left, chat.x * scaleX); right = std::max(right, (chat.x + chat.width) * scaleX);
-        }
-        if (right <= left || !std::isfinite(top)) return;
-        // Chat covers any open menu in its columns, wherever the native log's own top currently is.
+        if (std::none_of(this->layout_.chat_windows.begin(), this->layout_.chat_windows.end(),
+            [](const auto& chat) { return chat.width > 0 && chat.height > 0; })) return;
         std::array<size_t, 32> windows{}, stack{};
+        std::array<float, 32> lifts{};
         size_t count{};
         for (size_t index = native_hud_window_count; index < native_window_count && count < windows.size(); ++index)
         {
             const auto& rect = native[index];
-            if (rect[2] <= rect[0] || rect[3] <= height * .5f || rect[2] <= left || rect[0] >= right) continue;
+            if (rect[2] <= rect[0] || rect[3] <= height * .5f) continue;
+            // Only logs in this menu's columns can lift it. A gap between logs stays clear.
+            float top = 32000;
+            for (const auto& chat : this->layout_.chat_windows)
+            {
+                if (chat.width <= 0 || chat.height <= 0 || (chat.y + chat.height) * scaleY <= height * .5f ||
+                    rect[2] <= chat.x * scaleX || rect[0] >= (chat.x + chat.width) * scaleX) continue;
+                top = std::min(top, chat.y * scaleY);
+            }
+            if (top == 32000 || !std::isfinite(top)) continue;
+            lifts[count] = rect[3] + 2 - top;
             stack[count] = count; windows[count++] = index;
         }
         // Windows resting on one another form a stack that moves as one.
@@ -330,11 +368,9 @@ namespace xiui
         {
             // A custom position keeps its place in the stack for the windows resting on it, without lifting.
             if (this->layout_.windows[windows[at]].enabled) continue;
-            int base{-32000};
+            float lift{};
             for (size_t other = 0; other < count; ++other)
-                if (stack[other] == stack[at]) base = std::max(base, native[windows[other]][3]);
-            // Rest the stack's lowest window two pixels above chat; a stack already clear of chat stays put.
-            const float lift = base + 2 - top;
+                if (stack[other] == stack[at]) lift = std::max(lift, lifts[other]);
             if (lift <= 0) continue;
             const int shift = static_cast<int>(std::ceil(std::min(lift, 16000.0f)));
             this->chat_shifts_[windows[at]] = static_cast<int16_t>(std::clamp(std::min(shift, native[windows[at]][1]), 0, 16000));
@@ -424,7 +460,7 @@ namespace xiui
             this->origins_[index] = {32000, 32000};
             this->state_.windows[index].movable = index >= native_hud_window_count || this->hud_slots_[index] != 0;
         }
-        const auto keep = [&](const uintptr_t primitive, const uintptr_t owner, const uintptr_t resource, const size_t index, const bool open) {
+        const auto keep = [&](const uintptr_t primitive, const uintptr_t owner, const uintptr_t resource, const size_t index, const bool open, const uintptr_t source = 0) {
             if (this->window_count_ == this->windows_.size() ||
                 std::any_of(this->windows_.begin(), this->windows_.begin() + this->window_count_, [&](const auto& value) { return value.primitive == primitive; })) return;
             std::array<int16_t, 2> current{};
@@ -436,6 +472,7 @@ namespace xiui
             {
                 value = saved;
                 value.open = open;
+                value.components = 0;
             }
             saved = {};
             for (size_t old = 0; old < previousCount; ++old)
@@ -451,6 +488,7 @@ namespace xiui
                     }
                     break;
                 }
+            value.node = source;
             // Capture native resets before computing the shared window origin.
             this->ObservePosition(value, current);
             if (!value.moved) value.original = current;
@@ -481,7 +519,7 @@ namespace xiui
             }
             const size_t index = this->WindowIndex(owner, name);
             if (index >= native_window_count) continue;
-            keep(primitive, owner, resource, index, true);
+            keep(primitive, owner, resource, index, true, visited[visitedCount - 1]);
         }
         const auto removedFromList = [&](const uintptr_t primitive) {
             return std::find(removedPrimitives.begin(), removedPrimitives.begin() + removedCount, primitive) != removedPrimitives.begin() + removedCount;

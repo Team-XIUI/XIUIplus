@@ -33,7 +33,7 @@ Opening Configuration ends shared HUD hover capture before saving its previous m
 
 `/xiuiplus mouse status` reports the Ashita core/interface version, module, SDK layout, capture state and the last six plain plus six Shift left/right button events. Each entry includes raw data, normalized keys, polled buttons, coordinates, routing owner, handling and config held-state transitions. The gesture line reports how the last left gesture ended, ignored and recovered polled releases, repeated presses, host movement flags, swapped buttons, capture losses and the input/frame/window thread IDs. For an intermittent click failure, run `/xiuiplus mouse clear`, open Configuration and try a plain click followed by a Shift-click before reading status; pair the output with `/xiuiplus actionbars status`. The separate histories preserve plain-click evidence while using Shift to close settings. The bounded trace stays in memory and does not change settings or generate per-click log output.
 
-Native chat cleanup preserves pointer gestures and pending releases owned by another XIUI+ surface. Repeated command-menu/combat polling must not cancel workspace drags or button clicks between press and release. Foreground/input suspension still releases capture immediately.
+Native menu and combat polling leave idle chat gestures intact. The HUD uses the same ownership checks when updating hover capture, hiding chat or cleaning up chat focus. Setup, popup dismissals, controller picker clicks, status icons and HUD target selection retain their pending releases. A missing release cancels only the affected button's gesture. Foreground suspension still releases capture immediately.
 
 Configuration, color-picker and profile/import close buttons activate on the matching release; releasing outside cancels the close. Action workspace close controls use the same press/release rule. Dismissing a popup keeps native mouse blocking and held movement capture until its owned release, even after the popup disappears.
 
@@ -74,6 +74,8 @@ Composition, compact focus and expanded history are distinct. Preserve channel, 
 Alt+Tab retains composition and window selection while suspending input. Each fresh opening of expanded history selects its first tab and starts at the newest messages with zero scroll in each history tab; a suspended, already-open history view retains its selected tab and position until deliberately closed.
 
 Native chat input (`0x11`) and other text editors (`0x21`) are different owners. Existing draft adoption does not establish arbitrary software-keyboard/IME transfer. See [Chat](chat.md) and [input details](chat.md#chat-input-limit-and-counter).
+
+Settings, Chat and Satchel accumulate fractional wheel deltas until a full notch is available. The remainder resets when the input reverses direction, changes lists within a module or pauses for more than 500 ms. The compatibility smoke check exercises this with small and multi-notch deltas.
 
 ## Remaining acceptance
 

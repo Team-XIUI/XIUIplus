@@ -113,7 +113,16 @@ namespace xiui
     auto treasure_module::Update(IAshitaCore* core, bool available) -> void
     {
         this->core_ = core; this->available_ = available && this->state_.enabled;
-        if (!this->available_ || this->source_ == nullptr || !this->source_->Ready() || this->source_->Count() == 0) this->EndInput();
+        if (!this->available_ || !this->CanBrowse()) { this->EndInput(); return; }
+        // An explicitly opened empty pool still owns its Close button between frames.
+        const bool empty = this->source_->Count() == 0;
+        if (this->pressed_ && this->pressed_->target.kind != action::expand &&
+            (this->pressed_->target.kind == action::close) != empty) this->pressed_.reset();
+        if (this->browse_ && this->browsing_empty_ != empty) this->EndInput();
+    }
+    auto treasure_module::CanBrowse(void) const -> bool
+    {
+        return this->source_ && this->ShouldRender({}) && (this->source_->Ready() || this->source_->Count() == 0);
     }
     auto treasure_module::LayoutContains(float x, float y) const -> bool
     { return this->ShouldRender({}) && Inside(this->state_.bounds, x, y); }
@@ -126,7 +135,17 @@ namespace xiui
     }
     auto treasure_module::BeginBrowse(void) -> bool
     {
-        if (!this->available_ || !this->ShouldRender({}) || this->source_->Count() == 0 || this->controls_.empty()) return false;
+        if (!this->available_ || !this->CanBrowse() || this->controls_.empty()) return false;
+        this->browsing_empty_ = this->source_->Count() == 0;
+        if (this->browsing_empty_)
+        {
+            const auto close = std::find_if(this->controls_.begin(), this->controls_.end(),
+                [](const auto& entry) { return entry.available && entry.kind == action::close; });
+            if (close == this->controls_.end()) return false;
+            this->focus_ = static_cast<size_t>(close - this->controls_.begin());
+            this->browse_ = true;
+            return true;
+        }
         this->browse_ = true; this->focus_ = 0;
         if (!this->controls_[0].available) this->MoveFocus(1);
         this->selected_ = this->controls_[this->focus_].slot;
@@ -194,8 +213,7 @@ namespace xiui
             if (this->text_[2].visible) this->details_ = !this->details_;
             break;
         case action::close:
-            this->forced_ = false;
-            this->EndInput();
+            if (this->source_->Count() == 0) this->Close();
             break;
         }
     }

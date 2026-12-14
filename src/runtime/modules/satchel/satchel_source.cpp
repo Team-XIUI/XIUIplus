@@ -68,6 +68,8 @@ namespace xiui
 
     auto satchel_source::Publish(satchel_snapshot next) -> void
     {
+        // A sync acknowledgement can arrive before the new zone's inventory slots exist.
+        if (!this->syncing_ && next.character_id != 0 && next.zone != 0 && next.bags[0].ready) this->zoning_ = false;
         bool changed = next.identity != this->snapshot_.identity || next.name != this->snapshot_.name ||
             next.character_id != this->snapshot_.character_id || next.gil != this->snapshot_.gil || next.zone != this->snapshot_.zone ||
             next.ready != this->snapshot_.ready || next.read_only != this->snapshot_.read_only;
@@ -97,6 +99,7 @@ namespace xiui
     {
         this->Publish({});
         this->next_scan_ = 0;
+        this->zoning_ = false;
         this->syncing_ = false;
         this->in_mog_house_ = false;
         this->next_identity_scan_ = 0;
@@ -109,7 +112,7 @@ namespace xiui
         if (id == 0x000A || id == 0x000B)
         {
             this->Reset();
-            this->syncing_ = true;
+            this->zoning_ = this->syncing_ = true;
             if (id == 0x000A && data.size() > 0x80) this->in_mog_house_ = data[0x80] == 1;
         }
         else if (id == 0x001D && data.size() >= 12 && data[4] <= 1)
@@ -129,6 +132,7 @@ namespace xiui
 
     auto satchel_source::Update(IAshitaCore* core, const inventory_state& inventoryState, const std::optional<std::string>& identity, const uint64_t now) -> void
     {
+        if (this->zoning_ && (this->syncing_ || !inventoryState.available)) return;
         const auto* memory = core != nullptr ? core->GetMemoryManager() : nullptr;
         const auto* inventory = memory != nullptr ? memory->GetInventory() : nullptr;
         const auto player = memory != nullptr ? xiui::ashita::View(memory->GetPlayer()) : nullptr;
@@ -137,6 +141,7 @@ namespace xiui
             player->GetLoginStatus() != static_cast<uint8_t>(Ashita::FFXI::Enums::LoginStatus::LoggedIn) ||
             party->GetMemberServerId(0) == 0 || party->GetMemberZone(0) == 0)
         {
+            if (this->snapshot_.character_id != 0) this->zoning_ = true;
             this->Publish({});
             this->next_scan_ = 0;
             return;

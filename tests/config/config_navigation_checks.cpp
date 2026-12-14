@@ -7,6 +7,31 @@ namespace xiui
 
     auto config_input_test::NativeUi(void) -> bool
     {
+        for (const auto element : {native_hud_element::chat1, native_hud_element::chat2})
+        {
+            native_window_module log;
+            log.Initialize(static_cast<size_t>(element));
+            const native_window_state shortLog{true, true, 16, 420, 420, 40, true};
+            const native_window_state tallLog{true, true, 16, 360, 420, 100, true};
+            log.Update(shortLog, 2, 2, 1920, 1080);
+            log.State().bounds.y = 300; log.OnPositionChanged();
+            log.Update(tallLog, 2, 2, 1920, 1080);
+            if (!check(log.Placement().y == 180 && log.State().bounds.height == 200,
+                "a moved native chat log grows upward around its scaled bottom edge")) return false;
+            auto saved = settings_store::FromIniText(""); log.Save(saved);
+            native_window_module reopened;
+            reopened.Initialize(static_cast<size_t>(element)); reopened.Load(saved);
+            reopened.Update(shortLog, 2, 2, 1920, 1080);
+            if (!check(reopened.Placement().y == 300, "a reloaded native chat log shrinks back to its original bottom")) return false;
+            reopened.State().bounds.y = 24; reopened.OnPositionChanged();
+            reopened.Update(tallLog, 2, 2, 1920, 1080);
+            if (!check(reopened.Placement().y == 0, "growing native chat remains on screen near the upper edge")) return false;
+            reopened.Update(shortLog, 2, 2, 1920, 1080);
+            if (!check(reopened.Placement().y == 24, "clipping does not move the next shorter native log")) return false;
+            reopened.OnContentOptionChanged(4);
+            reopened.Update(tallLog, 2, 2, 1920, 1080);
+            if (!check(!reopened.Placement().enabled && reopened.Placement().y == 720, "reset restores the native log's own origin")) return false;
+        }
         hud_runtime runtime;
         const D3DVIEWPORT8 viewport{0, 0, 1920, 1080, 0, 1};
         runtime.hud_viewport_ = runtime.config_.focus.viewport = viewport;

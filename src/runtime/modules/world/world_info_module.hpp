@@ -5,6 +5,9 @@
 
 namespace xiui
 {
+    auto WorldWeekdayLabel(uint32_t weekday) -> const char*;
+    auto WorldWeatherLabel(int weather) -> const char*;
+
     class world_info_module final : public hud_module
     {
     public:

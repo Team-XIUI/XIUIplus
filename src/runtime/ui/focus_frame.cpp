@@ -9,7 +9,7 @@ namespace
     struct focus_vertex { float x, y, z{0}, rhw{1}; D3DCOLOR color; };
     constexpr size_t contour_points = xiui::ui::rounded_rect_points;
 
-    auto contour(const xiui::ui::rect& bounds, const float inset, const float radius, const size_t index) -> xiui::ui::point
+    auto contour(const xiui::ui::rect& bounds, const float inset, const xiui::ui::point radius, const size_t index) -> xiui::ui::point
     {
         const auto value = xiui::ui::RoundedRectPoint(bounds, radius, index, inset);
         return {value.x - 0.5f, value.y - 0.5f};
@@ -26,7 +26,8 @@ namespace xiui::ui
         const rect frame{bounds.x - style.padding, bounds.y - style.padding,
             bounds.width + style.padding * 2, bounds.height + style.padding * 2};
         const float thickness = std::min(std::clamp(style.thickness, 1.0f, 6.0f), std::min(frame.width, frame.height) * 0.5f);
-        const float radius = std::clamp(style.radius, 0.0f, std::min(frame.width, frame.height) * 0.5f);
+        const float uniform = std::clamp(style.radius, 0.0f, std::min(frame.width, frame.height) * 0.5f);
+        const point radius = style.radius_y < 0 ? point{uniform, uniform} : point{style.radius, style.radius_y};
         this->ConfigureShapePipeline();
         const auto stroke = [&](const rect& area, const D3DCOLOR color, const float softness) {
             if ((color >> 24) == 0) return;

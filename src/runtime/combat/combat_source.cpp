@@ -85,15 +85,6 @@ namespace xiui
         }
     }
 
-    auto IsStatusLoss(const uint32_t message) -> bool
-    {
-        switch (message) {
-        case 64: case 83: case 123: case 159: case 168: case 204: case 206: case 321: case 322: case 341: case 342:
-        case 343: case 344: case 350: case 378: case 453: case 531: case 647: case 805: case 806: return true;
-        default: return false;
-        }
-    }
-
     auto combat_source::Clear(void) -> void { this->actors_.clear(); this->player_ = this->zone_ = 0; this->next_update_ = 0; }
 
     auto combat_source::Actor(const uint32_t id, const uint64_t now) -> combat_actor&
@@ -343,12 +334,11 @@ namespace xiui
         {
             if (const auto& action = (decoded != nullptr ? *decoded : local).Action()) this->Observe(*action, core->GetResourceManager(), now);
         }
-        else if (id == 0x29 && data.size() >= 0x1C)
+        else if (id == 0x29)
         {
-            uint32_t actor{}, target{}, parameter{}; uint16_t message{};
-            std::memcpy(&actor, data.data() + 4, 4); std::memcpy(&target, data.data() + 8, 4);
-            std::memcpy(&parameter, data.data() + 12, 4); std::memcpy(&message, data.data() + 24, 2);
-            message &= 0x7FFF;
+            const auto event = ReadCombatMessage(data);
+            if (!event) return;
+            const auto& [actor, target, parameter, message] = *event;
             if (DeathMessage(message)) this->actors_.erase(target);
             else
             {

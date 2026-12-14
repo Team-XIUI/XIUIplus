@@ -514,6 +514,7 @@ namespace xiui
         if (!this->SelectHudTarget(id, index)) return false;
         this->hud_target_pressed_ = true;
         this->hud_target_module_ = selectedModule;
+        this->SetChatMouseCapture(true);
         return true;
     }
 
@@ -647,7 +648,7 @@ namespace xiui
                 this->ReleaseControllerFocus();
         }
         if (this->ContextVisible(this->ready_check_)) this->ready_check_.SetHover(static_cast<float>(cursor.x), static_cast<float>(cursor.y));
-        if (!this->editing_ && this->ContextVisible(this->ready_check_) && !this->chat_.HistoryExpanded() && (this->ready_check_.PointerDown() || (!blocked && this->ready_check_.Contains(static_cast<float>(cursor.x), static_cast<float>(cursor.y)))))
+        if (!this->editing_ && this->ContextVisible(this->ready_check_) && !this->chat_.SharedHistoryExpanded() && !this->chat_.ChannelPickerOpen() && (this->ready_check_.PointerDown() || (!blocked && this->ready_check_.Contains(static_cast<float>(cursor.x), static_cast<float>(cursor.y)))))
         {
             if (this->ready_check_.HandleMouse(message, static_cast<float>(cursor.x), static_cast<float>(cursor.y), ::GetTickCount64()))
             {
@@ -726,36 +727,42 @@ namespace xiui
 
         if (message == WM_MOUSEWHEEL && captured && (this->config_.choice_input.Opened() || this->profile_name_.Focused() || Contains(this->ConfigVisibleBounds(), static_cast<float>(this->mouse_x_), static_cast<float>(this->mouse_y_))))
         {
+            auto& wheel = this->config_.wheel;
             if (this->config_.search_open)
             {
-                this->MoveSettingsSearch(-static_cast<short>((wParam >> 16) & 0xFFFF) / WHEEL_DELTA * 3);
+                if (const auto steps = wheel.Steps(wheel_surface::search, wParam))
+                    this->MoveSettingsSearch(-steps * 3);
                 return true;
             }
             if (this->config_.choice_input.Opened())
             {
-                this->config_.choice_input.Scroll(-static_cast<short>((wParam >> 16) & 0xFFFF) / WHEEL_DELTA);
+                if (const auto steps = wheel.Steps(wheel_surface::choice, wParam))
+                    this->config_.choice_input.Scroll(-steps);
                 return true;
             }
             if (this->config_.collapsed) return captured;
-            this->FinishConfigInput(true, false);
-            const short delta = static_cast<short>((wParam >> 16) & 0xFFFF);
             if (this->profile_name_.Focused()) return captured;
             if (this->profile_actions_) return captured;
-            if (this->profile_dropdown_ && Contains(this->ConfigLayout().ProfileMenu(this->profiles_.Entries().size()), this->ConfigMouseX(), this->ConfigMouseY()))
+            const bool profiles = this->profile_dropdown_ && Contains(this->ConfigLayout().ProfileMenu(this->profiles_.Entries().size()), this->ConfigMouseX(), this->ConfigMouseY());
+            const bool sidebar = !this->config_.basic && Contains(this->ConfigSidebarBounds(), this->ConfigMouseX(), this->ConfigMouseY());
+            const int steps = wheel.Steps(profiles ? wheel_surface::profiles : sidebar ? wheel_surface::sidebar : wheel_surface::options, wParam);
+            if (!steps) return captured;
+            this->FinishConfigInput(true, false);
+            if (profiles)
             {
-                this->profile_scroll_ = std::clamp(this->profile_scroll_ - delta / WHEEL_DELTA, 0, std::max(0, static_cast<int>(this->profiles_.Entries().size()) - 7));
+                this->profile_scroll_ = std::clamp(this->profile_scroll_ - steps, 0, std::max(0, static_cast<int>(this->profiles_.Entries().size()) - 7));
                 return captured;
             }
-            if (!this->config_.basic && Contains(this->ConfigSidebarBounds(), this->ConfigMouseX(), this->ConfigMouseY()))
+            if (sidebar)
             {
                 this->config_.sidebar_animation.reveal = false;
-                this->config_.sidebar_animation.scroll -= static_cast<float>(delta / WHEEL_DELTA) * 48;
+                this->config_.sidebar_animation.scroll -= static_cast<float>(steps) * 48;
                 this->ConfigSidebarRows();
                 return captured;
             }
             if (this->IsExperienceDisplay() && this->experience_display_.Scroll(this->experience_, this->ConfigLayout(),
-                this->ConfigMouseX(), this->ConfigMouseY(), delta / WHEEL_DELTA)) return captured;
-            this->config_.scroll -= (delta / WHEEL_DELTA) * this->ConfigLayout().Columns();
+                this->ConfigMouseX(), this->ConfigMouseY(), steps)) return captured;
+            this->config_.scroll -= steps * this->ConfigLayout().Columns();
             this->ClampOptionScroll();
             this->config_.active_color = nullptr;
         }
@@ -814,6 +821,22 @@ namespace xiui
         }
     }
 
+    auto hud_runtime::HudPointerHeld(void) const -> bool
+    {
+        return this->setup_.pointer_buttons != 0 || this->visibility_pointer_release_ || this->controller_pointer_down_ ||
+            this->hud_target_pressed_ || this->status_pointer_ != nullptr || this->ready_check_.PointerDown() ||
+            this->actionbars_.PointerDown() || this->actionbar_pointer_release_ != 0 ||
+            this->satchel_.PointerDown() || this->satchel_pointer_release_ != 0 || this->treasure_.PointerDown();
+    }
+
+    auto hud_runtime::HudPointerHovered(const float x, const float y) const -> bool
+    {
+        return this->ActionBarsPointerOwns(x, y) || (this->SatchelInputAvailable(true) && this->satchel_.PointerOwns(x, y)) ||
+            (this->TreasureInputAvailable(true) && this->treasure_.Contains(x, y)) ||
+            (this->ContextVisible(this->ready_check_) && this->ready_check_.Contains(x, y)) ||
+            this->MinimapPointerOwns(x, y) || this->StatusPointerOwns(x, y);
+    }
+
     auto hud_runtime::ReleaseChatInput(const bool preserveExpandedHistory) -> void
     {
         if (!this->visible_ || !this->GameWindowFocused())
@@ -831,10 +854,9 @@ namespace xiui
         this->chat_pointer_ = nullptr;
         const bool live = this->visible_ && !this->window_input_suspended_ && this->GameWindowFocused();
         // Chat cleanup must not release another surface's held gesture.
-        const bool otherGesture = live && (this->actionbars_.PointerDown() || this->actionbar_pointer_release_ != 0 ||
-            this->satchel_.PointerDown() || this->satchel_pointer_release_ != 0 || this->treasure_.PointerDown());
+        const bool otherGesture = live && this->HudPointerHeld();
         const auto x = static_cast<float>(this->mouse_x_), y = static_cast<float>(this->mouse_y_);
-        const bool otherHover = live && (this->ActionBarsPointerOwns(x, y) || (this->SatchelInputAvailable(true) && this->satchel_.PointerOwns(x, y)));
+        const bool otherHover = live && this->HudPointerHovered(x, y);
         if (!otherGesture && !otherHover) this->SetChatMouseCapture(false);
         if (!this->editing_ && !otherGesture) this->ReleasePointerCapture();
         if (this->controller_surface_ == controller_surface::chat || this->controller_surface_ == controller_surface::chat2)
@@ -927,13 +949,18 @@ namespace xiui
         return this->native_ime_session_;
     }
 
-    auto hud_runtime::SyncNativeChatInput(IChatManager* manager, const bool nativeMenu, const bool targeting) -> void
+    auto hud_runtime::SyncNativeChatInput(IChatManager* manager, const bool nativeMenu, const bool targeting, const bool enterReleased) -> void
     {
         if (!this->ContextVisible(this->chat_)) return;
         if (this->config_.slider_input.Focused() || this->config_.text_input.Focused() || this->config_.choice_input.Opened()) return;
         const auto status = manager != nullptr ? manager->IsInputOpen() : uint8_t{0};
+        // A native menu can consume the Enter release before XIUI+ sees it.
+        if (enterReleased) this->chat_activation_enter_down_ = false;
+        const bool picker = this->visibility_context_.window_focus == native_window_focus::chatmode;
+        if (picker != this->chat_.NativeChannelPending() && this->chat_.ObserveNativeChannelMenu(picker, this->chat_input_.SendPrefix()))
+            this->SaveSettingsSoon();
         if (this->UpdateNativeChatIme(status, status != 0 ? GameKeyboardLayout(this->core_) : nullptr) ||
-            this->chat_.HistoryFocused() || this->chat_second_.HistoryFocused())
+            picker || this->chat_.HistoryFocused() || this->chat_second_.HistoryFocused())
         {
             if (status != 0 && this->ChatFocused()) this->ReleaseChatInput();
             return;
@@ -959,7 +986,8 @@ namespace xiui
             this->chat_native_menu_recipient_.clear();
             this->chat_native_context_suspended_ = nativeMenu || targeting;
         }
-        else if ((manager != nullptr && manager->IsInputOpen() != 0) || ((nativeMenu || targeting) && !this->chat_native_context_suspended_))
+        else if ((manager != nullptr && manager->IsInputOpen() != 0) ||
+            ((nativeMenu || targeting) && !this->chat_native_context_suspended_ && this->ChatFocused()))
             this->ReleaseChatInput();
     }
 
@@ -969,7 +997,9 @@ namespace xiui
         const auto status = manager != nullptr ? manager->IsInputOpen() : uint8_t{0};
         const auto now = ::GetTickCount64();
         // Handoff closes the native editor within a frame; a held Enter is still waiting for it.
-        if (status == 0 || (::GetAsyncKeyState(VK_RETURN) & 0x8000) != 0) this->native_input_open_since_ = 0;
+        const bool selectingChannel = this->visibility_context_.window_focus == native_window_focus::chatmode &&
+            status == static_cast<uint8_t>(Ashita::ChatInputOpenStatus::OpenedChat);
+        if (status == 0 || selectingChannel || (::GetAsyncKeyState(VK_RETURN) & 0x8000) != 0) this->native_input_open_since_ = 0;
         else if (this->native_input_open_since_ == 0) this->native_input_open_since_ = now;
         const bool exposed = (this->UpdateNativeChatIme(status, nullptr) ||
             (this->native_input_open_since_ != 0 && now - this->native_input_open_since_ >= 250)) &&
@@ -1279,9 +1309,14 @@ namespace xiui
         bool consumed{};
         const auto now = ::GetTickCount64();
         if (id == 0x000B && this->profile_tracking_) this->ObserveProfileCharacter("");
-        if (id == 0x000A || id == 0x000B) this->ReleaseControllerFocus();
-        if (id == 0x000A || id == 0x000B) this->minimap_source_.Clear();
-        if (id == 0x000A || id == 0x000B) this->party_timing_source_.Clear();
+        if (id == 0x000A || id == 0x000B)
+        {
+            this->SuspendSatchelInput();
+            this->ReleaseControllerFocus();
+            this->treasure_.Close();
+            this->minimap_source_.Clear();
+            this->party_timing_source_.Clear();
+        }
         if (data != nullptr)
         {
             const combat_action_packet actionPacket{{data, size}};
@@ -1767,12 +1802,28 @@ namespace xiui
         else if (::_stricmp(command, "chat status") == 0)
         {
             const auto window1 = this->window_config_.ChatFilterValue(185);
+            const auto window2 = this->window_config_.ChatFilterValue(187);
             if (this->core_ != nullptr && this->core_->GetChatManager() != nullptr)
+            {
                 this->core_->GetChatManager()->Writef(1, false, "[XIUI+] Chat: %s; %s; capture %s; %zu messages; game palette %s; tabs %s; second window %s (%s); native filters %s; Window 1 emotes %s.",
                     this->chat_.State().enabled ? "enabled" : "disabled", this->chat_.ViewName(), this->chat_capture_available_ ? "available" : "unavailable", this->chat_.Count(),
                     this->chat_palette_available_ ? "available" : "unavailable", this->chat_.TabsVisible() ? "shown" : "hidden",
                     this->chat_second_.State().enabled ? "enabled" : "disabled", this->chat_second_.ViewName(),
                     this->chat_filters_.Option(1).available ? "ready" : "unavailable", !window1 ? "unavailable" : (*window1 & 0x80) != 0 ? "shown" : "hidden");
+                const auto enabled = [](const std::optional<uint32_t> window, const unsigned bit) {
+                    return !window ? "unknown" : (*window & (1u << bit)) != 0 ? "on" : "off";
+                };
+                const auto ls1 = this->chat_.LastLinkshellRoute(false), ls2 = this->chat_.LastLinkshellRoute(true);
+                const auto layout = this->chat_.WindowLayout();
+                const auto count = this->window_config_.ChatWindowCount();
+                this->core_->GetChatManager()->Writef(1, false, "[XIUI+] Native windows %s, layout %s, second log %s.",
+                    !count ? "unknown" : *count == 2 ? "two" : "one",
+                    !layout ? "custom" : *layout == chat_window_layout::combined ? "combined" : "follow game",
+                    this->chat_second_.WindowVisible() ? "active" : "inactive");
+                this->core_->GetChatManager()->Writef(1, false, "[XIUI+] LS1/LS2: Window 1 %s/%s, Window 2 %s/%s. Native %u/%u, XIUI+ %u/%u (0 unseen, 1 first, 2 second, 3 both).",
+                    enabled(window1, 3), enabled(window1, 4), enabled(window2, 3), enabled(window2, 4),
+                    ls1.admitted, ls2.admitted, ls1.displayed, ls2.displayed);
+            }
             return true;
         }
         else if (::_strnicmp(command, "exp ", 4) == 0)
@@ -1920,6 +1971,11 @@ namespace xiui
                     this->chat_input_.ReplyAvailable() ? "available" : "unavailable", this->chat_input_.HandoffAvailable() ? "available" : "unavailable",
                     this->core_->GetChatManager()->IsInputOpen(), this->ChatFocused() ? "focused" : "idle",
                     keyboard != nullptr && keyboard->GetBlockInput() ? "blocked" : "available", layoutName, this->chat_.SendChannelLabel().c_str());
+                const auto nativeMode = DescribeChatDestination(this->chat_input_.SendPrefix().value_or("")).mode;
+                this->core_->GetChatManager()->Writef(1, false, "[XIUI+] Channel setting: %s; native mode %u; native picker %s; XIUI+ picker %s; waiting for Enter release %s.",
+                    this->chat_.FollowsGameChannel() ? "Game" : "XIUI+ override", nativeMode,
+                    this->visibility_context_.window_focus == native_window_focus::chatmode ? "open" : "closed",
+                    this->chat_.ChannelPickerOpen() ? "open" : "closed", this->chat_activation_enter_down_ ? "yes" : "no");
                 this->core_->GetChatManager()->Writef(1, false, "[XIUI+] Chat routing: replacement %s; native menu %s; subtarget %u; action target %u; target menu %u; action type %u; action ID %u.",
                     this->chat_capture_available_ && (this->game_hud_.HiddenMask() & NativeHudBit(native_hud_element::chat1)) != 0 ? "enabled" : "disabled",
                     this->native_ui_.menu_visible ? "visible" : "hidden", target != nullptr ? target->GetIsSubTargetActive() : 0,
@@ -2619,13 +2675,7 @@ namespace xiui
             this->satchel_.SetHover(satchel ? static_cast<float>(cursor.x) : -1, satchel ? static_cast<float>(cursor.y) : -1);
             if (!active || !this->ContextVisible(this->ready_check_)) this->ready_check_.CancelPointer();
             if (this->ContextVisible(this->ready_check_)) this->ready_check_.SetHover(static_cast<float>(cursor.x), static_cast<float>(cursor.y));
-            this->SetChatMouseCapture(active && (this->setup_.pointer_buttons != 0 || this->satchel_pointer_release_ != 0 || this->actionbar_pointer_release_ != 0 ||
-                (satchel && this->satchel_.PointerOwns(static_cast<float>(cursor.x), static_cast<float>(cursor.y))) ||
-                (actionbars && this->actionbars_.PointerOwns(static_cast<float>(cursor.x), static_cast<float>(cursor.y))) ||
-                this->treasure_.PointerDown() || (this->TreasureInputAvailable(true) && this->treasure_.Contains(static_cast<float>(cursor.x), static_cast<float>(cursor.y))) ||
-                (this->ContextVisible(this->ready_check_) && (this->ready_check_.PointerDown() || this->ready_check_.Contains(static_cast<float>(cursor.x), static_cast<float>(cursor.y)))) ||
-                this->MinimapPointerOwns(static_cast<float>(cursor.x), static_cast<float>(cursor.y)) ||
-                (active && this->StatusPointerOwns(static_cast<float>(cursor.x), static_cast<float>(cursor.y))) ||
+            this->SetChatMouseCapture(active && (this->HudPointerHeld() || this->HudPointerHovered(static_cast<float>(cursor.x), static_cast<float>(cursor.y)) ||
                 this->ChatResizing() || this->chat_pointer_ != nullptr || this->ChatAt(static_cast<float>(cursor.x), static_cast<float>(cursor.y)) != nullptr));
             this->cursor_renderer_.SetNativeCursorHidden(this->chat_mouse_block_saved_);
             this->UpdateSoundHover(viewport, active);
@@ -2787,15 +2837,19 @@ namespace xiui
                 this->config_.choice_input.CancelScrollPointer();
                 this->FinishInteraction();
             }
-            this->hud_target_pressed_ = false; this->hud_target_module_ = nullptr; this->status_pointer_ = nullptr;
+            this->hud_target_pressed_ = false; this->hud_target_module_ = nullptr;
+            this->controller_pointer_down_ = false; this->visibility_pointer_release_ = false;
             if (this->chat_pointer_ != nullptr || this->ChatResizing())
             {
                 if (this->ChatResizing()) this->SaveSettings();
                 this->chat_.CancelPointer(); this->chat_second_.CancelPointer(); this->chat_pointer_ = nullptr;
             }
             this->ready_check_.CancelPointer();
+            this->treasure_.CancelPointer();
+            if (this->satchel_.PointerDown()) this->satchel_.SuspendInput();
             if (this->actionbars_.PointerDown()) this->actionbars_.CancelPointerGesture(false);
         }
+        if ((buttons & MK_RBUTTON) != 0) this->status_pointer_ = nullptr;
         if (this->mouse_input_.Buttons() == 0) this->ReleasePointerCapture();
     }
 
@@ -3087,7 +3141,8 @@ namespace xiui
             const auto* memory = this->core_->GetMemoryManager();
             const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
             const bool targeting = NativeTargetFlagsActive(target);
-            this->SyncNativeChatInput(this->core_->GetChatManager(), this->native_ui_.menu_visible, targeting);
+            const bool enterReleased = this->chat_activation_enter_down_ && (::GetAsyncKeyState(VK_RETURN) & 0x8000) == 0;
+            this->SyncNativeChatInput(this->core_->GetChatManager(), this->native_ui_.menu_visible, targeting, enterReleased);
         }
         this->UpdateNativeInputExposure();
 

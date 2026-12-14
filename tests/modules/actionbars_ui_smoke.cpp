@@ -1326,6 +1326,20 @@ namespace xiui
             module.Initialize(nullptr, &store, &executor);
             module.viewport_ = {0, 0, 1280, 900};
             for (auto& bar : module.bars_) bar.keys = {};
+            // Query installed layouts without loading or activating one.
+            std::array<HKL, 32> layouts{};
+            const auto count = ::GetKeyboardLayoutList(static_cast<int>(layouts.size()), layouts.data());
+            for (int i = 0; i < count; ++i)
+            {
+                module.binding_layout_ = layouts[i];
+                const auto glyph = ::MapVirtualKeyExW('2', MAPVK_VK_TO_CHAR, layouts[i]);
+                if (glyph == 0xE9)
+                    Check(module.BindingLabel({'1', 0}) == "&" && module.BindingLabel({'2', 1}) == "Ctrl+\xC3\xA9" &&
+                        module.BindingLabel({'2', 4}) == "Shift+\xC3\xA9", "AZERTY captions keep unshifted legends in UTF-8");
+                if (glyph == '2')
+                    Check(module.BindingLabel({'2', 2}) == "Alt+2", "digit layouts retain number-row captions");
+            }
+            module.binding_layout_ = nullptr;
             const auto control = [&](const int id) {
                 const auto controls = module.Controls();
                 const auto found = std::find_if(controls.begin(), controls.end(), [&](const auto& item) { return item.id == id; });
@@ -1709,6 +1723,27 @@ namespace xiui
             module.Initialize(nullptr, &runtime->action_store_, &runtime->action_executor_); module.ApplyTextDefaults(ui::theme::CreateDefault());
             module.viewport_ = {0, 0, 1280, 900};
             const auto capture = reinterpret_cast<HWND>(uintptr_t{0x1234});
+            runtime->mouse_x_ = runtime->mouse_y_ = -1;
+            runtime->SetChatMouseCapture(true); runtime->mouse_capture_window_ = capture;
+            runtime->chat_pointer_ = &runtime->chat_;
+            runtime->SyncNativeChatInput(nullptr, true, false);
+            Check(input.blocked && runtime->mouse_capture_window_ == capture && runtime->chat_pointer_ == &runtime->chat_,
+                "polling a native menu while chat is idle preserves its pending pointer release");
+            runtime->status_pointer_ = &runtime->buffs_;
+            runtime->ReleaseChatInput();
+            Check(runtime->chat_pointer_ == nullptr && input.blocked && runtime->mouse_capture_window_ == capture,
+                "closing chat keeps the native mouse blocked during a held status click");
+            runtime->CancelLostPointer(MK_LBUTTON, "repeated press");
+            Check(runtime->status_pointer_ == &runtime->buffs_, "a missing left release does not cancel a right-button gesture");
+            runtime->CancelLostPointer(MK_RBUTTON, "repeated press");
+            Check(!runtime->HudPointerHeld(), "a missing right release cancels the status click without activating it");
+            runtime->controller_pointer_down_ = true; runtime->visibility_pointer_release_ = true;
+            runtime->CancelLostPointer(MK_LBUTTON, "repeated press");
+            Check(!runtime->HudPointerHeld(), "a new left press cannot inherit a hidden window's click");
+            runtime->setup_.pointer_buttons = MK_LBUTTON; runtime->ReleaseChatInput();
+            Check(input.blocked && runtime->HudPointerHeld(), "setup owns its pending release across chat cleanup");
+            runtime->setup_.pointer_buttons = 0; runtime->ReleaseChatInput();
+            Check(!input.blocked, "native mouse input resumes after the final UI gesture");
             const auto send = [&](const uint32_t message, const float x, const float y) {
                 runtime->mouse_x_ = static_cast<int>(x); runtime->mouse_y_ = static_cast<int>(y);
                 // Zero-data host messages with no corroborating poll, as reported on Ashita 4.3.2.1.

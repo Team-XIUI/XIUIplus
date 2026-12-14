@@ -211,6 +211,7 @@ namespace xiui
         auto TextBounds(const char* text, const ui::rect& bounds, const ui::rect& placementBounds, const module_text_profile& profile) const -> ui::rect;
         auto DrawBar(const ui::rect& bounds, float ratio, D3DCOLOR fillTop, D3DCOLOR fillBottom, float phase, const ui::meter_style& style, bool fillFromRight = false) const -> void;
         auto MeterTextBounds(const ui::rect& bounds, const ui::meter_style& style) const -> ui::rect;
+        auto DrawMeterFocus(const ui::rect& bounds, const ui::meter_style& style) const -> void;
         auto DrawMeter(const ui::rect& bounds, const char* label, const char* value, float ratio, D3DCOLOR fillTop, D3DCOLOR fillBottom, const ui::meter_style& style, meter_animation_state& animation, bool overlayLabel = false, const module_text_profile* labelProfile = nullptr, const module_text_profile* valueProfile = nullptr, ui::meter_text_anchor textAnchor = ui::meter_text_anchor::automatic, ui::meter_text_anchor valueAnchor = ui::meter_text_anchor::automatic, meter_fill_mode fillMode = meter_fill_mode::single, std::span<const ui::meter_strip> strips = {}, std::span<const ui::meter_range> ranges = {}, const ui::tp_meter_colors* tpColors = nullptr, bool healthWarnings = true) const -> void;
         static auto Ratio(uint32_t value, uint32_t maximum) -> float;
 

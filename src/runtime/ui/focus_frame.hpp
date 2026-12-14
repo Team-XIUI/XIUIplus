@@ -20,5 +20,6 @@ namespace xiui::ui
         float shadow_size{3};
         float shadow_x{1};
         float shadow_y{1};
+        float radius_y{-1}; // Use the horizontal radius unless the element is stretched.
     };
 }

@@ -568,6 +568,8 @@ namespace xiui
         auto UpdateSoundHover(const D3DVIEWPORT8& viewport, bool active) -> void;
         auto PointerInputBlocked(bool blocked) const -> bool;
         auto SetChatMouseCapture(bool capture) -> void;
+        auto HudPointerHeld(void) const -> bool;
+        auto HudPointerHovered(float x, float y) const -> bool;
         auto ReleaseChatInput(bool preserveExpandedHistory = false) -> void;
         auto FinishConfigInput(bool apply, bool keepInvalid = true) -> bool;
         auto HandleConfigInputKey(WPARAM key, LPARAM flags) -> bool;
@@ -607,7 +609,7 @@ namespace xiui
         auto HandleSatchelMouse(uint32_t message, WPARAM buttons, float x, float y, bool blocked) -> bool;
         auto CycleWindowFocus(bool controller) -> bool;
         auto UpdateNativeChatIme(uint8_t status, HKL layout) -> bool;
-        auto SyncNativeChatInput(IChatManager* manager, bool nativeMenu, bool targeting = false) -> void;
+        auto SyncNativeChatInput(IChatManager* manager, bool nativeMenu, bool targeting = false, bool enterReleased = false) -> void;
         auto SelectedChatRecipient(void) const -> std::string;
         auto ChatAt(float x, float y) -> chat_module*;
         auto HandleTargetMouse(uint32_t message, bool blocked) -> bool;

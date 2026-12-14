@@ -10,6 +10,7 @@
 #include "settings_search.hpp"
 #include "input/config_controller_focus.hpp"
 #include "settings_sidebar.hpp"
+#include "wheel_input.hpp"
 
 #include <unordered_map>
 
@@ -70,6 +71,7 @@ namespace xiui
         mutable ui::settings_sidebar_animation sidebar_animation{};
         bool sidebar_scrolling{};
         int scroll{};
+        wheel_input wheel{};
         float scrollbar_grab{};
         std::string tooltip{};
         ui::rect tooltip_anchor{};

@@ -5,6 +5,7 @@ namespace xiui
 {
     auto native_window_module::Load(const settings_store& store) -> void
     {
+        this->chat_bottom_ = -1;
         this->preferences_known_ = !store.ReadString(this->Id(), "custom_position").empty();
         this->custom_ = store.ReadBool(this->Id(), "custom_position", false);
         this->hidden_ = store.ReadBool(this->Id(), "hidden", false);

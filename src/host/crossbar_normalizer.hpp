@@ -74,8 +74,13 @@ namespace xiui
         auto Bank(void) const -> crossbar_bank { return this->bank_; }
         auto Values(void) const -> const std::array<int32_t, 176>& { return this->raw_; }
         auto SetUserIndex(const uint8_t user) -> void { this->user_index_ = user; }
-        // The host stopped observing the pad (lost foreground, disabled pad, no callbacks): the next press needs neutral first.
-        auto ForgetRest(void) -> void { this->at_rest_ = false; }
+        auto ForgetRest(void) -> void
+        {
+            // Releases can be missed while the pad is unobserved. Let the next packet establish neutral again.
+            this->at_rest_ = false;
+            this->event_seen_.fill(false);
+            this->state_seen_.fill(false);
+        }
 
         auto ResetDevice(void) -> void
         {

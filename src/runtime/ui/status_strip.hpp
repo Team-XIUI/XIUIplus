@@ -185,7 +185,8 @@ namespace xiui::ui
     }
 
     inline auto LayoutStatusStrip(const std::span<const combat_status> statuses, const rect& bounds, const uint64_t now,
-        const module_text_profile& profile, const design_system& design, const status_strip_settings& settings = {}) -> status_strip_layout
+        const module_text_profile& profile, const design_system& design, const status_strip_settings& settings = {},
+        const bool reserveCountdown = false) -> status_strip_layout
     {
         if (!settings.enabled || statuses.empty()) return {};
         status_timer_metrics metrics{};
@@ -198,9 +199,12 @@ namespace xiui::ui
                 const auto text = StatusTimerText(statuses[i], now, settings);
                 if (text.empty()) continue;
                 metrics.width = std::max(metrics.width, design.MeasureText(text.c_str(), caption.style) + 4);
-                metrics.height = std::max(metrics.height, design.TextHeight(caption.style) + 2);
             }
-            if (metrics.width > 0) metrics.width = std::max(metrics.width, design.MeasureText("00:00", caption.style) + 4);
+            if (reserveCountdown || metrics.width > 0)
+            {
+                metrics.width = std::max(metrics.width, design.MeasureText("00:00", caption.style) + 4);
+                metrics.height = design.TextHeight(caption.style) + 2;
+            }
         }
         return LayoutStatusStrip(statuses.size(), bounds, settings, metrics);
     }

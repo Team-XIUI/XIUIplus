@@ -123,6 +123,15 @@ namespace xiui
         });
     }
 
+    auto native_chat_filters::LinkshellWindow(const bool secondShell, const uint32_t admitted) const -> uint32_t
+    {
+        if ((admitted != 1 && admitted != 2) || !this->config_ || this->config_->ChatWindowCount() != 2) return admitted;
+        const auto first = this->config_->ChatFilterValue(185), second = this->config_->ChatFilterValue(187);
+        const auto bit = 1u << (secondShell ? 4 : 3);
+        if (!first || !second || !((*first ^ *second) & bit)) return admitted;
+        return (*second & bit) ? 2u : 1u;
+    }
+
     auto native_chat_filters::Visible(const size_t index, const bool secondary) const -> bool
     { return index == 0 || (index <= global_count ? this->groups_[secondary] == 0 : this->groups_[secondary] != 0); }
 

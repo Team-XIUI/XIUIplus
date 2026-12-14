@@ -2,6 +2,8 @@
 
 Renders regular/enhanced zone maps with player, party, pet, target, enemy and NPC markers, plus per-zone zoom and configurable edges.
 
+Enhanced artwork uses the native zone and floor numbers in Remapster's `minimaps/ffxidb` directory. An enhanced entry can exist without a regular entry, including in Escha and Adoulin. The Regular setting still uses client artwork where the pack has no regular map. To update enhanced artwork while preserving the bundled regular records, run `python scripts/assets/build-minimap-maps.py --refresh-enhanced` against the pinned revision in `assets/minimap/catalog.json`.
+
 Appearance → Minimap theme offers Follow global theme (default), Standard and XIV 1.0 (Fading circle). The fading circle can be selected with either global theme; Standard restores the saved map shape and edges even while the global theme is XIV 1.0. The choice persists with profiles and uses the shared mouse, keyboard and controller dropdown.
 
 The XIV 1.0 appearance uses a softly fading circular map, a warm north label and a turquoise player marker. The frame, backing and coordinate strips are suppressed while this appearance is active; saved shape and edge preferences are retained. Marker opacity follows the feather, and wheel/hover capture uses the visible circular shape.

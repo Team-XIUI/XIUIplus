@@ -14,6 +14,8 @@ Aliases are limited to alternate DATs for the same window and inseparable visual
 
 ## Native content and lifetime
 
+Equipment and Linkshell Rank can populate controls after their frame has moved. While a panel is offset, the host tracks the active DAT component nodes and their attached controls. A changed list or a returning offset panel triggers another placement through the game's own positioning routine. Separate storage and Linkshell menus retain their individual positions.
+
 The host validates primitive/resource/owner and logical page identity before moving, hiding or replaying a window. Native positioning refreshes ordinary child components and owner callbacks. For owners that cache a rectangle only at creation, reuse the client's frame reader after positioning. Validate the short initializer's exact frame-read call or a recognized complex initializer before writing that cache. This covers EXP/limit-point bars, Profile and skill/master/merit result text. Equipment's ten native numeric labels use their own validated renderer and relative coordinates. Restore these caches with the game position; do not redraw their text in XIUI+.
 
 Native Edit Mode adds labels, outlines and Show/Hide controls to actual native submissions. Existing inactive primitives use the client renderer without opening input menus. The minus-key Main Menu also has an isolated native DAT instance while closed or suspended behind a submenu. It never joins the game's input manager and is destroyed when editing ends or the real menu is visible. Other context windows require the client's data and geometry. Never create sample results or cached-rectangle placeholder frames.

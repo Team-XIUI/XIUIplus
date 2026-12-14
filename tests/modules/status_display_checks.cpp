@@ -2,6 +2,7 @@
 #include "ui/status_classification.hpp"
 #include "modules/party/party_module.hpp"
 #include "modules/target/target_module.hpp"
+#include "native_target.hpp"
 #include "combat/status_durations.hpp"
 #include "resources/item_icon.hpp"
 
@@ -124,6 +125,26 @@ namespace xiui
             {
                 combat_source source; source.ApplyStatus(2, 4, 58, message, 1000);
                 Check(effect(source, 4) != nullptr, "all verified status-application message variants are accepted");
+            }
+            {
+                combat_source source;
+                hit(source, 259, 236, 2, 1000);
+                hit(source, 258, 236, 11, 1100);
+                Check(effect(source, 19) && effect(source, 11), "Sleep II and Bind begin as separate effects");
+                std::array<uint8_t, 28> packet{};
+                packet[4] = 1; packet[8] = 2; packet[12] = 11; packet[24] = 204; packet[25] = 0x80;
+                const auto observe = [&] {
+                    const auto event = ReadCombatMessage(packet);
+                    if (event && IsStatusLoss(event->message))
+                        source.ApplyStatus(event->target, event->parameter, 0, event->message, 2000);
+                };
+                observe();
+                Check(effect(source, 19) && !effect(source, 11), "a flagged Bind wear-off leaves the target's Sleep intact");
+                packet[12] = 2; packet[24] = 236; observe();
+                Check(effect(source, 19) && !effect(source, 2), "a blocked status gain cannot replace the current sleep");
+                packet[24] = 206; observe();
+                Check(!effect(source, 19), "a native Sleep wear-off clears the mapped Sleep II icon");
+                Check(!ReadCombatMessage(std::span<const uint8_t>{packet}.first(24)), "ignore incomplete action messages");
             }
             for (const auto spell : {98u, 259u, 274u})
             {
@@ -315,9 +336,10 @@ namespace xiui
                 migratedMP.style.top_color == values.style.top_color && migratedMP.style.bottom_color == values.style.bottom_color &&
                 migratedMP.style.stroke.enabled && migratedMP.style.glow.enabled, "legacy MP copies the complete loaded Values presentation without changing its appearance");
             const auto selector = party.Option(26);
-            Check(selector.choice_count == 11 && std::string_view{selector.choices[3]} == "HP values" && std::string_view{selector.choices[4]} == "Sync" &&
+            Check(selector.choice_count == party.text_.size() && std::string_view{selector.choices[3]} == "HP values" && std::string_view{selector.choices[4]} == "Sync" &&
                 std::string_view{selector.choices[9]} == "TP values" && std::string_view{selector.choices[10]} == "MP values" &&
-                party.text_[4].offset_x == 13, "Sync retains its legacy details section and HP/TP indices remain stable as independent MP is appended");
+                std::string_view{selector.choices[11]} == "Zone" && party.text_[4].offset_x == 13,
+                "Sync retains its legacy details section and HP, TP, MP and Zone keep their selector positions");
             bool visitedTP{}, visitedMP{};
             party.VisitTextSettings([&](ui::text_style& style) {
                 if (&style == &party.text_[party_module::tp_text].style) visitedTP = true;
@@ -335,7 +357,7 @@ namespace xiui
                 "versioned migration preserves independent HP, MP and TP customization");
             loaded.text_[3].style.scale = 0.6f;
             loaded.text_[party_module::mp_text].style.scale = 0.6f;
-            for (int layout = 0; layout < 3; ++layout)
+            for (int layout = party_module::bars_horizontal; layout <= party_module::bars_classic; ++layout)
                 for (int display = 0; display < 2; ++display)
                 {
                     loaded.layout_ = layout; loaded.tp_display_ = display;
@@ -347,7 +369,7 @@ namespace xiui
                         loaded.ResourceBarHeight(true, false) == noTP, "TP bars and number-only layouts reserve their own text size and offsets without changing rows where TP is absent");
                 }
             loaded.text_[party_module::tp_text].style.scale = 0.6f; loaded.text_[party_module::tp_text].offset_y = 0;
-            for (int layout = 0; layout < 3; ++layout)
+            for (int layout = party_module::bars_horizontal; layout <= party_module::bars_classic; ++layout)
             {
                 loaded.layout_ = layout;
                 loaded.text_[party_module::mp_text].style.scale = 0.6f; loaded.text_[party_module::mp_text].offset_y = 0;
@@ -365,6 +387,17 @@ namespace xiui
             loaded.ApplyPreset(1);
             Check(loaded.text_[0].offset_x == 4 && loaded.text_[0].offset_y == 8 && loaded.cast_placement_ == party_module::cast_name &&
                 loaded.bar_offsets_x_[3] == 0 && loaded.bar_offsets_y_[3] == 0, "XIUI+ casting inherits the name anchor without duplicate offsets");
+
+            party_module alliance{1};
+            alliance.xiv1_theme_ = true; alliance.tp_display_ = 1;
+            alliance.casts_ = true; alliance.cast_placement_ = party_module::cast_tp;
+            const ui::rect row{10, 0, 170, 0};
+            const auto idle = alliance.LayoutEntry(row, true, {false, true, false, true});
+            const auto casting = alliance.LayoutEntry(row, true, {false, true, false, true, true});
+            const auto& tp = idle.resources.bars[2];
+            const auto& cast = casting.resources.bars[2];
+            Check(cast.x >= row.x + row.width * .5f && cast.x + cast.width == tp.x + tp.width &&
+                casting.resources.bars[0].width == row.width, "replacing TP leaves name space for alliance members without MP");
         }
 
         static auto Preview(void) -> void
@@ -603,6 +636,28 @@ namespace xiui
                         "both split party rows expose every shared status setting");
                 }
             }
+
+            struct native_targets
+            {
+                uint32_t cursor, original;
+                uint8_t active;
+                auto GetIsSubTargetActive() const -> uint8_t { return active; }
+                auto GetTargetIndex(uint32_t slot) const -> uint32_t { return slot == 0 ? cursor : original; }
+            } native{41, 67, 0};
+            auto indices = ReadNativeTargetIndices(&native);
+            Check(indices.main == 41 && indices.subtarget == 0, "ordinary targeting ignores a stale secondary slot");
+            native = {67, 41, 1};
+            indices = ReadNativeTargetIndices(&native);
+            Check(indices.main == 41 && indices.subtarget == 67, "subtarget selection keeps the original enemy on the main HUD");
+            native.cursor = 41;
+            indices = ReadNativeTargetIndices(&native);
+            Check(indices.main == 41 && indices.subtarget == 0, "selecting the original enemy suppresses the duplicate window");
+            native.original = 0;
+            indices = ReadNativeTargetIndices(&native);
+            Check(indices.main == 0 && indices.subtarget == 41, "a free cursor alone does not create a main target");
+            native.original = 0xffffffffu;
+            indices = ReadNativeTargetIndices(&native);
+            Check(indices.main == 0 && indices.subtarget == 0, "invalid original target data invalidates the selection");
 
             const std::vector<ui::status_tooltip> duplicates{
                 {{33, 0, 0, 10000, false}, {10, 20, 18, 18}, 100},

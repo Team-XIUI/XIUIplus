@@ -1,4 +1,5 @@
 #include "chat/chat_editor.hpp"
+#include "chat/bubble_layout.hpp"
 #include "chat/chat_encoding.hpp"
 #include "chat/chat_model.hpp"
 #include "chat/chat_token.hpp"
@@ -334,6 +335,17 @@ namespace xiui
             Check(named && named->speaker == "Malene" && continuation && continuation->continuation &&
                 body(*continuation) == "Continued dialogue: still the same speaker.", "indented NPC continuation is not mistaken for a new speaker");
 
+            const ui::rect viewport{20, 40, 640, 360};
+            const auto edge = PlaceBubble(viewport, {2, 1.5f}, 240, 110, 655, 52, 36, true, true);
+            const auto box = edge.transform.Map(edge.bounds);
+            Check(box.x + box.width <= 656 && box.y >= 44 && box.height == 165 && !edge.tail,
+                "scaled NPC dialogue remains visible at the upper right edge");
+            const auto cut = PlaceBubble(viewport, {}, 220, 100, 0, 0, 36, false, true);
+            Check(cut.bounds.x == 230 && cut.bounds.y == 44 && !cut.tail &&
+                PlaceBubble(viewport, {}, 220, 100, 0, 0, 36, false, false).bounds.width == 0,
+                "only active dialogue follows a camera cut to a top-center fallback");
+            Check(PlaceBubble(viewport, {}, 220, 100, 300, 230, 36, true, true).tail,
+                "a visible speaker with sufficient space keeps an anchored bubble");
             chat_bubbles_module bubbles;
             bubbles.ApplyTextDefaults(ui::theme::CreateDefault());
             bubbles.Add(line(1, 190, "Malene : A page of dialogue."), *named, 4, 100, 1000);
@@ -794,6 +806,33 @@ namespace xiui
             module.RebuildRows(design, 1500);
             Check(module.Count() == 2 && module.rows_.size() == 2 && module.rows_[1].spans[0].text.starts_with("Example"),
                 "both admitted native emote modes reach the normal XIUI+ log");
+
+            native_filter_records[180] = {0, 180, 1, 4, 0, 0, 0, 2};
+            native_filter_records[185][2] = 8;
+            native_filter_records[187][2] = 16;
+            module.State().enabled = true;
+            module.SetWindowLayout(chat_window_layout::follow_game, 2);
+            chat_event sample{}; sample.sequence = 30;
+            strcpy_s(sample.text, "Linkshell sample");
+            const auto receive = [&](uint32_t mode, uint32_t windows) {
+                ++sample.sequence; sample.mode = mode; sample.windows = windows;
+                module.Receive(nullptr, sample, false);
+                const auto* line = module.CapturedLine(sample.sequence);
+                return line ? line->windows : 0u;
+            };
+            for (auto mode : {213u, 214u, 215u, 216u})
+                Check(receive(mode, 1) == 2 && module.LastLinkshellRoute(true).admitted == 1,
+                    "each LS2 mode follows its exclusive second window without changing native admission");
+            Check(receive(6, 2) == 1 && receive(14, 2) == 1 && receive(5, 2) == 2 &&
+                receive(216, 3) == 3 && receive(216, 0) == 0, "LS1 is independent and other channels, dual and rejected lines keep native routing");
+            native_filter_records[185][2] = 24;
+            Check(receive(216, 1) == 1, "ambiguous filter choices defer to the game");
+            native_filter_records[185][2] = 8;
+            native_filter_records[180][2] = 0;
+            Check(receive(216, 1) == 1, "single-window clients cannot lose messages to a hidden log");
+            native_filter_records[180][2] = 1;
+            module.SetWindowLayout(chat_window_layout::combined, 2);
+            Check(receive(216, 1) == 1, "combined chat preserves native routing");
         }
 
         static auto ExpandedHistory(void) -> void
@@ -998,6 +1037,9 @@ namespace xiui
             Check(key(VK_RETURN) && key('F') && chat.HistoryExpanded() && !second.HistoryFocused() &&
                 chat.history_view_.tab == static_cast<size_t>(chat_history_tab::window2),
                 "Window 2 is the second F tab in the expanded log, without changing focused HUD windows");
+            const auto compact = second.FrameBounds(runtime.design_system_);
+            Check(second.SharedHistoryExpanded() && !second.LayoutHitTest(runtime.design_system_, compact.x + 5, compact.y + 5),
+                "the expanded shared log hides both compact windows and suppresses their hit targets");
             chat.RebuildRows(runtime.design_system_, 800);
             Check(chat.rows_.size() == 1 && chat.rows_.front().sequence == windowTwo.sequence,
                 "the expanded Window 2 tab shows only messages routed to the second native log");
@@ -1007,6 +1049,8 @@ namespace xiui
                 "native combat-menu polling retains the expanded Window 2 tab");
             Check(key(VK_ESCAPE) && chat.HistoryFocused() && !chat.HistoryExpanded() && !second.HistoryFocused() && runtime.ChatFocused(),
                 "Escape from the Window 2 tab returns to compact chat");
+            Check(!second.SharedHistoryExpanded() && second.LayoutHitTest(runtime.design_system_, compact.x + 5, compact.y + 5),
+                "the second compact log becomes interactive again after closing expanded history");
             Check(key(VK_ESCAPE, 0x40000000) && chat.HistoryFocused() && chat.editor_.Text() == cyclingDraft,
                 "held Escape retains compact focus and the shared draft");
             Check(key(VK_ESCAPE) && !runtime.ChatFocused(), "a second fresh Escape releases compact chat focus");
@@ -1747,11 +1791,14 @@ namespace xiui
             input.reset_chat_ = reinterpret_cast<uintptr_t>(&ResetNative);
             input.close_menu_ = reinterpret_cast<uintptr_t>(&CloseMenu);
             input.menu_manager_ = reinterpret_cast<uintptr_t>(&input);
+            runtime.chat_.UpdateInputAnimation(1000);
             chat.OpenNative("f");
             runtime.SyncNativeChatInput(&chat, false);
             Check(runtime.ChatFocused() && runtime.chat_.editor_.Text() == "f" && runtime.chat_.editor_.Caret() == 1 &&
-                runtime.chat_.Layout(runtime.design_system_).input.height > 0 && chat.IsInputOpen() == 0 && chat.count == 0,
-                "the first native character opens visible XIUI+ input and transfers once without sending");
+                chat.IsInputOpen() == 0 && chat.count == 0, "the first native character transfers once without sending");
+            runtime.chat_.UpdateInputAnimation(1240);
+            Check(runtime.chat_.Layout(runtime.design_system_).input.height > 0,
+                "the XIUI+ input row becomes visible when the adopted draft animates in");
             Check(runtime.ChatFocusBounds().width == 0, "typing a message does not outline the chat history window");
             runtime.SyncNativeChatInput(&chat, false);
             Check(runtime.chat_.editor_.Text() == "f" && chat.input_updates == 0 && chat.count == 0,
@@ -1764,6 +1811,29 @@ namespace xiui
             Check(runtime.ChatFocused() && runtime.chat_.editor_.Text() == "test" && runtime.chat_.editor_.Caret() == 4 && chat.count == 0,
                 "ordinary native text becomes visible with its full body and caret intact");
             Check(runtime.ChatFocusBounds().width == 0, "native chat composition keeps its caret without a history focus ring");
+            runtime.ReleaseChatInput();
+            std::array<char, 264> prefix{};
+            const auto prefixObject = reinterpret_cast<uintptr_t>(prefix.data());
+            input.send_prefix_slot_ = reinterpret_cast<uintptr_t>(&prefixObject);
+            strcpy_s(prefix.data() + 8, prefix.size() - 8, "/say ");
+            runtime.chat_.channel_ = 2;
+            runtime.visibility_context_.window_focus = native_window_focus::chatmode;
+            chat.OpenNative("test");
+            runtime.SyncNativeChatInput(&chat, true);
+            Check(!runtime.ChatFocused() && runtime.chat_.NativeChannelPending() && chat.IsInputOpen() == 0x11,
+                "the native channel menu keeps ownership of its draft until it closes");
+            strcpy_s(prefix.data() + 8, prefix.size() - 8, "/party ");
+            runtime.visibility_context_.window_focus = native_window_focus::unknown;
+            runtime.chat_activation_enter_down_ = true;
+            runtime.SyncNativeChatInput(&chat, false);
+            Check(!runtime.ChatFocused() && chat.IsInputOpen() == 0x11, "channel confirmation cannot submit while Enter is held");
+            runtime.chat_activation_enter_down_ = true;
+            runtime.SyncNativeChatInput(&chat, false, false, true);
+            Check(runtime.ChatFocused() && !runtime.chat_activation_enter_down_ && !runtime.chat_.NativeChannelPending() &&
+                runtime.chat_.FollowsGameChannel() && runtime.chat_.SendChannelLabel() == "Party" &&
+                runtime.chat_.editor_.Text() == "test" && chat.count == 0 && chat.IsInputOpen() == 0,
+                "physical Enter release after a swallowed key-up restores XIUI+ with the selected channel and intact draft");
+            input.send_prefix_slot_ = 0;
             runtime.ReleaseChatInput(); chat.OpenNative("native search", 5);
             runtime.SyncNativeChatInput(&chat, false);
             Check(!runtime.ChatFocused() && chat.IsInputOpen() == 0x21 && std::strcmp(chat.GetInputTextRaw(), "native search") == 0,
@@ -1772,6 +1842,7 @@ namespace xiui
             Check(runtime.ChatFocused() && chat.IsInputOpen() == 0 && runtime.chat_.editor_.Text() == "test",
                 "an empty native editor opens XIUI+ input while preserving the saved unsent draft");
             runtime.ReleaseChatInput();
+            runtime.chat_.UpdateInputAnimation(1480);
             auto& compactMember = const_cast<party_member&>(runtime.party_source_.Members()[0]);
             compactMember.active = compactMember.buffs_known = true; compactMember.id = 50;
             compactMember.buffs = {33}; compactMember.buff_count = 1;
@@ -2302,6 +2373,14 @@ namespace xiui
             Check(module.channel_ == 1 && save && !module.ChannelPickerOpen() && module.editor_.Caret() == 4 &&
                 module.InputCommand(module.editor_.Text()) == "/party unsent message" && chat.count == 0,
                 "a released channel choice changes the actual outgoing command once and requests persistence");
+            Check(!module.ObserveNativeChannelMenu(true, "/say ") && !module.ObserveNativeChannelMenu(false, "/s ") &&
+                module.channel_ == 1, "cancelling a native selection preserves the saved channel even if its spelling changes");
+            Check(!module.ObserveNativeChannelMenu(true, "/say ") && !module.ObserveNativeChannelMenu(false, std::nullopt) &&
+                module.channel_ == 1, "a failed native channel lookup cannot change the saved channel");
+            Check(!module.ObserveNativeChannelMenu(true, "/say ") && module.ObserveNativeChannelMenu(false, "/l2 ") &&
+                module.FollowsGameChannel() && module.SendChannelLabel() == "Linkshell 2" && module.editor_.Caret() == 4 &&
+                module.InputCommand(module.editor_.Text()) == "unsent message" && chat.count == 0,
+                "changing the native linkshell clears a conflicting override without rewriting or sending the draft");
             module.editor_.Set("/p hello all");
             Check(module.ChooseSendChannel(2, save) && module.editor_.Text() == "hello all" && module.InputCommand(module.editor_.Text()) == "/linkshell hello all",
                 "changing channels replaces an explicit chat prefix while preserving its message");
@@ -2500,6 +2579,21 @@ namespace xiui
         static auto AutoTranslateCommands(void) -> void
         {
             const auto wave = ChatToken(0x0701), south = ChatToken(0x0E06);
+            const auto zone = ChatToken(0x1201), mines = ChatToken(0x1202);
+            const std::vector<chat_completion> places{
+                {"South Gustaberg", zone, chat_completion_kind::auto_translate},
+                {"Gusgen Mines", mines, chat_completion_kind::auto_translate},
+                {"South Gustaberg", "South Gustaberg", chat_completion_kind::text}};
+            chat_editor phrase;
+            phrase.Set("/p meet in south Gus later", 20);
+            phrase.CompleteCandidates(places, false);
+            Check(phrase.Text() == "/p meet in " + zone + " later" && phrase.CompletionPrefix() == "south Gus" &&
+                phrase.Completions().size() == 1, "multiword Tab matches the longest translated phrase and preserves surrounding chat");
+            phrase.CancelCompletion();
+            Check(phrase.Text() == "/p meet in south Gus later" && phrase.Caret() == 20, "cancel restores the original phrase and caret");
+            phrase.Set("South " + south + " Gus");
+            phrase.CompleteCandidates(places, false);
+            Check(phrase.Text() == "South " + south + " " + mines, "completion never crosses an existing auto-translate token");
             chat_module module;
             chat_manager chat;
             module.auto_translate_labels_[wave] = "/wave";

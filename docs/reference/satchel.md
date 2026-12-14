@@ -18,6 +18,8 @@ Item actions use a compact context menu anchored to the pointer or keyboard/cont
 
 Window drags and resizing commit on their owned mouse-up. Render-frame button polling must not cancel a pending release; lost capture or unavailable input still cancels the gesture.
 
+Zoning suspends open Satchel windows and cancels active gestures before the old bags are discarded. A window reappears after the character, zone and primary inventory are available again. The open preference and window position are preserved.
+
 Layout → Lock position defaults off and is independent of global HUD editing. It blocks title/grip gestures, keyboard/controller movement and shared edit controls while retaining browsing, search and item actions. Both this lock and slot-background opacity are portable preferences; their option IDs follow the existing text controls.
 
 Container opacity defaults to 0.35. A one-time migration replaces the old opaque default while preserving other custom opacities, including profile overlays. Focused check: `xiui_satchel_ui_smoke --container-opacity-only`.

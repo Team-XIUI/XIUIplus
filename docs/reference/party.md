@@ -26,6 +26,8 @@ The global XIV 1.0 theme renders transparent entries with aligned 12-pixel gauge
 
 Name-row casting reserves the combined name and cast footprint while casts are enabled. Switching between idle and casting keeps member heights, resource positions and top/bottom panel anchors fixed; cast text offsets remain visual adjustments. XIV 1.0 places the name-row cast four pixels lower within that shared layout.
 
+With XIV 1.0 number-only TP and Replace TP enabled, idle names leave space for the TP number. During a cast, members without MP keep the left half of the header for their name.
+
 XIV 1.0 keeps the name header compact while measuring the complete icon footprint independently. Names sit four pixels left of their saved anchor; the smaller name/icon gap retains icon positions. The resource row starts directly after the header without an extra spacer.
 
 Full party preview marks its first row as the sample leader, including when that row uses a live member. The Show party leader toggle applies immediately. Basic preset cards also include a sample leader.

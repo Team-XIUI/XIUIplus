@@ -84,7 +84,8 @@ namespace xiui
         if (selecting)
         {
             const bool subtarget = target->GetIsSubTargetActive() != 0;
-            const auto index = target->GetTargetIndex(subtarget ? 1 : 0);
+            // The prospective recipient follows the cursor even when <t> is also a party member.
+            const auto index = target->GetTargetIndex(0);
             if (index > 0 && index < entities->GetEntityMapSize()) selectedTarget = entities->GetServerId(index);
             if (subtarget && std::none_of(members.begin(), members.end(), [selectedTarget](const auto& member) { return member.id == selectedTarget && selectedTarget != 0; }))
                 for (const auto& member : members)

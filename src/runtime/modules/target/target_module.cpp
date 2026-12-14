@@ -1,9 +1,9 @@
 #include "localization/localization.hpp"
 #include "ashita_compat.hpp"
 #include "target_module.hpp"
+#include "native_target.hpp"
 #include "modules/bar_config.hpp"
 #include "chat/chat_encoding.hpp"
-#include "ui/focus_frame.hpp"
 #include "ui/status_strip.hpp"
 #include "modules/mobinfo/mob_database.hpp"
 #include "ui/text_fit.hpp"
@@ -331,7 +331,7 @@ namespace xiui
         auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
         if (party != nullptr && entity != nullptr && target != nullptr)
         {
-            const auto index = target->GetTargetIndex(0);
+            const auto index = ReadNativeTargetIndices(target).main;
             if (index == 0 || index >= entity->GetEntityMapSize())
                 return;
             this->name_color_ = ReadEntityNameColor(*party, *entity, index);
@@ -388,8 +388,7 @@ namespace xiui
         this->details_ready_ = target != nullptr && entities != nullptr && xiui::ashita::View(memory->GetParty()) != nullptr && player != nullptr;
         if (!this->details_ready_ || player->GetIsZoning() || player->GetLoginStatus() != static_cast<uint8_t>(Ashita::FFXI::Enums::LoginStatus::LoggedIn))
         { this->views_ = {}; this->detail_animations_ = {}; this->self_target_ = false; return; }
-        const auto main = target->GetTargetIndex(0);
-        const auto secondary = target->GetIsSubTargetActive() != 0 ? target->GetTargetIndex(1) : 0;
+        const auto [main, secondary] = ReadNativeTargetIndices(target);
         const auto update = [&](size_t slot, uint32_t index) {
             const auto previous = this->views_[slot].id;
             this->ReadView(*core, index, combat, party, this->views_[slot]);
@@ -397,7 +396,7 @@ namespace xiui
         };
         update(0, main);
         this->self_target_ = this->views_[0].id != 0 && this->views_[0].id == xiui::ashita::View(memory->GetParty())->GetMemberServerId(0);
-        update(1, secondary != main ? secondary : 0);
+        update(1, secondary);
         const auto* actor = combat.Find(this->views_[0].id);
         const auto recipient = actor != nullptr ? actor->target : 0;
         update(2, recipient != 0 && recipient != this->views_[0].id && recipient != this->views_[1].id ? FindEntityIndex(*core, recipient) : 0);
@@ -485,16 +484,14 @@ namespace xiui
             const char* hpLabel = showName && nameInside ? name.c_str() : !xiv1 && (recipient ? options.label : this->settings_.show_label) ? "HP" : "";
             auto hpText = profiles[3];
             if (xiv1) hpText.offset_y += 1;
+            // The percentage can overlap the outer edge of the meter.
+            if (!recipient && view.locked && this->settings_.display.lock)
+                context.DrawMeterFocus(hp, meterStyle);
             context.DrawMeter(hp, hpLabel, hpValue, valid ? module_render_context::Ratio(view.hp, 100) : 0,
                 recipient && !options.follow_fill ? options.fill_top : fillTop,
                 recipient && !options.follow_fill ? options.fill_bottom : fillBottom,
                 meterStyle, animation, true, showName && nameInside ? &nameText : &profiles[2], &hpText,
                 nameInside ? ui::meter_text_anchor::center : ui::meter_text_anchor::bottom, ui::meter_text_anchor::automatic, meter_fill_mode::health);
-            if (!recipient && view.locked && this->settings_.display.lock)
-            {
-                const auto color = context.Design().GetTheme().colors.accent;
-                context.Design().DrawFocusFrame(hp, {.color = color, .glow_color = color});
-            }
             bottom = hp.y + hp.height + std::max(16.0f, context.Design().TextHeight(profiles[3].style)) * 0.5f + 4;
         }
         if (showName && nameBelow)
