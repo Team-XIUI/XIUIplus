@@ -39,7 +39,7 @@ namespace xiui
         {
             *this = {};
             this->backend_ = backend;
-            this->raw_[32] = -1;
+            for (size_t field = 32; field < 48; field += 4) this->raw_[field] = -1;
             this->mapping_.fill(-1);
             if (mapping.size() >= this->mapping_.size())
                 std::copy_n(mapping.begin(), this->mapping_.size(), this->mapping_.begin());
@@ -71,16 +71,22 @@ namespace xiui
         {
             const bool owned = this->Owns(field, captured);
             if (field >= this->raw_.size()) return owned;
-            // An event-driven control's filtered state is not a hardware release.
-            if (fromState && this->event_seen_[field]) return owned || this->draining_[field];
-            if (!fromState && !this->event_seen_[field] && this->state_seen_[field] &&
-                this->Active(field, this->raw_[field]) && !this->Active(field, value))
-                return owned || this->draining_[field];
-            if (fromState) this->state_seen_[field] = true;
-            else this->event_seen_[field] = true;
-            const bool wasDraining = this->draining_[field];
-            this->raw_[field] = value;
             const bool active = this->Active(field, value);
+            const bool wasDraining = this->draining_[field];
+            // A filtered poll can echo zero. Require sustained neutral to replace a missing event release.
+            auto& deadline = this->neutral_after_[field];
+            if (fromState && this->event_active_[field])
+            {
+                if (active || blocked) { deadline = 0; return owned || wasDraining; }
+                if (deadline == 0) deadline = now + neutral_grace_ms;
+                if (now < deadline) return owned || wasDraining;
+            }
+            // A poll-only press can also produce a filtered neutral event.
+            if (!fromState && !active && !this->event_active_[field] && this->Active(field, this->raw_[field]))
+                return owned || wasDraining;
+            deadline = 0;
+            this->event_active_[field] = !fromState && active;
+            this->raw_[field] = value;
             this->draining_[field] = active && (owned || wasDraining);
             bool consumed = owned || wasDraining;
             for (size_t index = 1; index < this->held_.size(); ++index)
@@ -159,6 +165,7 @@ namespace xiui
         auto Suspend(void) -> void
         {
             this->repeat_at_.fill(0);
+            this->neutral_after_.fill(0);
         }
 
         auto SetUserIndex(const uint8_t user) -> void { this->user_index_ = user; }
@@ -169,8 +176,9 @@ namespace xiui
         std::array<int32_t, 27> mapping_{};
         std::array<int32_t, 176> raw_{};
         std::array<bool, 176> draining_{};
-        std::array<bool, 176> event_seen_{};
-        std::array<bool, 176> state_seen_{};
+        static constexpr uint64_t neutral_grace_ms = 50;
+        std::array<bool, 176> event_active_{};
+        std::array<uint64_t, 176> neutral_after_{};
         std::array<bool, 12> held_{};
         std::array<uint64_t, 12> repeat_at_{};
         std::array<bool, 12> repeat_injected_{};

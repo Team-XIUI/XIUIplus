@@ -19,6 +19,7 @@ Read the ABI from [runtime_api.hpp](../../src/shared/runtime_api.hpp). Follow [c
 - Distinguish DirectInput IDs, XInput event IDs, masks and native mapping slots. Resolve actual configured bindings; historical A/B/Y conventions are not universal.
 - Separate native configuration, Ashita enumeration, observed connection and runtime readiness. Auto/Keyboard & Mouse/Controller presentation changes prompts, not device settings.
 - Respect an existing input owner. Track owned press, repeats, held state and release; one-shot Send/Confirm/Delete must not repeat. Require neutral before returning a captured stick.
+- For controller navigation, a button or axis event takes priority for that press. Its release ends the press immediately. If the release is missing, neutral polls spanning 50 ms release that control. An active reading, blocked poll or suspension cancels the pending check. A single filtered zero cannot release a held control.
 - Suspend ownership on foreground loss while retaining the selected window, chat draft, caret, channel and recipient; returning resumes that focus. Pointer/resize gestures end and queued controller input is invalidated. Disconnect, hidden/disabled context, zoning, profile/runtime replacement and unload release transient focus normally.
 
 ## Mouse and locked HUD

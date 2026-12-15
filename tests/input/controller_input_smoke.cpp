@@ -147,6 +147,59 @@ namespace
         return require(!input.Suppress(18, 0, false), "stick neutral restores game state");
     }
 
+    auto CheckMissedReleases(void) -> bool
+    {
+        for (const auto backend : {controller_backend::direct_input, controller_backend::xinput})
+        {
+            const bool xi = backend == controller_backend::xinput;
+            const auto x = xi ? 18u : 0u, y = xi ? 19u : 4u;
+            const int stick = xi ? 24000 : 100, down = xi ? 1 : 128;
+            controller_normalizer input;
+            input.Configure(backend, {});
+            std::vector<controller_event> events;
+            const auto dispatch = [&](const controller_event& event) { events.push_back(event); return false; };
+            for (const auto axis : {x, y})
+            {
+                input.Raw(axis, stick, 10, false, false, true, dispatch);
+                input.State(axis, stick, 12, false, true, dispatch);
+            }
+            input.Raw(y, 0, 20, false, false, false, dispatch);
+            input.State(x, 0, 21, false, false, dispatch);
+            if (!require(input.Suppress(x, stick, false) && !input.Suppress(y, stick, false),
+                "one filtered poll cannot release X and a real Y release is immediate")) return false;
+            for (uint64_t now = 30; now <= 150; now += 10) input.State(x, 0, now, false, false, dispatch);
+            if (!require(!input.Suppress(x, stick, false), "polled neutral restores movement after leaving settings")) return false;
+
+            for (const auto button : {xi ? 12u : 49u, xi ? 13u : 50u})
+            {
+                input.Configure(backend, {});
+                input.SetNavigationOnly(true);
+                events.clear();
+                input.Raw(button, down, 10, false, false, true, dispatch);
+                input.State(button, 0, 20, false, true, dispatch);
+                input.State(button, down, 40, false, true, dispatch);
+                input.State(button, 0, 95, false, true, dispatch);
+                input.State(button, down, 110, false, true, dispatch);
+                if (!require(events.size() == 1 && events[0].pressed && input.Suppress(button, down, false),
+                    "interrupted neutral polls cannot repeat a chat action or leak a held press")) return false;
+                for (uint64_t now = 120; now <= 240; now += 10) input.State(button, 0, now, false, true, dispatch);
+                if (!require(events.size() == 2 && !events.back().pressed, "chat recovers one missing release while focused")) return false;
+                input.Raw(button, 0, 250, false, false, true, dispatch);
+                input.State(button, down, 300, false, true, dispatch);
+                if (!require(events.size() == 3 && events.back().pressed && input.Suppress(button, down, true),
+                    "a late release cannot duplicate an action or block the next poll-only press")) return false;
+                input.SetNavigationOnly(false);
+                input.Suspend();
+                input.State(button, down, 400, false, false, dispatch);
+                if (!require(input.Suppress(button, down, false), "a held closing button stays suppressed across suspension")) return false;
+                input.State(button, 0, 420, false, false, dispatch);
+                if (!require(!input.Raw(button, down, 450, false, false, false, dispatch),
+                    "the next Confirm or Cancel belongs to the game after leaving chat")) return false;
+            }
+        }
+        return true;
+    }
+
     auto CheckOpeningCapture(void) -> bool
     {
         for (const auto backend : {controller_backend::direct_input, controller_backend::xinput})
@@ -311,7 +364,8 @@ namespace
 
 auto main(void) -> int
 {
-    if (!CheckNativeWindowCycle() || !CheckMappings() || !CheckOwnership() || !CheckStateAndPov() || !CheckOpeningCapture() || !CheckNavigationCapture() || !CheckChatTabTriggers()) return 1;
+    if (!CheckNativeWindowCycle() || !CheckMappings() || !CheckOwnership() || !CheckStateAndPov() || !CheckMissedReleases() ||
+        !CheckOpeningCapture() || !CheckNavigationCapture() || !CheckChatTabTriggers()) return 1;
     std::puts("Controller input checks passed.");
     return 0;
 }
