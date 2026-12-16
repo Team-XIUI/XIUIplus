@@ -62,8 +62,48 @@ namespace xiui
                 "unlinking after reload restores saved independent visuals without changing bindings or position");
         }
 
+        static auto HeaderVisibility(void) -> void
+        {
+            actionbars_module module;
+            module.ResetDefaults(ui::theme::CreateDefault());
+            constexpr std::array options{actionbars_module::show_number, actionbars_module::show_lock, actionbars_module::show_menu};
+            constexpr int ids[]{5, 4, 2};
+            for (const auto index : std::array<size_t, 2>{0, action_bar_count})
+            {
+                module.SelectConfigView(index);
+                auto& bar = module.bars_[index];
+                bar.state.enabled = true;
+                bar.state.bounds.x = 80; bar.state.bounds.y = index ? 300.0f : 60.0f;
+                module.Layout(index);
+                const std::array controls{module.BarNumberBounds(index), module.LockBounds(index), module.MenuBounds(index)};
+                const actionbars_module::address first{index ? action_surface::crossbar : action_surface::hotbar, 0, 0};
+                const auto cell = module.SlotBounds(first);
+                for (const auto option : options)
+                    Check(*module.Option(option).toggle, "header controls are visible by default");
+                for (unsigned mask = 0; mask < 8; ++mask)
+                {
+                    for (size_t i = 0; i < options.size(); ++i)
+                    {
+                        *module.Option(options[i]).toggle = (mask & (1u << i)) != 0;
+                        module.OnOptionChanged(options[i]);
+                    }
+                    for (size_t i = 0; i < controls.size(); ++i)
+                    {
+                        const auto& at = controls[i];
+                        const auto hit = module.HitTest(at.x + at.width / 2, at.y + at.height / 2);
+                        Check((mask & (1u << i)) ? hit && hit->header == ids[i] : !hit,
+                            "only visible header buttons accept clicks at their original positions");
+                    }
+                    const auto slot = module.SlotBounds(first);
+                    Check(bar.locked && slot.x == cell.x && slot.y == cell.y && module.PaletteBounds(index).width > 0,
+                        "header visibility preserves slot lock, layout and caption");
+                }
+            }
+        }
+
         static auto GlobalCaption(void) -> void
         {
+            HeaderVisibility();
             auto runtime = std::make_unique<hud_runtime>(); auto& module = runtime->actionbars_;
             module.ResetDefaults(ui::theme::CreateDefault());
             runtime->editing_ = true; runtime->config_.basic = false;
@@ -80,16 +120,22 @@ namespace xiui
             Check(!module.global_.heading && !module.bars_[1].heading && module.PaletteBounds(1).width == 0,
                 "Global caption off immediately hides the linked second hotbar caption and hit region");
             Check(module.bars_[0].heading && module.bars_[action_bar_count].heading, "independent hotbars and crossbar retain their captions");
+            *module.Option(actionbars_module::show_lock).toggle = false;
+            module.OnOptionChanged(actionbars_module::show_lock);
+            Check(!module.bars_[1].show_lock && module.bars_[1].show_number && module.bars_[1].show_menu &&
+                module.bars_[0].show_lock && module.bars_[action_bar_count].show_lock, "Global hides only the linked lock icon");
             const auto snapshot = runtime->CaptureSettings();
             auto restored = std::make_unique<hud_runtime>(); auto preferences = restored->CaptureSettings();
             OverlayProfilePreferences(preferences, snapshot.Preferences("")); restored->LoadSettings(preferences);
             Check(restored->actionbars_.use_global_[1] && !restored->actionbars_.global_.heading && !restored->actionbars_.bars_[1].heading,
                 "profile save and reload retain the Global caption setting and second hotbar inheritance");
+            Check(!restored->actionbars_.bars_[1].show_lock && restored->actionbars_.bars_[1].locked,
+                "a hidden lock icon survives profile reload without unlocking the bar");
             module.SelectConfigView(1);
             Check(!module.Option(actionbars_module::heading).available && !*module.Option(actionbars_module::heading).toggle,
                 "disabled linked caption control reflects the effective Global value");
             module.use_global_[1] = false; module.OnOptionChanged(actionbars_module::use_global);
-            Check(module.bars_[1].heading, "unlinking restores the saved independent caption");
+            Check(module.bars_[1].heading && module.bars_[1].show_lock, "unlinking restores the independent caption and lock icon");
             module.use_global_[1] = true; module.OnOptionChanged(actionbars_module::use_global);
             Check(!module.bars_[1].heading, "relinking reapplies the disabled Global caption");
             runtime->SelectConfigModule(&module, actionbars_module::global_view); runtime->config_.section = 1;

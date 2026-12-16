@@ -1,6 +1,6 @@
 # Settings inventory
 
-Generated 2026-11-22. Source: runtime option metadata and shared layout.
+Generated 2026-12-16. Source: runtime option metadata and shared layout.
 Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [empty] preserves paired controls.
 
 ## Player Bar
@@ -1849,7 +1849,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Status placement | [empty]
 - Status icon spacing | Status row spacing
 - Status gap | Status icon theme
-- Status timers | Status tooltips
+- Status opacity | Status timers
+- Status tooltips
 
 ### Status Effects / Split buffs and debuffs
 
@@ -2627,6 +2628,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -2701,6 +2704,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -2775,6 +2780,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -2849,6 +2856,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -2923,6 +2932,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -2997,6 +3008,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -3071,6 +3084,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -3145,6 +3160,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -3219,6 +3236,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -3293,6 +3312,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -3367,6 +3388,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Crossbar label | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -3451,6 +3474,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Crossbar label | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -3535,6 +3560,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Crossbar label | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -3619,6 +3646,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Crossbar label | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -3698,6 +3727,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Action set caption | Action labels
 - Empty slots | Tooltips
+- Bar number | Lock icon
+- Three-dot menu
 
 ### Appearance / Size & Position
 
@@ -4157,8 +4188,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Controller Focus
 
-- Border padding | Corner radius
-- Border thickness | Border color
+- Status effect controls | Border padding
+- Corner radius | Border thickness
+- Border color | [empty]
 - Drop shadow | Shadow color
 - Shadow opacity | Shadow softness
 - Shadow X offset | Shadow Y offset
@@ -4231,7 +4263,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 ### Visibility
 
 - Apply visibility choices | Hide native UI
-- Restore native UI | Border thickness
+- Restore native UI | Corner radius
 - Player Bars | Party List
 - Alliance 1 | Alliance 2
 - Target Box | Cast Bar
@@ -5008,4 +5040,4 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ## Coverage
 
-378 registered modules, 626 distinct pages, 5185 controls across those pages, and 2379 selector/view combinations.
+378 registered modules, 626 distinct pages, 5232 controls across those pages, and 2379 selector/view combinations.

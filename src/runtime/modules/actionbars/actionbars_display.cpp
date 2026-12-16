@@ -168,18 +168,22 @@ namespace xiui
             bounds.y + pad + bank_header + LabelLead(bar) + y[position] * DiamondSpan(bar) / 2, bar.size, bar.size};
     }
 
-    auto actionbars_module::BarNumberBounds(const size_t index) const -> ui::rect
+    auto actionbars_module::HeaderRowBounds(const size_t index, const int row) const -> ui::rect
     {
         const auto& bar = this->bars_[index]; const auto& bounds = bar.state.bounds; const auto pad = Padding(bar, this->container_);
-        if (index == action_bar_count) return {bounds.x + bounds.width / 2 - 11, bounds.y + pad + bank_header + (DiamondHeight(bar) - 58) / 2, 22, 18};
-        return {bounds.x + pad, bounds.y + pad, 22, 18};
+        const float y = bounds.y + pad + row * 20.0f;
+        if (index == action_bar_count) return {bounds.x + bounds.width / 2 - 11, y + bank_header + (DiamondHeight(bar) - 58) / 2, 22, 18};
+        return {bounds.x + pad, y, 22, 18};
     }
+    auto actionbars_module::BarNumberBounds(const size_t index) const -> ui::rect
+    { return this->bars_[index].show_number ? this->HeaderRowBounds(index, 0) : ui::rect{}; }
     auto actionbars_module::LockBounds(const size_t index) const -> ui::rect
-    { const auto number = this->BarNumberBounds(index); return {number.x, number.y + 20, number.width, 18}; }
+    { return this->bars_[index].show_lock ? this->HeaderRowBounds(index, 1) : ui::rect{}; }
     auto actionbars_module::MenuBounds(const size_t index) const -> ui::rect
     {
+        if (!this->bars_[index].show_menu) return {};
+        if (index == action_bar_count) return this->HeaderRowBounds(index, 2);
         const auto& bar = this->bars_[index]; const auto& bounds = bar.state.bounds; const auto pad = Padding(bar, this->container_);
-        if (index == action_bar_count) { const auto number = this->BarNumberBounds(index); return {number.x, number.y + 40, 22, 18}; }
         return {bounds.x + bounds.width - pad - 20, bounds.y + pad + LabelLead(bar) + (std::min(std::max(38.0f, GridHeight(bar)), bar.size) - 18) / 2, 20, 18};
     }
     auto actionbars_module::PaletteBounds(const size_t index) const -> ui::rect
@@ -426,14 +430,21 @@ namespace xiui
         design.IncludeContentBounds(bounds);
         if (bar.background) { auto container = this->container_; container.opacity *= visibility; context.DrawContainer(bounds, container); }
         const bool crossbar = index == action_bar_count;
-        const auto number = this->BarNumberBounds(index), lock = this->LockBounds(index), menu = this->MenuBounds(index);
-        auto numberProfile = profiles[2]; numberProfile.style.alignment = ui::text_alignment::center;
-        const auto numberText = crossbar ? std::string{"C"} : std::to_string(index + 1);
-        if (Contains(number, this->hover_x_, this->hover_y_)) design.FillRoundedRect(number, Alpha(colors.control, 0.5f), 3);
-        context.DrawText(numberText.c_str(), number, number, TintTextProfile(numberProfile, colors.muted));
-        if (Contains(lock, this->hover_x_, this->hover_y_)) design.FillRoundedRect(lock, Alpha(colors.control, 0.5f), 3);
-        DrawLock(design, lock, bar.locked, Contains(lock, this->hover_x_, this->hover_y_) ? colors.text : Alpha(colors.muted, 0.7f));
-        design.DrawIcon({menu.x + 3, menu.y + 2, menu.width - 6, menu.height - 4}, ui::icon_glyph::more, Contains(menu, this->hover_x_, this->hover_y_) ? colors.text : Alpha(colors.muted, 0.55f));
+        if (const auto number = this->BarNumberBounds(index); number.width > 0)
+        {
+            auto numberProfile = profiles[2]; numberProfile.style.alignment = ui::text_alignment::center;
+            const auto numberText = crossbar ? std::string{"C"} : std::to_string(index + 1);
+            if (Contains(number, this->hover_x_, this->hover_y_)) design.FillRoundedRect(number, Alpha(colors.control, 0.5f), 3);
+            context.DrawText(numberText.c_str(), number, number, TintTextProfile(numberProfile, colors.muted));
+        }
+        if (const auto lock = this->LockBounds(index); lock.width > 0)
+        {
+            const bool hovered = Contains(lock, this->hover_x_, this->hover_y_);
+            if (hovered) design.FillRoundedRect(lock, Alpha(colors.control, 0.5f), 3);
+            DrawLock(design, lock, bar.locked, hovered ? colors.text : Alpha(colors.muted, 0.7f));
+        }
+        if (const auto menu = this->MenuBounds(index); menu.width > 0)
+            design.DrawIcon({menu.x + 3, menu.y + 2, menu.width - 6, menu.height - 4}, ui::icon_glyph::more, Contains(menu, this->hover_x_, this->hover_y_) ? colors.text : Alpha(colors.muted, 0.55f));
         const auto paletteBounds = this->PaletteBounds(index);
         if (paletteBounds.width > 0)
         {

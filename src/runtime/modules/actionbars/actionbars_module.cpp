@@ -188,6 +188,9 @@ namespace xiui
             bar.state.bounds = settings.ReadRect(("layout." + std::string{bar_ids[index]}).c_str(), bar.state.bounds);
             for (auto [key, value] : {std::pair{"enabled", &bar.state.enabled}, {"locked", &bar.locked}, {"heading", &bar.heading}, {"labels", &bar.labels}, {"bindings", &bar.bindings}, {"resources", &bar.resources}, {"cooldowns", &bar.cooldowns}, {"empty", &bar.empty}, {"background", &bar.background}, {"tooltips", &bar.tooltips}})
                 *value = settings.ReadBool(section.c_str(), key, *value);
+            bar.show_number = settings.ReadBool(section.c_str(), "show_number", true);
+            bar.show_lock = settings.ReadBool(section.c_str(), "show_lock", true);
+            bar.show_menu = settings.ReadBool(section.c_str(), "show_menu", true);
             const auto number = [&](const char* key, float value, float minimum, float maximum) { const auto result = settings.ReadFloat(section.c_str(), key, value); return std::clamp(std::isfinite(result) ? result : value, minimum, maximum); };
             bar.columns = std::round(number("columns", bar.columns, 1, 12)); bar.slots = std::round(number("slots", bar.slots, 1, 12));
             bar.size = number("icon_size", bar.size, 16, 72); bar.gap = number("spacing", bar.gap, 0, 32);
@@ -332,6 +335,9 @@ namespace xiui
             settings.WriteRect(("layout." + std::string{bar_ids[index]}).c_str(), bar.state.bounds);
             for (auto [key, value] : {std::pair{"enabled", bar.state.enabled}, {"locked", bar.locked}, {"heading", bar.heading}, {"labels", bar.labels}, {"bindings", bar.bindings}, {"resources", bar.resources}, {"cooldowns", bar.cooldowns}, {"empty", bar.empty}, {"background", bar.background}, {"tooltips", bar.tooltips}})
                 settings.WriteBool(section.c_str(), key, value);
+            settings.WriteBool(section.c_str(), "show_number", bar.show_number);
+            settings.WriteBool(section.c_str(), "show_lock", bar.show_lock);
+            settings.WriteBool(section.c_str(), "show_menu", bar.show_menu);
             for (auto [key, value] : {std::pair{"columns", bar.columns}, {"slots", bar.slots}, {"icon_size", bar.size}, {"spacing", bar.gap}}) settings.WriteFloat(section.c_str(), key, value);
             const auto slotSection = section + ".slots"; const auto& style = bar.style;
             settings.WriteInt(slotSection.c_str(), "frame_version", 1);
@@ -525,6 +531,12 @@ namespace xiui
         case empty: return module_option::Toggle("Empty slots", "Keep unassigned slots visible. Unlocked bars always show assignment targets.", &bar.empty);
         case background: return module_option::Toggle("Container background", "Use the shared native game window.", &bar.background);
         case tooltips: return module_option::Toggle("Tooltips", "Show action, target, resource and availability details on hover or focus.", &bar.tooltips);
+        case show_number:
+            if (this->view_ == action_bar_count)
+                return module_option::Toggle("Crossbar label", "Show the C button that opens crossbar options.", &bar.show_number);
+            return module_option::Toggle("Bar number", "Show the bar number. Click it for options or right-click to change the bar shape.", &bar.show_number);
+        case show_lock: return module_option::Toggle("Lock icon", "Show the lock button. Hiding it keeps the current slot lock setting.", &bar.show_lock);
+        case show_menu: return module_option::Toggle("Three-dot menu", "Show the three-dot button that opens bar options.", &bar.show_menu);
         case opacity: return module_option::Slider("Background opacity", "Opacity shared by action-bar containers.", &this->container_.opacity, 0.1f, 1, 0.05f).Ordered(300, true);
         case padding: return module_option::Slider("Padding", "Space inside action-bar containers.", &this->container_.padding, 0, 24, 1).Ordered(301);
         case bank: return controllerOnly(module_option::Element("Edited bank", "Choose which trigger bank the editor and storage controls modify.", &this->selected_bank_, bank_names, action_crossbar_banks));
@@ -1164,7 +1176,13 @@ namespace xiui
         if (this->dialog_ == dialog::palette_dropdown || this->dialog_ == dialog::slot_menu || this->dialog_ == dialog::bar_menu)
         {
             const auto index = this->selected_.surface == action_surface::crossbar ? action_bar_count : this->selected_.bar;
-            const auto bounds = this->dialog_ == dialog::slot_menu ? this->SlotBounds(this->selected_) : this->dialog_ == dialog::bar_menu ? this->MenuBounds(index) : this->PaletteBounds(index);
+            auto bounds = this->dialog_ == dialog::slot_menu ? this->SlotBounds(this->selected_) : this->dialog_ == dialog::bar_menu ? this->MenuBounds(index) : this->PaletteBounds(index);
+            if (this->dialog_ == dialog::bar_menu && bounds.width <= 0)
+            {
+                bounds = this->BarNumberBounds(index);
+                if (bounds.width <= 0) bounds = this->LockBounds(index);
+                if (bounds.width <= 0) bounds = this->PaletteBounds(index);
+            }
             const auto count = this->store_ ? this->store_->Palettes(this->selected_.surface, this->selected_.bar).size() : 0;
             const bool popup = this->dialog_ != dialog::palette_dropdown;
             const auto rows = this->dialog_ == dialog::bar_menu ? (index == action_bar_count ? 5 : 6) : index == action_bar_count ? 4 : 6;

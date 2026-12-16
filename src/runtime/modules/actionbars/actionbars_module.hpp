@@ -41,6 +41,7 @@ namespace xiui
         int label_position{}; // 0 below icons, 1 above
         std::array<module_text_profile, 7> text{};
         bool locked{true}, heading{true}, labels{}, bindings{true}, resources{true}, cooldowns{true};
+        bool show_number{true}, show_lock{true}, show_menu{true};
         bool empty{true}, background{}, tooltips{true};
         actionbar_slot_style style{};
         std::array<actionbar_binding, action_bar_slots> keys{};
@@ -150,7 +151,7 @@ namespace xiui
         friend struct actionbars_ui_test;
 #endif
         enum option : size_t { enabled, locked, edit, palettes, import, scope, pet_aware, columns, slots, size, gap,
-            heading, labels, bindings, resources, cooldowns, empty, background, tooltips, opacity, padding,
+            heading, labels, bindings, resources, cooldowns, empty, background, tooltips, show_number, show_lock, show_menu, opacity, padding,
             bank, setup, crossbar_enabled, native_replace, expanded, double_tap, palette_cycle, inactive,
             prompts, prompt_theme, double_window, native_keys, selected_text, bar_selector, shape,
             slot_frame, slot_radius, slot_border_width, slot_icon_inset, slot_icon_opacity, slot_shadow, slot_sheen,
@@ -332,6 +333,7 @@ namespace xiui
         auto SlotBounds(const address&) const -> ui::rect;
         auto ScreenSlotBounds(const address& value) const -> ui::rect
         { return this->bars_[value.surface == action_surface::crossbar ? action_bar_count : value.bar].state.transform.Map(this->SlotBounds(value)); }
+        auto HeaderRowBounds(size_t index, int row) const -> ui::rect;
         auto BarNumberBounds(size_t) const -> ui::rect;
         auto LockBounds(size_t) const -> ui::rect;
         auto MenuBounds(size_t) const -> ui::rect;
