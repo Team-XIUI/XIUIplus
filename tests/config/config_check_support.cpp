@@ -1,5 +1,6 @@
 #include "support/config_input_fixture.hpp"
 #include "ui/rounded_rect.hpp"
+#include "modules/target/xiv1_cast_chrome.hpp"
 
 namespace xiui::config_checks
 {
@@ -279,15 +280,28 @@ namespace xiui::config_checks
         struct cleanup { std::filesystem::path path; ~cleanup() { std::error_code ignored; std::filesystem::remove(path, ignored); } } cleanupFile{path};
         const settings_store store{path.string()};
         style.corner_radius = 13; style.bookends = true; style.animation_speed = 17; style.sheen_speed = 0.4f;
-        for (const int appearanceValue : {ui::meter_style::window_theme, ui::meter_style::modern})
+        for (const int appearanceValue : {ui::meter_style::window_theme, ui::meter_style::modern, ui::meter_style::xi, ui::meter_style::xiv1})
         {
             style.appearance = appearanceValue;
             SaveMeterStyle(store, "meter.test", style);
+            store.WriteInt("meter", "appearance", appearanceValue);
             if (!check(store.Flush(), "bar preferences save")) return false;
+            ui::design_system design;
+            design.SetThemePath(path.string().c_str());
+            if (!check(design.GetTheme().meter.appearance == appearanceValue, "theme files preserve all four bar styles")) return false;
+            for (const int global : {ui::native_appearance, ui::xiv1_appearance})
+            {
+                design.SetAppearanceTheme(global);
+                const auto fill = TargetCastFill(design, style);
+                const bool copper = appearanceValue == ui::meter_style::xiv1 ||
+                    (appearanceValue == ui::meter_style::window_theme && global == ui::xiv1_appearance);
+                if (!check(fill.bottom == (copper ? 0xFFB98370 : design.GetTheme().colors.accent),
+                    "default cast fill follows the bar artwork independently of the cast layout")) return false;
+            }
             const auto restored = LoadMeterStyle(settings_store{path.string()}, "meter.test", theme.meter);
             if (!check(restored.appearance == appearanceValue && restored.bookends && !restored.themed_bookends && restored.corner_radius == 13 &&
                 restored.animation_speed == 17 && restored.sheen_speed == 0.4f,
-                "both bar styles preserve custom modern geometry and animation settings across reloads")) return false;
+                "all bar styles preserve custom modern geometry and animation settings across reloads")) return false;
         }
         store.WriteInt("legacy", "style_version", 4); store.WriteFloat("legacy", "corner_radius", 13);
         const auto legacy = LoadMeterStyle(store, "legacy", theme.meter);

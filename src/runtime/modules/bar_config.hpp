@@ -11,7 +11,7 @@ namespace xiui
         static constexpr module_config_section sections[]{
             {"General", "Visibility and information shown by this module.", "general"},
             {"Layout", "Bar width and height, placement and container layout.", "layout"},
-            {"Bar Style", "Window theme or Modern bars, shape and bookends.", "bar-style"},
+            {"Bar Style", "Choose the default, Modern, XI or XIV 1.0 bar style and adjust its shape and bookends.", "bar-style"},
             {"Animation", "Smooth resource changes and animated highlights.", "animation"},
             {"Effects", "Bar shadows, outer glow and fill glow.", "effects"},
             {"Colors", "Resource fills, track colors and bar effects.", "colors"},

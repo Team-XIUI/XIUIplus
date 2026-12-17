@@ -13,9 +13,10 @@ namespace xiui::ui
     { return {row.x, row.y + 1, row.width, Xiv1ResourceHeight(index)}; }
 
     // XIV 1.0 HP/MP fills replace each color still at the shared XIUI+ default; customized colors stay.
-    inline auto Xiv1ResourceFill(const size_t index, D3DCOLOR& top, D3DCOLOR& bottom) -> void
+    inline auto ApplyResourceFillStyle(const design_system& design, const meter_style& style, const size_t index,
+        D3DCOLOR& top, D3DCOLOR& bottom) -> void
     {
-        if (index > 1) return;
+        if (index > 1 || !style.UsesXiv1(design.IsXiv1Theme(style_part::meters))) return;
         constexpr D3DCOLOR defaultTop[]{0xFF723638, 0xFF556438}, defaultBottom[]{0xFFFF797D, 0xFFBFE07D};
         constexpr D3DCOLOR themeTop[]{0xFFD8C1B6, 0xFFD5DDB0}, themeBottom[]{0xFFBC7160, 0xFF9FAE58};
         if (top == defaultTop[index]) top = themeTop[index];

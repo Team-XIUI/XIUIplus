@@ -1,6 +1,7 @@
 #include "localization/localization.hpp"
 #include "ashita_compat.hpp"
 #include "target_module.hpp"
+#include "xiv1_cast_chrome.hpp"
 #include "native_target.hpp"
 #include "modules/bar_config.hpp"
 #include "chat/chat_encoding.hpp"
@@ -229,7 +230,7 @@ namespace xiui
     {
         static constexpr module_config_section sections[]{
             {"General", "Visibility and information shown by this module.", "general"}, {"Layout", "Bar width and placement.", "layout"},
-            {"Bar Style", "Window theme or Modern bars, shape and bookends.", "bar-style"}, {"Animation", "Resource change animation.", "animation"},
+            {"Bar Style", "Choose the default, Modern, XI or XIV 1.0 bar style and adjust its shape and bookends.", "bar-style"}, {"Animation", "Resource change animation.", "animation"},
             {"Effects", "Bar shadows and glow.", "effects"}, {"Colors", "Resource fills and bar effects.", "colors"},
             {"Text", "Choose a text element and edit its style, effects and offsets.", "text"}, {"Attack Timing", "Observed attack timing.", "attack-timing"},
             {"Status Effects", "Native icons, countdowns, placement and effect details.", "status-effects"},
@@ -528,13 +529,13 @@ namespace xiui
         if (const auto statusHeight = ui::StatusStripHeight(layout, statusSettings); statusHeight > 0) bottom += statusHeight + 2;
         if (recipient && options.cast && view.cast.Active(now))
         {
-            auto castStyle = !recipient && this->settings_.display.custom_cast_meter ? this->settings_.display.cast_meter : meterStyle;
-            castStyle.height = recipient ? options.cast_height : this->settings_.display.cast_height;
-            const ui::rect cast{panel.x + 7, bottom + (recipient ? 3 : this->settings_.display.cast_spacing), panel.width - 14, castStyle.height + 2};
-            const auto color = context.Design().GetTheme().colors.accent;
-            context.DrawBar(cast, view.cast.Ratio(now), !recipient && this->settings_.display.custom_cast_fill ? this->settings_.display.cast_top : MeterGradientTop(color),
-                !recipient && this->settings_.display.custom_cast_fill ? this->settings_.display.cast_bottom : color, 0, castStyle);
-            auto text = recipient ? profiles[3] : this->settings_.display.cast_text; text.style.alignment = ui::text_alignment::center;
+            auto castStyle = meterStyle;
+            castStyle.height = options.cast_height;
+            const ui::rect cast{panel.x + 7, bottom + 3, panel.width - 14, castStyle.height + 2};
+            const auto fill = TargetCastFill(context.Design(), castStyle);
+            context.DrawBar(cast, view.cast.Ratio(now), fill.top, fill.bottom, 0, castStyle);
+            auto text = profiles[3];
+            text.style.alignment = ui::text_alignment::center;
             const ui::rect line{cast.x, cast.y + cast.height + 2, cast.width, std::max(16.0f, context.Design().TextHeight(text.style))};
             context.DrawText(view.cast.interrupted ? i18n::Text("Interrupted") : view.cast.name.c_str(), line, line, text);
             bottom = line.y + line.height + 2;
@@ -624,14 +625,13 @@ namespace xiui
         const auto& options = this->settings_.display;
         auto style = options.custom_cast_meter ? options.cast_meter : this->settings_.hp_style;
         style.height = options.cast_height;
-        const auto color = context.Design().GetTheme().colors.accent;
+        const auto fill = options.custom_cast_fill ? cast_bar_fill{options.cast_top, options.cast_bottom} : TargetCastFill(context.Design(), style);
+        const float progress = cast.Active(now) ? cast.Ratio(now) : 0.6f;
         if (context.Design().IsXiv1Theme(ui::style_part::target_cast))
         {
             style.height = std::clamp(options.cast_height, 2.0f, 6.0f);
             const ui::rect track{bounds.x, bounds.y + bounds.height - style.height - 2, bounds.width, style.height + 2};
-            context.DrawBar(track, cast.Active(now) ? cast.Ratio(now) : .6f,
-                options.custom_cast_fill ? options.cast_top : 0xFFEDCAB5,
-                options.custom_cast_fill ? options.cast_bottom : 0xFFB98370, 0, style);
+            context.DrawBar(track, progress, fill.top, fill.bottom, 0, style);
             auto text = cast.interrupted ? TintTextProfile(options.cast_text, 0xFFFF8888) : options.cast_text;
             if (context.Design().IsXiv1Theme(ui::style_part::text)) text.style.font = text.style.ThemeFont(ui::xiv1_italic_font);
             text.style.alignment = ui::text_alignment::left;
@@ -648,8 +648,7 @@ namespace xiui
             context.DrawText(fitted.c_str(), label, label, text);
             return;
         }
-        context.DrawBar(bounds, cast.Active(now) ? cast.Ratio(now) : 0.6f,
-            options.custom_cast_fill ? options.cast_top : MeterGradientTop(color), options.custom_cast_fill ? options.cast_bottom : color, 0, style);
+        context.DrawBar(bounds, progress, fill.top, fill.bottom, 0, style);
         auto text = options.cast_text;
         text.style.alignment = ui::text_alignment::center;
         const float height = std::max(bounds.height, context.Design().TextHeight(text.style));

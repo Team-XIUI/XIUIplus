@@ -6,6 +6,20 @@
 
 namespace xiui
 {
+    struct cast_bar_fill { D3DCOLOR top, bottom; };
+
+    inline auto DefaultCastFill(const ui::design_system& design, const ui::meter_style& meter, cast_bar_fill fallback) -> cast_bar_fill
+    {
+        if (meter.UsesXiv1(design.IsXiv1Theme(ui::style_part::meters))) return {0xFFEDCAB5, 0xFFB98370};
+        return fallback;
+    }
+
+    inline auto TargetCastFill(const ui::design_system& design, const ui::meter_style& meter) -> cast_bar_fill
+    {
+        const auto accent = design.GetTheme().colors.accent;
+        return DefaultCastFill(design, meter, {MeterGradientTop(accent), accent});
+    }
+
     inline auto DrawXiv1Cast(const module_render_context& context, const ui::rect& bounds, const char* name,
         float ratio, D3DCOLOR top, D3DCOLOR bottom, ui::meter_style meter, module_text_profile text,
         const ui::game_icon_view& icon = {}) -> void
@@ -22,7 +36,7 @@ namespace xiui
             std::max(0.0f, bounds.width - size - 25), design.TextHeight(text.style)};
         const auto fitted = ui::FitText(design, name, label.width, design.ResolveHudText(text.style));
         context.DrawText(fitted.c_str(), label, label, text);
-        meter.height = 6; meter.bookends = true;
+        meter.height = 6;
         const ui::rect track{bounds.x + 27, bounds.y + size - 7, std::max(1.0f, bounds.width - 27), 8};
         context.DrawBar(track, ratio, top, bottom, 0, meter);
     }

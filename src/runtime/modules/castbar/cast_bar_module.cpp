@@ -125,6 +125,10 @@ namespace xiui
         const ui::rect row{bounds.x, bounds.y + 4, bounds.width, std::max(18.0f, this->meter_.height) + 2};
         auto nameText = interrupted ? TintTextProfile(this->text_[0], this->interrupted_) : this->text_[0];
         auto progressText = interrupted ? TintTextProfile(this->text_[1], this->interrupted_) : this->text_[1];
+        auto fill = DefaultCastFill(context.Design(), this->meter_, {default_top, default_bottom});
+        if (this->top_ != default_top) fill.top = this->top_;
+        if (this->bottom_ != default_bottom) fill.bottom = this->bottom_;
+        if (interrupted) fill = {this->interrupted_, this->interrupted_};
         if (context.Design().IsXiv1Theme(ui::style_part::cast))
         {
             ui::game_icon_view icon;
@@ -133,7 +137,7 @@ namespace xiui
             this->state_.bounds.height = this->state_.minimum_height = 56;
             const ui::rect frame{bounds.x, bounds.y + 2, bounds.width, 52};
             DrawXiv1Cast(context, frame, this->show_name_ || interrupted ? name : "", progress,
-                interrupted ? this->interrupted_ : 0xFFEDCAB5, interrupted ? this->interrupted_ : 0xFFB98370, this->meter_, nameText, icon);
+                fill.top, fill.bottom, this->meter_, nameText, icon);
             if (this->show_percent_)
             {
                 progressText.style.scale *= .8f;
@@ -143,7 +147,7 @@ namespace xiui
             return;
         }
         context.DrawMeter(row, this->show_name_ || interrupted ? name : "", percentage, progress,
-            interrupted ? this->interrupted_ : this->top_, interrupted ? this->interrupted_ : this->bottom_, this->meter_, this->animation_, true,
+            fill.top, fill.bottom, this->meter_, this->animation_, true,
             &nameText, &progressText, ui::meter_text_anchor::bottom);
     }
 }

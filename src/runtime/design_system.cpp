@@ -437,7 +437,8 @@ namespace xiui::ui
         loadPanel("panel.config", loaded.config_panel);
 
         const int meterStyleVersion = static_cast<int>(read_float(document, "meter", "style_version", 0.0f));
-        loaded.meter.appearance = static_cast<int>(std::clamp(read_float(document, "meter", "appearance", static_cast<float>(loaded.meter.appearance)), 0.0f, 1.0f));
+        const float artwork = read_float(document, "meter", "appearance", static_cast<float>(loaded.meter.appearance));
+        loaded.meter.appearance = static_cast<int>(std::clamp(artwork, static_cast<float>(meter_style::window_theme), static_cast<float>(meter_style::xiv1)));
         const D3DCOLOR legacyTrack = read_color(document, "meter", "track", loaded.meter.track_bottom);
         loaded.meter.track_top = read_color(document, "meter", "track_top", legacyTrack);
         loaded.meter.track_bottom = read_color(document, "meter", "track_bottom", legacyTrack);

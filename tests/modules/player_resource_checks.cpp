@@ -26,14 +26,28 @@ namespace xiui
         using namespace xiui;
         try
         {
-            D3DCOLOR top = 0xFF723638, bottom = 0xFFFF797D; ui::Xiv1ResourceFill(0, top, bottom);
-            Check(top == 0xFFD8C1B6 && bottom == 0xFFBC7160, "XIV 1.0 replaces default HP fills with its palette");
-            top = 0xFF102030; bottom = 0xFFFF797D; ui::Xiv1ResourceFill(0, top, bottom);
+            ui::design_system design;
+            ui::meter_style bar;
+            bar.appearance = ui::meter_style::xiv1;
+            D3DCOLOR top = 0xFF723638, bottom = 0xFFFF797D; ui::ApplyResourceFillStyle(design, bar, 0, top, bottom);
+            Check(top == 0xFFD8C1B6 && bottom == 0xFFBC7160, "XIV 1.0 bar artwork uses its HP palette on an XI HUD");
+            top = 0xFF102030; bottom = 0xFFFF797D; ui::ApplyResourceFillStyle(design, bar, 0, top, bottom);
             Check(top == 0xFF102030 && bottom == 0xFFBC7160, "customized HP Fill top survives the XIV 1.0 palette");
-            top = 0xFF556438; bottom = 0xFF405060; ui::Xiv1ResourceFill(1, top, bottom);
+            top = 0xFF556438; bottom = 0xFF405060; ui::ApplyResourceFillStyle(design, bar, 1, top, bottom);
             Check(top == 0xFFD5DDB0 && bottom == 0xFF405060, "customized MP Fill bottom survives the XIV 1.0 palette");
-            top = 0xFF723638; bottom = 0xFFFF797D; ui::Xiv1ResourceFill(2, top, bottom);
+            top = 0xFF723638; bottom = 0xFFFF797D; ui::ApplyResourceFillStyle(design, bar, 2, top, bottom);
             Check(top == 0xFF723638 && bottom == 0xFFFF797D, "TP fills are not replaced by the HP/MP palette");
+            design.SetAppearanceTheme(ui::xiv1_appearance);
+            for (const int appearance : {ui::meter_style::xi, ui::meter_style::modern})
+            {
+                bar.appearance = appearance;
+                ui::ApplyResourceFillStyle(design, bar, 0, top, bottom);
+                Check(top == 0xFF723638 && bottom == 0xFFFF797D, "XI and Modern bars keep their fills on an XIV HUD");
+            }
+            bar.appearance = ui::meter_style::window_theme;
+            ui::ApplyResourceFillStyle(design, bar, 0, top, bottom);
+            Check(top == 0xFFD8C1B6 && bottom == 0xFFBC7160, "Theme default restores the HUD bar palette");
+            design.SetAppearanceTheme(ui::native_appearance);
             player_module defaults;
             defaults.Load(settings_store::FromIniText("[player]\nhp_display=4\nmp_display=4\n"));
             Check(defaults.Settings().hp_display == 0 && defaults.Settings().mp_display == 0,
@@ -204,7 +218,7 @@ namespace xiui
                 "custom flash affects ready colors while preserving alpha and stops below readiness");
 
             hud_snapshot snapshot{}; snapshot.hp = 250; snapshot.hp_max = 1000; snapshot.mp = 60; snapshot.mp_max = 100; snapshot.tp = 1500;
-            ui::design_system design; const module_render_context context{design};
+            const module_render_context context{design};
             const auto savedHP = loaded.hp_color, savedText = loaded.value_text.style.top_color;
             restored.Render(snapshot, context);
             const auto originalHeight = restored.State().minimum_height;

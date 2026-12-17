@@ -606,7 +606,7 @@ namespace xiui
             {"Layout", "Resource layout, selected bar width and height, positions and offsets.", "layout"},
             {"Job Icons", "Icon visibility, size, anchoring and offsets. Job text is under Text > Jobs.", "job-icons"},
             {"Resources", "Choose HP, MP, TP and cast information to display.", "resources"},
-            {"Bar Style", "Choose a bar, then adjust its theme, shape and bookends.", "bar-style"},
+            {"Bar Style", "Choose the default, Modern, XI or XIV 1.0 bar style and adjust its shape and bookends.", "bar-style"},
             {"Animation", "Smooth fill changes and animated sheen for the selected bar.", "animation"},
             {"Bar Effects", "Shadows and glows for the selected bar.", "bar-effects"},
             {"Colors", "Resource fills, state colors and bar tints.", "colors"},
@@ -1458,7 +1458,7 @@ namespace xiui
             }
             auto fill = this->fills_[index];
             auto fillTop = this->fill_tops_[index];
-            if (this->xiv1_theme_) ui::Xiv1ResourceFill(index, fillTop, fill);
+            ui::ApplyResourceFillStyle(design, this->meters_[index], index, fillTop, fill);
             if (member.distance_known && member.distance > 20.8f)
             {
                 const auto alpha = static_cast<uint32_t>(member.distance > 50 ? 115 : 178);

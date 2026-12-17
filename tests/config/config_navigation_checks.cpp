@@ -707,6 +707,38 @@ namespace xiui
     auto config_input_test::AllBarsScope(void) -> bool
     {
         hud_runtime runtime; runtime.editing_ = true; runtime.config_.bounds = {40, 40, 1100, 600};
+        const auto checkStyles = [](hud_module& module, size_t expected = 1) {
+            size_t found{};
+            for (size_t section = 0; section < module.ConfigSections().size(); ++section)
+                for (size_t index = 0; index < module.ContentOptionCount(); ++index)
+                {
+                    if (!module.ConfigSectionContains(section, index)) continue;
+                    const auto option = module.Option(index);
+                    if (!option.visible || !option.label || std::string_view{option.label} != "Bar style") continue;
+                    if (!check(option.available && option.kind == module_option_kind::dropdown && option.choice_count == 4 &&
+                        std::string_view{option.choices[ui::meter_style::xiv1]} == "XIV 1.0 Theme", module.Id())) return false;
+                    ++found;
+                }
+            return check(found == expected, module.DisplayName());
+        };
+        for (auto* module : std::array<hud_module*, 8>{&runtime.cast_bar_, &runtime.cast_cost_, &runtime.enemy_list_,
+            &runtime.experience_, &runtime.fishing_, &runtime.phantom_roll_, &runtime.recast_, &runtime.pet_target_})
+            if (!checkStyles(*module)) return false;
+        for (size_t view = 0; view < runtime.pet_.ConfigViews().size(); ++view)
+        {
+            runtime.pet_.SelectConfigView(view);
+            if (!checkStyles(runtime.pet_)) return false;
+        }
+        auto& target = runtime.target_.Settings();
+        if (!checkStyles(runtime.target_)) return false;
+        target.display.custom_cast_meter = true;
+        if (!checkStyles(runtime.target_, 2)) return false;
+        target.recipient.follow_meter = target.subtarget.follow_meter = false;
+        for (size_t view : {1u, 2u, 3u})
+        {
+            runtime.target_.SelectConfigView(view);
+            if (!checkStyles(runtime.target_)) return false;
+        }
         const auto snapshot = [](const auto& styles) {
             auto store = settings_store::FromIniText("");
             for (size_t i = 0; i < styles.size(); ++i) SaveMeterStyle(store, ("meter." + std::to_string(i)).c_str(), styles[i]);
@@ -758,10 +790,38 @@ namespace xiui
             if (!check(edit(2), "shared Bookends applies to each bar's current appearance without copying styles")) return false;
             *module->Option(start).choice = ui::meter_style::window_theme; for (auto& style : expected) style.appearance = ui::meter_style::window_theme;
             if (!check(edit(0), "shared appearance changes preserve independent bar geometry and effects")) return false;
+            runtime.design_system_.SetAppearanceTheme(ui::native_appearance);
+            runtime.config_.focus.region = config_controller_region::options;
+            const auto options = runtime.ControllerConfigItems(config_controller_region::options);
+            const auto bar = std::find_if(options.begin(), options.end(), [&](const auto& item) { return item.index == start; });
+            if (!check(bar != options.end() && module->Option(start).kind == module_option_kind::dropdown,
+                "Bar style is a dropdown on Player, Party and both Alliance lists")) return false;
+            const D3DVIEWPORT8 viewport{0, 0, 1600, 900, 0, 1};
+            const auto pointAt = [&](const ui::rect& bounds) {
+                runtime.mouse_x_ = static_cast<int>(bounds.x + bounds.width / 2);
+                runtime.mouse_y_ = static_cast<int>(bounds.y + bounds.height / 2);
+            };
+            pointAt(ui::config_layout::ChoiceButton(bar->bounds));
+            const auto& dropdown = runtime.config_.choice_input;
+            if (!check(runtime.ProcessConfigClick(viewport) && dropdown.Opened() && dropdown.VisibleCount() == 4 &&
+                std::string_view{dropdown.Option().choices[ui::meter_style::xiv1]} == "XIV 1.0 Theme",
+                "XI exposes all four artwork choices together")) return false;
+            pointAt(dropdown.Row(ui::meter_style::xiv1, runtime.ChoiceViewport(viewport)));
+            for (auto& style : expected) style.appearance = ui::meter_style::xiv1;
+            if (!check(runtime.ProcessChoiceClick(viewport) && !dropdown.Opened() && actual() == snapshot(expected) &&
+                !runtime.design_system_.IsXiv1Theme(), "selecting XIV artwork updates all bars without changing the XI theme")) return false;
+            *module->Option(scope).choice = 1;
+            runtime.config_.focus.id = bar->id;
+            if (!check(runtime.ActivateControllerConfigItem(*bar, controller_action::confirm, false) && dropdown.Opened(),
+                "controller opens the same bar style list")) return false;
+            runtime.HandleControllerConfig(controller_action::up, false);
+            runtime.HandleControllerConfig(controller_action::confirm, false);
+            expected[0].appearance = ui::meter_style::xi;
+            if (!check(!dropdown.Opened() && actual() == snapshot(expected), "controller changes only the individual bar back to XI")) return false;
             if (party != nullptr && !check(party->bar_widths_ == std::array<float,4>{170,120,60,140} && party->bar_positions_ == std::array<int,4>{0,1,2,3} &&
                 party->bar_offsets_x_ == std::array<float,4>{1,2,3,4} && party->bar_offsets_y_ == std::array<float,4>{-1,-2,-3,-4},
                 "All bars selection and style edits preserve independent Party widths, positions and offsets")) return false;
-            *module->Option(scope).choice = 1; *module->Option(start + 1).slider = 27; module->OnOptionChanged(start + 1); expected[0].height = 27;
+            *module->Option(start + 1).slider = 27; module->OnOptionChanged(start + 1); expected[0].height = 27;
             if (!check(actual() == snapshot(expected), "returning to an individual bar retains independent edits")) return false;
         }
         return true;

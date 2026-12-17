@@ -297,7 +297,12 @@ namespace xiui
     {
         constexpr static const char* appearances[]{"Theme default", "Modern", "XI Theme", "XIV 1.0 Theme"};
         if (index == 0)
-            return module_option::Choice("Bar style", "Follow global Bar artwork or choose a style for this bar.", &style.appearance, appearances, std::size(appearances), module_option_group::appearance).Ordered(50);
+        {
+            auto option = module_option::Dropdown("Bar style", "Use the default bar artwork or choose Modern, XI or XIV 1.0 independently of the window theme.",
+                &style.appearance, appearances, std::size(appearances));
+            option.group = module_option_group::appearance;
+            return option.Ordered(50);
+        }
         if (index == 1)
             return module_option::Slider("Bar height", "Bar track thickness in pixels; text keeps its own size.", &style.height, 1.0f, 80.0f, 1.0f, module_option_group::appearance).Ordered(101);
         const auto modern = [&style](module_option option) {

@@ -34,7 +34,8 @@ namespace xiui
         module_state state_{true, {-1, -1, 440, 52}, 160, 32};
         player_cast_source* source_{};
         bool show_name_{true}, show_percent_{true}, show_items_{true}, show_interrupted_{true};
-        D3DCOLOR top_{0xFF3798CE}, bottom_{0xFF78C5EE}, interrupted_{0xFFFF8C8C};
+        static constexpr D3DCOLOR default_top = 0xFF3798CE, default_bottom = 0xFF78C5EE;
+        D3DCOLOR top_{default_top}, bottom_{default_bottom}, interrupted_{0xFFFF8C8C};
         ui::meter_style meter_{ui::theme::CreateDefault().meter};
         std::array<module_text_profile, 2> text_{};
         int selected_text_{}, selected_job_{};

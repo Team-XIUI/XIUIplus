@@ -564,7 +564,8 @@ namespace xiui
         const auto tpValue = this->settings_.show_values ? std::to_string(snapshot.tp) : std::string{};
         auto hpTop = this->settings_.hp_color_top, hpBottom = this->settings_.hp_color;
         auto mpTop = this->settings_.mp_color_top, mpBottom = this->settings_.mp_color;
-        if (xiv1) { ui::Xiv1ResourceFill(0, hpTop, hpBottom); ui::Xiv1ResourceFill(1, mpTop, mpBottom); }
+        ui::ApplyResourceFillStyle(context.Design(), hpStyle, 0, hpTop, hpBottom);
+        ui::ApplyResourceFillStyle(context.Design(), mpStyle, 1, mpTop, mpBottom);
         const bool hpKnown = hp.maximum != 0 || (this->source_ != nullptr && this->source_->Available());
         auto hpText = hpKnown ? TintTextProfile(this->settings_.value_text, ui::HPValueColor(hp.percent)) : this->settings_.value_text;
         const auto hpState = hp.maximum != 0 ? PlayerHPState(hp.current, hp.maximum, this->settings_.hp_warning, this->settings_.hp_critical) :
