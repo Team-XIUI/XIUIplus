@@ -24,6 +24,33 @@ namespace xiui
             const auto theme = ui::theme::CreateDefault();
             buffs.ApplyTextDefaults(theme); debuffs.ApplyTextDefaults(theme);
             const auto positive = buffs.Effects(), negative = debuffs.Effects();
+            {
+                status_effects_module together, separate{true};
+                together.SetSource(&source); separate.SetSource(&source); separate.SetBuffsModule(&together);
+                const auto prefs = status_effects_module::preference_options_start;
+                *together.Option(prefs + 1).toggle = true;
+                *together.Option(prefs + 2).toggle = false;
+                *together.Option(prefs + 3).toggle = true;
+                *together.Option(prefs + 4).toggle = true;
+                *together.Option(prefs + 5).toggle = true;
+                auto saved = settings_store::FromIniText("");
+                together.Save(saved); together.Load(saved);
+                const auto all = together.Effects();
+                if (!Check(all.count == 6 && all.entries[1].id == 2 && all.entries[5].id == 33 && !separate.PreviewVisible() &&
+                    !separate.BeginControllerBrowse() && together.BeginControllerBrowse() && together.MoveControllerBrowseHorizontal(1) &&
+                    together.ControllerEffect() == 2, "combined effects keep native order and a single browse target")) return false;
+                if (!Check(together.settings_.tooltips && !together.FocusTooltips() && together.tooltips_above_ &&
+                    ui::StatusTooltipTop({20, 200, 80, 90}, {0, 0, 640, 480}, 60, true) == 132 &&
+                    ui::StatusTooltipTop({20, 5, 80, 90}, {0, 0, 640, 480}, 60, true) == 103,
+                    "mouse details and above-group placement work independently of focus tooltips")) return false;
+                if (!Check(ui::StatusTimerText({33, 0, 0, now + 5400000}, now, together.settings_) == "90:00" &&
+                    ui::StatusTimerText(all.entries[1], now, together.settings_) == "00:20", "minutes and seconds for long and short effects")) return false;
+                together.settings_.placement = 1;
+                const auto icon = together.Layout(all).Icon(0);
+                together.combine_ = false;
+                if (!Check(together.Layout(together.Effects()).Icon(0).x == icon.x && separate.ShouldRender({}),
+                    "a fixed grid stays put and splitting restores Debuffs")) return false;
+            }
             if (!Check(positive.count == 4 && negative.count == 2 && positive.entries[0].id == 33 && positive.entries[1].id == 173 &&
                 positive.entries[2].id == 999 && positive.entries[3].id == 33 && negative.entries[0].id == 2 && negative.entries[1].id == 10,
                 "native buffs and debuffs split in source order; unknown effects and Dread Spikes remain visible")) return false;
@@ -111,6 +138,10 @@ namespace xiui
                     timed.design_ = &design; timed.State().bounds.width = 160;
                     timed.text_[1].style.scale = 12 / ui::text_base_pixels;
                     const auto effects = timed.Effects(); const auto compactLayout = timed.Layout(effects, now);
+                    const auto smallCaption = ui::StatusTimerProfile(timed.text_[1], timed.settings_);
+                    if (!Check(compactLayout.timer_height == design.TextHeight(smallCaption.style) + 2 &&
+                        compactLayout.pitch == timed.settings_.size + compactLayout.timer_height + timed.settings_.row_spacing,
+                        "small countdowns reserve their text height, independent of icon size")) return false;
                     timed.text_[1].style.scale = 38 / ui::text_base_pixels;
                     const auto large = timed.Layout(effects, now);
                     const auto caption = ui::StatusTimerProfile(timed.text_[1], timed.settings_);

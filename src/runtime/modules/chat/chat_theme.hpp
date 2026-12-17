@@ -11,13 +11,13 @@ namespace xiui
     {
         if (emphasis) return ui::font_weight::bold;
         if (style.weight_choice != ui::text_weight_default) return style.ChosenWeight();
-        return design.IsXiv1Theme() ? ui::font_weight::medium : ui::font_weight::regular;
+        return design.IsXiv1Theme(ui::style_part::text) ? ui::font_weight::medium : ui::font_weight::regular;
     }
 
     inline auto ChatThemeStyle(const ui::design_system& design, const ui::text_style& style, const bool tab = false) -> ui::text_style
     {
         auto result = design.ResolveHudText(style);
-        if (design.IsXiv1Theme())
+        if (design.IsXiv1Theme(ui::style_part::text))
         {
             result.font = style.ThemeFont(tab ? ui::xiv1_italic_font : ui::xiv1_font);
             if (style.theme_text) result.letter_spacing += .4f;
@@ -41,7 +41,7 @@ namespace xiui
 
     inline auto ChatBodyProfile(const ui::design_system& design, module_text_profile profile) -> module_text_profile
     {
-        if (!design.IsXiv1Theme()) return profile;
+        if (!design.IsXiv1Theme(ui::style_part::chat)) return profile;
         const auto brighten = [](const D3DCOLOR color) {
             const auto lift = [](const uint32_t value) { return (value * 3 + 257) / 4; };
             return (color & 0xFF000000) | (lift((color >> 16) & 255) << 16) |
@@ -59,7 +59,7 @@ namespace xiui
     inline auto DrawChatTab(const module_render_context& context, const ui::rect& bounds, const char* title,
         const bool selected, module_text_profile profile) -> void
     {
-        if (!context.Design().IsXiv1Theme()) { context.DrawButton(bounds, title, selected, profile); return; }
+        if (!context.Design().IsXiv1Theme(ui::style_part::chat)) { context.DrawButton(bounds, title, selected, profile); return; }
         const auto& design = context.Design();
         const float slope = std::min(5.0f, bounds.width * .1f);
         const auto top = selected ? 0xA06B6E69u : 0x653E4544u;

@@ -530,10 +530,11 @@ namespace xiui::ui
         this->dark_backing_opacity_ = std::clamp(opacity, 0.0f, 1.0f);
     }
 
-    auto design_system::SetAppearanceTheme(const int value) -> void
+    auto design_system::SetAppearanceTheme(const int value, const appearance_styles& styles) -> void
     {
         const auto theme = AppearanceTheme(value);
-        if (this->appearance_theme_ == theme) return;
+        if (this->appearance_theme_ == theme && this->styles_.choices == styles.choices) return;
+        this->styles_ = styles;
         this->appearance_theme_ = theme;
         this->ApplyWindowPalette();
     }
@@ -541,7 +542,7 @@ namespace xiui::ui
     auto design_system::ResolveHudText(const text_style& source) const -> text_style
     {
         auto style = source;
-        if (!this->IsXiv1Theme() || !style.theme_text) return style;
+        if (!this->IsXiv1Theme(style_part::text) || !style.theme_text) return style;
         style.font = style.ThemeFont(xiv1_font);
         const auto alpha = std::max(style.top_color >> 24, style.bottom_color >> 24);
         style.stroke = {true, std::min<D3DCOLOR>({240, alpha, style.stroke.color >> 24}) << 24};
@@ -567,7 +568,7 @@ namespace xiui::ui
         this->theme_ = this->configured_theme_;
         const auto defaults = theme::CreateDefault();
         auto& colors = this->theme_.colors;
-        if (this->IsXiv1Theme())
+        if (this->IsXiv1Theme(style_part::controls))
         {
             colors.chrome = 0xFA10132E; colors.surface = 0xEB0B1030; colors.surface_raised = 0xD2222B50;
             colors.text = 0xFFF0EBD6; colors.muted = 0xFFBDB9A6;
@@ -1131,10 +1132,8 @@ namespace xiui::ui
         if (!vertices.empty()) this->Submit(D3DPT_TRIANGLELIST, static_cast<UINT>(vertices.size() / 3), vertices.data(), sizeof(text_vertex));
     }
 
-    auto design_system::DrawRing(const rect& bounds, const D3DCOLOR color, const float thickness) const -> void
+    static auto CircleDirections() -> const std::array<point, 97>&
     {
-        if (!this->frame_active_ || this->device_ == nullptr || bounds.width <= 0 || bounds.height <= 0 ||
-            !std::isfinite(bounds.width) || !std::isfinite(bounds.height) || !std::isfinite(thickness) || thickness <= 0) return;
         static const auto directions = [] {
             std::array<point, 97> result{};
             for (size_t i = 0; i < 96; ++i)
@@ -1145,11 +1144,65 @@ namespace xiui::ui
             result.back() = result.front();
             return result;
         }();
+        return directions;
+    }
+
+    auto design_system::DrawDisc(const rect& bounds, const D3DCOLOR color, const float edgePixels, const float sweep,
+        IDirect3DTexture8* texture, const rect& uv) const -> void
+    {
+        if (!this->frame_active_ || !this->device_ || bounds.width <= 0 || bounds.height <= 0 || (color >> 24) == 0 ||
+            this->transform_.x <= 0 || this->transform_.y <= 0 || !std::isfinite(sweep) || sweep <= 0 || edgePixels <= 0) return;
+        const auto& directions = CircleDirections();
+        const float segments = std::min(sweep, 1.0f) * 96;
+        const float rx = bounds.width * .5f, ry = bounds.height * .5f;
+        const float dx = edgePixels * .5f / this->transform_.x, dy = edgePixels * .5f / this->transform_.y;
+        const float rampX = dx / rx, rampY = dy / ry;
+        const auto vertex = [&](float x, float y, D3DCOLOR tint) -> text_vertex {
+            return {bounds.x + rx + x - .5f, bounds.y + ry + y - .5f, 0, 1, tint,
+                uv.x + uv.width * std::clamp(.5f + x / bounds.width, 0.0f, 1.0f),
+                uv.y + uv.height * std::clamp(.5f + y / bounds.height, 0.0f, 1.0f)};
+        };
+        const auto edge = [&](size_t i) {
+            auto dir = directions[i];
+            if (i > segments)
+            {
+                const float angle = segments * 6.283185307f / 96;
+                dir = {std::cos(angle), std::sin(angle)};
+            }
+            // Sweep clockwise from noon. Offset each side of the contour by half the coverage width.
+            const float x = dir.y * rx, y = -dir.x * ry;
+            const float ramp = std::min(1.0f, rampX == rampY ? rampX : std::hypot(dir.y * rampX, dir.x * rampY));
+            return std::array{vertex(x * (1 - ramp), y * (1 - ramp), color),
+                vertex(x * (1 + ramp), y * (1 + ramp), color & 0xFFFFFF)};
+        };
+        if (texture) this->ConfigureImagePipeline(texture);
+        else this->ConfigureShapePipeline();
+        this->TrackContentBounds(bounds);
+        const auto center = vertex(0, 0, color);
+        auto a = edge(0);
+        auto& vertices = this->disc_vertices_;
+        vertices.clear();
+        vertices.reserve(96 * 12);
+        for (size_t i = 0; i < segments; ++i)
+        {
+            const auto b = edge(i + 1);
+            AppendClippedQuad(vertices, {center, a[0], b[0], b[0]}, this->clip_bounds_);
+            AppendClippedQuad(vertices, {a[0], b[0], a[1], b[1]}, this->clip_bounds_);
+            a = b;
+        }
+        if (!vertices.empty()) this->Submit(D3DPT_TRIANGLELIST, static_cast<UINT>(vertices.size() / 3), vertices.data(), sizeof(text_vertex));
+    }
+
+    auto design_system::DrawRing(const rect& bounds, const D3DCOLOR color, const float thickness, const float edgePixels) const -> void
+    {
+        if (!this->frame_active_ || this->device_ == nullptr || bounds.width <= 0 || bounds.height <= 0 ||
+            !std::isfinite(bounds.width) || !std::isfinite(bounds.height) || !std::isfinite(thickness) || thickness <= 0 || edgePixels <= 0) return;
+        const auto& directions = CircleDirections();
         const float scaleX = this->transform_.x, scaleY = this->transform_.y;
         if (scaleX <= 0 || scaleY <= 0) return;
         this->ConfigureShapePipeline();
-        this->TrackContentBounds({bounds.x - .5f / scaleX, bounds.y - .5f / scaleY,
-            bounds.width + 1 / scaleX, bounds.height + 1 / scaleY});
+        this->TrackContentBounds({bounds.x - edgePixels * .5f / scaleX, bounds.y - edgePixels * .5f / scaleY,
+            bounds.width + edgePixels / scaleX, bounds.height + edgePixels / scaleY});
         std::array<shape_vertex, 96 * 18> vertices;
         size_t count{};
         const float rx = bounds.width / 2, ry = bounds.height / 2, inset = std::clamp(thickness, 0.0f, std::min(rx, ry));
@@ -1162,19 +1215,18 @@ namespace xiui::ui
             const float nx = direction.x / ((rx + innerX) * .5f * scaleX);
             const float ny = direction.y / ((ry + innerY) * .5f * scaleY);
             const float length = std::hypot(nx, ny);
-            // Center a one-screen-pixel coverage ramp on each silhouette edge.
-            const point feather{nx * .5f / (length * scaleX), ny * .5f / (length * scaleY)};
+            const point feather{nx * .5f * edgePixels / (length * scaleX), ny * .5f * edgePixels / (length * scaleY)};
             const auto inward = [&](const point from) -> point {
                 const float radius = ((from.x - center.x) * scaleX * nx + (from.y - center.y) * scaleY * ny) / length;
-                const float amount = std::min(1.0f, radius * 2);
+                const float amount = std::min(1.0f, radius * 2 / edgePixels);
                 return {from.x - feather.x * amount, from.y - feather.y * amount};
             };
             const float width = inset * (direction.x * scaleX * nx + direction.y * scaleY * ny) / length;
-            const auto solid = WithAlpha(color, hole ? std::min(1.0f, width) : 1.0f);
+            const auto solid = WithAlpha(color, hole ? std::min(1.0f, width / edgePixels) : 1.0f);
             const auto vertex = [](const point at, const D3DCOLOR tint) -> shape_vertex { return {at.x, at.y, 0, 1, tint}; };
             auto outerCore = inward(outer);
             point innerCore{inner.x + feather.x, inner.y + feather.y};
-            if (hole && width < 1) std::swap(outerCore, innerCore);
+            if (hole && width < edgePixels) std::swap(outerCore, innerCore);
             return {vertex({outer.x + feather.x, outer.y + feather.y}, color & 0xFFFFFF), vertex(outerCore, solid),
                 vertex(hole ? innerCore : inner, solid), vertex(inward(inner), color & 0xFFFFFF)};
         };
@@ -1372,7 +1424,7 @@ namespace xiui::ui
         if (!this->frame_active_ || bounds.width <= 0.0f || bounds.height <= 0.0f)
             return;
 
-        const bool themed = style.appearance == meter_style::window_theme && skin != nullptr;
+        const bool themed = style.appearance != meter_style::modern && skin != nullptr;
         const auto [effectBounds, effectRadius, shapeRadius, borderWidth] = LayoutMeterOutline(bounds, style, themed);
         this->TrackContentBounds(effectBounds);
         const auto drawSoftLayer = [this](const rect& targetBounds, const float targetRadius, const D3DCOLOR color, const float extent, const float offsetX, const float offsetY) {

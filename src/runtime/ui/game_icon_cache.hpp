@@ -42,7 +42,7 @@ namespace xiui::ui
         auto BlueMagicBanner(void) const -> IDirect3DTexture8* { return this->Atlas(600, 900, 450); }
         auto NotificationAtlas(void) const -> IDirect3DTexture8* { return this->Atlas(203, 256, 64); }
         auto RecastAtlas(void) const -> IDirect3DTexture8*;
-        auto ActionIcon(std::string_view key) -> game_icon_view;
+        auto ActionIcon(std::string_view key, bool circular = false) -> game_icon_view;
         auto CustomIcons(void) -> resources::custom_icon_library& { return this->custom_icons_; }
         auto UpdateCustomIcons(void) -> void;
         auto MagicBurstElement(uint8_t element) const -> game_icon_view

@@ -9,6 +9,8 @@ namespace xiui
     public:
         target_child_module(target_module& parent, bool subtarget) : parent_(parent), subtarget_(subtarget) {}
         auto Id(void) const -> const char* override { return this->subtarget_ ? "subtarget" : "targetrecipient"; }
+        auto StyleChoice(void) const -> int override
+        { return hud_module::StyleChoice() != 0 ? hud_module::StyleChoice() : this->parent_.StyleChoice(); }
         auto DisplayName(void) const -> const char* override { return this->subtarget_ ? "Subtarget" : "Target of Target"; }
         auto State(void) -> module_state& override;
         auto State(void) const -> const module_state& override;

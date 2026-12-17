@@ -194,6 +194,8 @@ namespace xiui
         this->stack_jobs_ = store.ReadBool(section, "stack_jobs", false);
         this->tp_display_ = std::clamp(store.ReadInt(section, "tp_display", 0), 0, 1);
         this->labels_ = store.ReadBool(section, "labels", false);
+        this->xiv1_labels_ = store.ReadBool(section, "xiv1_labels", true);
+        this->frame_ = std::clamp(store.ReadInt(section, "frame_style", 0), 0, 2);
         this->hp_display_ = std::clamp(store.ReadInt(section, "hp_display", 2), 0, 5);
         this->mp_display_ = std::clamp(store.ReadInt(section, "mp_display", 0), 0, 5);
         this->selected_bar_ = std::clamp(store.ReadInt(section, "selected_bar", 0), 0, 3);
@@ -208,7 +210,8 @@ namespace xiui
         this->buff_limit_ = std::clamp(store.ReadFloat(section, "buff_limit", 12), 1.0f, 32.0f);
         this->distance_highlight_ = std::clamp(store.ReadFloat(section, "distance_highlight", 20.8f), 0.0f, 50.0f);
         this->container_ = {.opacity = std::clamp(store.ReadFloat(section, "opacity", 1), 0.0f, 1.0f),
-            .padding = std::clamp(store.ReadFloat(section, "padding", 8), 4.0f, 24.0f)};
+            .padding = std::clamp(store.ReadFloat(section, "padding", 8), 4.0f, 24.0f),
+            .solid_black = store.ReadBool(section, "solid_black", false)};
         this->selection_style_.target_color = store.ReadArgb(section, "selection_color", this->selection_style_.target_color);
         this->selection_style_.subtarget_color = store.ReadArgb(section, "subtarget_color", this->selection_style_.subtarget_color);
         this->selection_style_.background_opacity = std::clamp(store.ReadFloat(section, "selection_background_opacity", 0.12f), 0.0f, 1.0f);
@@ -312,6 +315,8 @@ namespace xiui
         store.WriteBool(section, "stack_jobs", this->stack_jobs_);
         store.WriteInt(section, "tp_display", this->tp_display_);
         store.WriteBool(section, "labels", this->labels_);
+        store.WriteBool(section, "xiv1_labels", this->xiv1_labels_);
+        store.WriteInt(section, "frame_style", this->frame_);
         store.WriteInt(section, "mp_display", this->mp_display_); store.WriteInt(section, "selected_bar", this->selected_bar_);
         store.WriteInt(section, "selected_text", this->selected_text_); store.WriteInt(section, "style_mode", this->style_mode_);
         store.WriteFloat(section, "spacing", this->spacing_); store.WriteFloat(section, "minimum_rows", this->minimum_rows_);
@@ -319,6 +324,7 @@ namespace xiui
         store.WriteFloat(section, "icon_offset_x", this->icon_offset_x_); store.WriteFloat(section, "icon_offset_y", this->icon_offset_y_);
         store.WriteFloat(section, "buff_limit", this->buff_limit_); store.WriteFloat(section, "distance_highlight", this->distance_highlight_);
         store.WriteFloat(section, "opacity", this->container_.opacity); store.WriteFloat(section, "padding", this->container_.padding);
+        store.WriteBool(section, "solid_black", this->container_.solid_black);
         store.WriteArgb(section, "selection_color", this->selection_style_.target_color);
         store.WriteArgb(section, "subtarget_color", this->selection_style_.subtarget_color);
         store.WriteFloat(section, "selection_background_opacity", this->selection_style_.background_opacity);
@@ -403,6 +409,16 @@ namespace xiui
             return option;
         }
 
+        if (index == xiv1_labels_option)
+            return module_option::Toggle("XIV 1.0 bar labels", "Show HP and MP labels in the XIV 1.0 list layout.", &this->xiv1_labels_, module_option_group::appearance);
+        if (index == frame_option)
+        {
+            static constexpr const char* frames[]{"Theme default", "Framed", "Frameless"};
+            return module_option::Choice("List frame", "Show or hide the window around this list. Solid black works with either choice.",
+                &this->frame_, frames, std::size(frames), module_option_group::appearance).Ordered(440);
+        }
+        if (index == solid_black_option)
+            return module_option::BlackBackground(&this->container_.solid_black).Ordered(441);
         if (index == status_opacity_option)
         {
             auto option = module_option::Slider("Status opacity", "Icon and countdown opacity.", &this->status_icon_opacity_, 0, 1, 0.05f).Ordered(450);
@@ -540,7 +556,7 @@ namespace xiui
             auto option = module_option::Choice("Name placement", "Place job text after the name or in a row below it. Applies to the Name anchor.", &this->job_placement_, jobPlacements, 2).Ordered(-23);
             return option.VisibleWhen(this->jobs_ && this->job_anchor_ == job_anchor_name);
         }
-        case 50: return module_option::Toggle("Bar labels", "Show HP, MP and TP above their values in the XI theme. XIV 1.0 includes its own resource labels.", &this->labels_, module_option_group::appearance);
+        case 50: return module_option::Toggle("Bar labels", "Show HP, MP and TP labels in the XI list layout.", &this->labels_, module_option_group::appearance);
         case 51:
         {
             auto option = module_option::Choice("TP display", "Show TP as a bar or just its number.", &this->tp_display_, tpDisplays, 2);
@@ -597,6 +613,8 @@ namespace xiui
         if (section >= this->ConfigSections().size() || index >= this->OptionCount() || index == 2) return false;
         if (index >= selection_size_options_start && index < selection_size_options_start + 2) return section == selection_section;
         if (index == job_theme_option) return section == jobs_section;
+        if (index == solid_black_option || index == frame_option) return section == window_section;
+        if (index == xiv1_labels_option) return section == bar_style_section;
         if (index == status_opacity_option) return this->group_ == 0 && section == status_section && this->status_order_ != 3;
         if (index >= copy_options_start) return this->group_ != 0 && section == general_section;
         if (index == leader_option) return section == general_section;
@@ -754,7 +772,7 @@ namespace xiui
 
     auto party_module::RenderSample(const party_member& member, const ui::rect& area, const module_render_context& context) -> ui::rect
     {
-        this->xiv1_theme_ = context.Design().IsXiv1Theme();
+        this->ApplyAppearance(context.Design());
         if (area.width <= 0 || area.height <= 0) return {};
         this->state_.bounds.width = area.width + 2 * (this->container_.edge_size + this->container_.padding + this->SelectionPadding().x);
         row_layout prepared;
@@ -886,14 +904,14 @@ namespace xiui
             const float half = std::max(1.0f, (bounds.width - (slots.mp ? ui::xiv1_resource_gap : 0)) / (slots.mp ? 2 : 1));
             layout.bars[0] = {x, y, half, height};
             if (slots.mp) layout.bars[1] = {x + half + ui::xiv1_resource_gap, y, half, height};
-            const auto hpText = ui::Xiv1ResourceValue(this->text_[3], this->text_[3].offset_y);
-            const auto mpText = ui::Xiv1ResourceValue(this->text_[mp_text], this->text_[3].offset_y);
+            const auto hpText = ui::Xiv1ResourceValue(this->text_[3], this->text_[3].offset_y, false, this->xiv1_text_);
+            const auto mpText = ui::Xiv1ResourceValue(this->text_[mp_text], this->text_[3].offset_y, false, this->xiv1_text_);
             const float valueHeight = std::max(this->hp_display_ == 5 ? 0 : this->ResolvedLineHeight(hpText),
                 slots.mp && this->mp_display_ != 5 ? this->ResolvedLineHeight(mpText) : 0);
             layout.height = y - bounds.y + height + valueHeight * .5f + 2;
             if (slots.tp && this->tp_display_ != 1)
             {
-                const auto tpText = ui::Xiv1ResourceValue(this->text_[tp_text], this->text_[tp_text].offset_y);
+                const auto tpText = ui::Xiv1ResourceValue(this->text_[tp_text], this->text_[tp_text].offset_y, false, this->xiv1_text_);
                 const float tpY = bounds.y + layout.height + 5 + std::max(0.0f, this->bar_offsets_y_[2]);
                 layout.bars[2] = {bounds.x + this->bar_offsets_x_[2], tpY, bounds.width, ui::xiv1_tp_height + 2};
                 layout.height = tpY - bounds.y + ui::xiv1_tp_height + this->ResolvedLineHeight(tpText) * .5f + 2;
@@ -1266,7 +1284,7 @@ namespace xiui
             auto style = tint ? TintTextProfile(this->text_[profile], *tint) : this->text_[profile];
             if (this->xiv1_theme_ && profile == 0)
             {
-                style.style.font = style.style.ThemeFont(ui::xiv1_italic_font);
+                if (this->xiv1_text_) style.style.font = style.style.ThemeFont(ui::xiv1_italic_font);
                 style.offset_x -= 4;
             }
             value = xiui::ui::FitText(design, std::move(value), bounds.width, design.ResolveHudText(style.style));
@@ -1290,7 +1308,7 @@ namespace xiui
         // Members in another zone have no TP number to make room for.
         if (member.in_zone && this->xiv1_theme_ && slots.tp && this->tp_display_ == 1)
         {
-            const auto tpStyle = ui::Xiv1ResourceValue(this->text_[tp_text], 0, true).style;
+            const auto tpStyle = ui::Xiv1ResourceValue(this->text_[tp_text], 0, true, this->xiv1_text_).style;
             const auto tp = ui::LayoutXiv1TPNumber(entry.resources.bars[2], 0, design.MeasureText("3000", tpStyle), 0, design.TextHeight(tpStyle));
             const float left = casting && this->cast_placement_ == cast_tp ? this->CastBounds(entry.resources.bars[2]).x : tp.value.x;
             headerRight = std::min(headerRight, left - 8);
@@ -1323,7 +1341,7 @@ namespace xiui
         auto nameProfile = this->text_[0];
         if (this->xiv1_theme_)
         {
-            nameProfile.style.font = nameProfile.style.ThemeFont(ui::xiv1_italic_font);
+            if (this->xiv1_text_) nameProfile.style.font = nameProfile.style.ThemeFont(ui::xiv1_italic_font);
             nameProfile.offset_x -= 4;
         }
         const float nameRoom = std::max(0.0f, nameBounds.width - std::max(0.0f, nameProfile.offset_x) -
@@ -1403,8 +1421,8 @@ namespace xiui
             const char* resourceLabel = index == 2 ? "" : i18n::Text(index == 0 ? "HP" : "MP");
             if (this->xiv1_theme_)
             {
-                caption = ui::Xiv1ResourceLabel(caption);
-                valueStyle = ui::Xiv1ResourceValue(valueStyle, this->text_[index == 2 ? tp_text : 3].offset_y, index == 2 && this->tp_display_ == 1);
+                caption = ui::Xiv1ResourceLabel(caption, this->xiv1_text_);
+                valueStyle = ui::Xiv1ResourceValue(valueStyle, this->text_[index == 2 ? tp_text : 3].offset_y, index == 2 && this->tp_display_ == 1, this->xiv1_text_);
             }
             const auto drawThemeText = [&](const ui::rect& track) {
                 const auto text = ui::LayoutXiv1ResourceText(track, design.TextHeight(caption.style), design.TextHeight(valueStyle.style));
@@ -1785,7 +1803,7 @@ namespace xiui
 
     auto party_module::Render(const hud_snapshot& snapshot, const module_render_context& context) -> void
     {
-        this->xiv1_theme_ = context.Design().IsXiv1Theme();
+        this->ApplyAppearance(context.Design());
         this->status_hits_.clear();
         const auto now = ::GetTickCount64();
         const bool preview = context.IsEditing() && this->preview_;
@@ -1797,7 +1815,9 @@ namespace xiui
         const auto layout = this->LayoutRows(std::span{members}.first(count), statusPreview);
         const float heading = this->title_ || statusPreview ? ResolvedLineHeight(this->text_[heading_text]) + 6 : 0;
         const auto& bounds = layout.bounds;
-        auto content = this->xiv1_theme_ ? ui::container_renderer::ContentBounds(bounds, this->container_) : context.DrawContainer(bounds, this->container_);
+        auto style = this->container_;
+        style.border = this->frame_ == 1 || (this->frame_ == 0 && !this->xiv1_theme_);
+        auto content = style.border || style.solid_black ? context.DrawContainer(bounds, style) : ui::container_renderer::ContentBounds(bounds, style);
         const auto selectionPadding = this->SelectionPadding();
         content.x += layout.content_inset + selectionPadding.x;
         content.width = layout.content_width;

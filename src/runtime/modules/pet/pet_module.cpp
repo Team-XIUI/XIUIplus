@@ -175,6 +175,7 @@ namespace xiui
                 return std::clamp(std::isfinite(value) ? value : fallback, minimum, maximum);
             };
             type.spacing = number("spacing", 4, 0, 24);
+            type.container.solid_black = store.ReadBool(section.c_str(), "solid_black", false);
             type.recast_style.gap = std::clamp(store.ReadFloat((section + ".recasts").c_str(), "spacing", type.spacing), 0.0f, 32.0f); type.container.opacity = number("opacity", 1, 0, 1); type.container.padding = number("padding", 6, 0, 24);
             type.portrait_size = number("portrait_size", index == 0 ? 126.0f : 48.0f, 16, 512);
             type.portrait_position = std::clamp(store.ReadInt(section.c_str(), "portrait_position", index == 0 ? 1 : 0), 0, 1);
@@ -198,6 +199,7 @@ namespace xiui
         auto& target = this->target_settings_;
         target.enabled = store.ReadBool("pet.target", "enabled", false); target.snapped = store.ReadBool("pet.target", "snapped", true);
         target.distance = store.ReadBool("pet.target", "distance", true); target.percent = store.ReadBool("pet.target", "percent", true); target.label = store.ReadBool("pet.target", "label", true);
+        target.container.solid_black = store.ReadBool("pet.target", "solid_black", false);
         target.background = store.ReadBool("pet.target", "background", true);
         target.tint = store.ReadBool("pet.target", "tint", false);
         target.background_tint = store.ReadArgb("pet.target", "background_tint", target.background_tint);
@@ -240,6 +242,7 @@ namespace xiui
             store.WriteBool(section.c_str(), "split_values", type.split_values); store.WriteBool(section.c_str(), "align_bottom", type.align_bottom);
             store.WriteBool(section.c_str(), "estimate_lifetime", type.estimate_lifetime); store.WriteFloat(section.c_str(), "bonus_charisma", type.bonus_charisma);
             type.recast_style.Save(store, section + ".recasts");
+            store.WriteBool(section.c_str(), "solid_black", type.container.solid_black);
             store.WriteFloat(section.c_str(), "spacing", type.spacing); store.WriteFloat(section.c_str(), "opacity", type.container.opacity); store.WriteFloat(section.c_str(), "padding", type.container.padding);
             store.WriteInt(section.c_str(), "resource", type.resource); store.WriteInt(section.c_str(), "selected_text", type.selected_text);
             type.statuses.Save(store, ("status." + section).c_str());
@@ -257,6 +260,7 @@ namespace xiui
             {"background", target.background}, {"tint", target.tint}})
             store.WriteBool("pet.target", key, value);
         for (auto [key, value] : {std::pair{"gap", target.gap}, {"width", target.width}, {"offset_x", target.offset_x}, {"offset_y", target.offset_y}}) store.WriteFloat("pet.target", key, value);
+        store.WriteBool("pet.target", "solid_black", target.container.solid_black);
         store.WriteFloat("pet.target", "background_opacity", target.container.opacity);
         store.WriteFloat("pet.target", "background_padding", target.container.padding);
         store.WriteFloat("pet.target", "tint_strength", target.tint_strength);
@@ -271,7 +275,7 @@ namespace xiui
         return this->target_ ? std::span<const char* const>{} : std::span<const char* const>{views};
     }
     auto pet_module::ContentOptionCount(void) const -> size_t
-    { return this->TargetConfig() ? target_base_options + meter_style_option_count + text_profile_option_count : resource_extra_start + 5; }
+    { return this->TargetConfig() ? target_base_options + meter_style_option_count + text_profile_option_count + 1 : resource_extra_start + 6; }
     auto pet_module::ConfigSections(void) const -> std::span<const module_config_section>
     {
         static const auto sections = [] { std::array<module_config_section, 10> result{}; std::copy(BarConfigSections().begin(), BarConfigSections().end(), result.begin());
@@ -282,6 +286,7 @@ namespace xiui
     auto pet_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
         if (index >= this->OptionCount() || section >= this->ConfigSections().size()) return false;
+        if (index + 1 == this->ContentOptionCount()) return section == 1;
         if (this->TargetConfig()) return this->TargetContains(section, index);
         if (index >= resource_extra_start) return section == (index == resource_extra_start + 2 || index == resource_extra_start + 3 ? 0 : index == resource_extra_start + 1 ? 6 : 1);
         if (index >= recast_start) return section == 9;
@@ -298,6 +303,16 @@ namespace xiui
     }
     auto pet_module::ContentOption(const size_t index) -> module_option
     {
+        if (index + 1 == this->ContentOptionCount())
+        {
+            if (this->TargetConfig())
+            {
+                auto& target = this->Main().target_settings_;
+                return module_option::BlackBackground(&target.container.solid_black).Ordered(315).VisibleWhen(target.background);
+            }
+            auto& type = this->types_[this->view_];
+            return module_option::BlackBackground(&type.container.solid_black).VisibleWhen(type.background);
+        }
         if (this->TargetConfig()) return this->TargetOption(index);
         auto& type = this->types_[this->view_];
         const bool mpType = this->view_ == static_cast<size_t>(pet_kind::avatar) || this->view_ == static_cast<size_t>(pet_kind::automaton);
@@ -393,9 +408,9 @@ namespace xiui
         case 12: return module_option::Toggle("Show background", "Show Pet Target's native frame and background in attached or independent placement.", &target.background).Ordered(-40);
         case 13: return module_option::Slider("Background opacity", "Pet Target background opacity; text and the HP bar retain their own styles.", &target.container.opacity, 0, 1, 0.05f).Ordered(310).VisibleWhen(target.background);
         case 14: return module_option::Slider("Background padding", "Space inside the Pet Target window.", &target.container.padding, 0, 24, 1).Ordered(300);
-        case 15: return module_option::Toggle("Tint background", "Add a color wash inside Pet Target's background.", &target.tint).Ordered(320).VisibleWhen(target.background);
-        case 16: return module_option::Color("Tint color", "Color and alpha of the optional background tint.", &target.background_tint).Ordered(330).VisibleWhen(target.background && target.tint);
-        default: return module_option::Slider("Tint strength", "Strength of the color wash; it follows background opacity and leaves the native frame unchanged.", &target.tint_strength, 0, 1, 0.05f).Ordered(331).VisibleWhen(target.background && target.tint);
+        case 15: return module_option::Toggle("Tint background", "Add a color wash inside Pet Target's background.", &target.tint).Ordered(320).VisibleWhen(target.background && !target.container.solid_black);
+        case 16: return module_option::Color("Tint color", "Color and alpha of the optional background tint.", &target.background_tint).Ordered(330).VisibleWhen(target.background && !target.container.solid_black && target.tint);
+        default: return module_option::Slider("Tint strength", "Strength of the color wash; it follows background opacity and leaves the native frame unchanged.", &target.tint_strength, 0, 1, 0.05f).Ordered(331).VisibleWhen(target.background && !target.container.solid_black && target.tint);
         }
     }
     auto pet_module::Cooldowns(const pet_kind kind, const uint64_t now) const -> std::vector<recast_entry>
@@ -460,7 +475,7 @@ namespace xiui
         {
             const ui::rect panel{bounds.x, bounds.y, bounds.width, height};
             const std::array fills{ui::container_fill{panel, settings.TintColor()}};
-            context.DrawContainer(panel, settings.container, std::span{fills}.first(settings.tint ? 1 : 0));
+            context.DrawContainer(panel, settings.container, std::span{fills}.first(settings.tint && !settings.container.solid_black ? 1 : 0));
         }
         const bool valid = target.id != 0;
         const auto name = valid ? TintTextProfile(settings.text[0], target.color) : settings.text[0];

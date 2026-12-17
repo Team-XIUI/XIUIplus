@@ -54,10 +54,12 @@ namespace xiui
         this->text_[1] = LoadTextProfile(store, "text.gil.tracking", this->text_[1]);
         if (this->source_ != nullptr) this->source_->LoadSession(store);
         this->cached_mode_ = -1;
+        this->container_.solid_black = store.ReadBool(this->Id(), "solid_black", false);
     }
 
     auto gil_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->container_.solid_black);
         store.WriteRect("layout.gil", this->state_.bounds);
         for (const auto& [key, value] : {std::pair{"enabled", this->state_.enabled},
             {"tracking", this->tracking_}, {"icon", this->icon_}, {"icon_right", this->icon_right_},
@@ -88,12 +90,14 @@ namespace xiui
 
     auto gil_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, opacity);
         if (index >= this->OptionCount() || index == hide_menu) return false;
         return section == (index <= reset ? size_t{0} : index <= spacing ? size_t{1} : index <= negative ? size_t{2} : size_t{3});
     }
 
     auto gil_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->container_.solid_black).VisibleWhen(this->background_);
         static constexpr const char* modes[]{"Session net", "Gil per hour"};
         static constexpr const char* profiles[]{"Gil balance", "Session tracking"};
         switch (index)

@@ -60,6 +60,7 @@ namespace xiui
     {
     public:
         target_mob_info_module(target_module& parent, size_t group) : parent_(parent), group_(group) {}
+        auto StyleOwner(void) const -> const hud_module& override;
         auto Id(void) const -> const char* override;
         auto DisplayName(void) const -> const char* override;
         auto State(void) -> module_state& override;

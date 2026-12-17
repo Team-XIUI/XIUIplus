@@ -24,7 +24,7 @@ namespace xiui
         auto ResetDefaults(const ui::theme& theme) -> void override;
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return text_start + text_profile_option_count; }
+        auto ContentOptionCount(void) const -> size_t override { return black_option + 1; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
@@ -75,5 +75,7 @@ namespace xiui
         auto SpeakerAvailable(const ashita::entity_view& entities, uint32_t player, uint32_t index, uint32_t id) const -> bool;
         auto Add(const chat_line& line, bubble_message message, uint32_t index, uint32_t id, uint64_t now) -> void;
         auto RebuildRows(bubble& value, const ui::design_system& design, float width) const -> void;
+        static constexpr size_t black_option = text_start + text_profile_option_count;
+        bool solid_black_{};
     };
 }

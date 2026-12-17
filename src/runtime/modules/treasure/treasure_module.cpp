@@ -47,9 +47,11 @@ namespace xiui
         auto timer = this->text_[2]; timer.visible = true; timer.placement = 0; timer.offset_x = timer.offset_y = 0;
         timer.style.alignment = ui::text_alignment::right;
         this->text_[4] = LoadTextProfile(store, text_sections[4], timer);
+        this->container_.solid_black = store.ReadBool(this->Id(), "solid_black", false);
     }
     auto treasure_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->container_.solid_black);
         store.WriteBool("treasure", "enabled", this->state_.enabled); store.WriteBool("treasure", "automatic", this->automatic_);
         store.WriteBool("treasure", "expanded", this->expanded_); store.WriteRect("layout.treasure", this->state_.bounds);
         store.WriteBool("treasure", "member_status", this->member_status_);
@@ -66,12 +68,14 @@ namespace xiui
     }
     auto treasure_module::ContentConfigSectionContains(size_t section, size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, opacity);
         if (index >= this->OptionCount()) return false;
         if (index >= visibility_start) return section == 0;
         return section == (index >= selected_text ? 2 : index >= width ? 1 : 0);
     }
     auto treasure_module::ContentOption(size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->container_.solid_black);
         static constexpr const char* profiles[]{"Title", "Items", "Details", "Buttons", "Timers"};
         if (index >= visibility_start)
         {

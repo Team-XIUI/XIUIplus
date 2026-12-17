@@ -113,7 +113,8 @@ namespace xiui
         auto FollowGameWindowTypeOption(void) const -> size_t { return this->ExtraSettingsStart() + 2; }
         auto MenuScaleOption(void) const -> size_t { return this->ExtraSettingsStart() + 3; }
         auto MenuScale(void) const -> float { return 1.0f + .25f * std::clamp(this->menu_scale_, 0, 4); }
-        auto ContentOptionCount(void) const -> size_t override { return this->ExtraSettingsStart() + 4; }
+        auto StylesStart(void) const -> size_t { return this->ExtraSettingsStart() + 4; }
+        auto ContentOptionCount(void) const -> size_t override { return this->StylesStart() + this->styles_.choices.size(); }
         auto FollowMovedModuleSettings(void) const -> bool { return this->follow_moved_module_settings_; }
         auto HudPresetOption(size_t preset) const -> size_t
         {
@@ -143,6 +144,8 @@ namespace xiui
         auto Xiv1BackgroundOpacity(void) const -> float { return this->xiv1_background_opacity_; }
         auto AppearanceThemeOption(void) const -> size_t { return this->HudScaleStart() + 4; }
         auto AppearanceTheme(void) const -> int { return this->appearance_theme_; }
+        auto Styles(void) const -> const ui::appearance_styles& { return this->styles_; }
+        auto WindowStyle(void) const -> int { return this->styles_.Resolve(ui::style_part::windows, this->appearance_theme_); }
         auto SetAppearanceTheme(int theme) -> void { this->appearance_theme_ = ui::AppearanceTheme(theme); }
 
     private:
@@ -176,6 +179,7 @@ namespace xiui
         float dark_backing_opacity_{1.0f};
         float xiv1_background_opacity_{.4f};
         int appearance_theme_{};
+        ui::appearance_styles styles_{};
         float hud_scale_{1};
         int menu_scale_{};
         bool follow_moved_module_settings_{true};

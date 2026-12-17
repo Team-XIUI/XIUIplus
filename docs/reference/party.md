@@ -1,5 +1,7 @@
 # Party and Alliance
 
+Each list has its own **Module style**, **List frame** and **Solid black background** under **Appearance → Window**. For a flat black panel, enable **Solid black background** and set **Opacity** to 100%. **Frameless** removes the border. You can also use **Framed** with the XIV 1.0 list layout. The **XIV 1.0 bar labels** switch controls HP and MP captions separately from the XI layout.
+
 One module family renders Party and both Alliance groups, with resource bars, jobs, casts, status effects and optional world anchors.
 
 **Start in:** [party_source.cpp](../../src/runtime/modules/party/party_source.cpp), [party_module.cpp](../../src/runtime/modules/party/party_module.cpp), [party_timing_source.cpp](../../src/runtime/combat/party_timing_source.cpp).

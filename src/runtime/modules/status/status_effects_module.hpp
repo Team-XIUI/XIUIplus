@@ -20,6 +20,7 @@ namespace xiui
     public:
         explicit status_effects_module(bool debuffs = false);
         auto Id(void) const -> const char* override { return this->debuffs_ ? "debuffs" : "buffs"; }
+        auto StyleOwner(void) const -> const hud_module& override { return this->StyleModule(); }
         auto DisplayName(void) const -> const char* override { return this->debuffs_ ? "Debuffs" : "Buffs"; }
         auto State(void) -> module_state& override { return this->state_; }
         auto State(void) const -> const module_state& override { return this->state_; }
@@ -30,11 +31,12 @@ namespace xiui
         auto ResetDefaults(const ui::theme& theme) -> void override;
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return preference_options_start + (this->debuffs_ ? 2 : 1); }
+        auto ContentOptionCount(void) const -> size_t override { return black_option + 1; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
         auto ShouldRender(const hud_snapshot&) const -> bool override;
+        auto PreviewVisible(void) const -> bool override { return this->state_.enabled && !this->MergedIntoBuffs(); }
         auto Render(const hud_snapshot&, const module_render_context& context) -> void override;
         auto BeginControllerBrowse(void) -> bool;
         auto RefreshControllerBrowse(void) -> void;
@@ -42,6 +44,7 @@ namespace xiui
         auto MoveControllerBrowseHorizontal(int direction) -> bool;
         auto EndControllerBrowse(void) -> void;
         auto ControllerFocused(void) const -> bool;
+        auto FocusTooltips(void) const -> bool { return this->StyleModule().focus_tooltips_; }
         auto ControllerBounds(void) const -> ui::rect;
         auto ControllerEffect(void) const -> std::optional<uint16_t>;
         auto ControllerEffectRef(void) const -> std::optional<status_effect_ref>;
@@ -67,6 +70,7 @@ namespace xiui
         status_effects_module* buffs_module_{};
         const ui::design_system* design_{};
         bool preview_{}, follow_buffs_{};
+        bool combine_{}, focus_tooltips_{true}, tooltips_above_{};
         ui::status_strip_settings settings_{};
         bool heading_{true}, background_{};
         ui::container_style container_{1, 5, 6, false};
@@ -88,6 +92,8 @@ namespace xiui
         auto Section(void) const -> const char* { return this->debuffs_ ? "status.debuffs" : "status.buffs"; }
         auto LayoutSection(void) const -> const char* { return this->debuffs_ ? "layout.debuffs" : "layout.buffs"; }
         auto TextSection(size_t index) const -> const char*;
+        auto MergedIntoBuffs(void) const -> bool
+        { return this->debuffs_ && this->buffs_module_ && this->buffs_module_->state_.enabled && this->buffs_module_->combine_; }
         auto StyleModule(void) -> status_effects_module& { return this->debuffs_ && this->follow_buffs_ && this->buffs_module_ != nullptr ? *this->buffs_module_ : *this; }
         auto StyleModule(void) const -> const status_effects_module& { return this->debuffs_ && this->follow_buffs_ && this->buffs_module_ != nullptr ? *this->buffs_module_ : *this; }
         auto Effects(bool editing = false) const -> effect_list;
@@ -97,5 +103,6 @@ namespace xiui
         auto Layout(const effect_list& effects, uint64_t now = ::GetTickCount64()) const -> ui::status_strip_layout;
         auto ControllerIndex(const effect_list& effects) const -> std::optional<size_t>;
         auto FocusEffect(const effect_list& effects, size_t index) -> bool;
+        static constexpr size_t black_option = preference_options_start + 6;
     };
 }

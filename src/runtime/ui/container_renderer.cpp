@@ -117,7 +117,7 @@ namespace xiui::ui
 
     auto container_renderer::ReleaseTextures(void) -> void
     {
-        this->xiv1_window_ = {};
+        this->xiv1_window_ = this->xiv1_black_panel_ = this->xiv1_black_rim_ = {};
         this->xiv1_meter_.reset();
         if (this->xiv1_atlas_ != nullptr) this->xiv1_atlas_->Release();
         if (this->xiv1_fabric_ != nullptr) this->xiv1_fabric_->Release();
@@ -164,6 +164,16 @@ namespace xiui::ui
             tile.texture_width = tile.texture_height = i == 4 ? 64.0f : 256.0f;
             tile.style.repeat_x = tile.style.repeat_y = i == 4;
         }
+
+        // The complete black panel uses non-overlapping slices so its opacity is applied once.
+        const auto blackSkin = [&](nine_slice_skin& skin, const rect& source) {
+            skin.corner_size = 24;
+            const auto slices = LayoutNineSlice(source, skin.corner_size);
+            for (size_t i = 0; i < slices.size(); ++i)
+                skin.tiles[i] = {this->xiv1_atlas_, slices[i].bounds, 256, 256};
+        };
+        blackSkin(this->xiv1_black_panel_, {107, 165, 49, 49});
+        blackSkin(this->xiv1_black_rim_, {159, 206, 49, 49});
         const auto texture = [&](const rect& source) {
             return meter_texture{this->xiv1_atlas_, {source.x / 256, source.y / 256, source.width / 256, source.height / 256}, {}, 256, 256};
         };
@@ -189,6 +199,18 @@ namespace xiui::ui
         design.DrawTexture(this->xiv1_atlas_, bounds, color, {45.0f / 256, 155.0f / 256, 140.0f / 256, -7.0f / 256});
     }
 
+    auto container_renderer::DrawXiv1HotbarNumberFrame(const design_system& design, const rect& bounds) const -> void
+    {
+        if (this->xiv1_atlas_ != nullptr)
+            design.DrawTexture(this->xiv1_atlas_, bounds, 0xFFFFFFFF, {1.0f / 256, 165.0f / 256, 52.0f / 256, 46.0f / 256});
+    }
+
+    auto container_renderer::DrawXiv1HotbarArrow(const design_system& design, const rect& bounds, const bool up, const D3DCOLOR tint) const -> void
+    {
+        if (this->xiv1_atlas_ != nullptr)
+            design.DrawTexture(this->xiv1_atlas_, bounds, tint, {56.0f / 256, (up ? 181.0f : 165.0f) / 256, 28.0f / 256, (up ? -16.0f : 16.0f) / 256});
+    }
+
     auto container_renderer::DrawXiv1ActionMedallion(const design_system& design, const rect& bounds, const float opacity) const -> void
     {
         const auto alpha = static_cast<uint32_t>(255 * std::clamp(opacity, 0.0f, 1.0f));
@@ -203,7 +225,6 @@ namespace xiui::ui
 
     auto container_renderer::MeterBackground(void) const -> meter_texture
     {
-        if (this->appearance_theme_ == 1 && this->xiv1_meter_) return this->xiv1_meter_->background;
         const auto& window = this->windows_[this->selected_];
         const auto& tile = window.variants[1].tiles[4];
         return {window.textures[5] != nullptr ? window.textures[5] : tile.texture, {tile.source.x / tile.texture_width, tile.source.y / tile.texture_height,
@@ -266,26 +287,29 @@ namespace xiui::ui
 
     auto container_renderer::Draw(const design_system& design, const rect& bounds, const container_style& style, const std::span<const container_fill> fills, const horizontal_fade* fade) const -> rect
     {
-        if (this->appearance_theme_ == 1 && this->xiv1_fabric_ != nullptr)
+        if (this->appearance_theme_ == 1 && (style.solid_black || this->xiv1_fabric_ != nullptr))
         {
             const float scale = Xiv1FrameScale(bounds, style);
             const float inset = std::min({8 * scale, bounds.width * .5f, bounds.height * .5f});
             const auto opacity = this->BackgroundOpacity(style);
             const auto alpha = static_cast<uint32_t>(255 * opacity);
-            const auto backing = static_cast<uint32_t>(255 * opacity * design.DarkBackingOpacity());
-            if (fade != nullptr)
+            const auto backing = style.solid_black ? alpha : static_cast<uint32_t>(255 * opacity * design.DarkBackingOpacity());
+            const bool blackPanel = style.solid_black && style.border && this->xiv1_atlas_ != nullptr;
+            if (blackPanel)
+                DrawNineSlice(design, this->xiv1_black_panel_, bounds, scale, opacity, true, fade);
+            else if (fade != nullptr)
             {
                 const auto left = fade->At(bounds.x), right = fade->At(bounds.x + bounds.width);
                 design.GradientRect(bounds, static_cast<uint32_t>(backing * left) << 24, static_cast<uint32_t>(backing * right) << 24);
-                design.GradientRect(bounds, (static_cast<uint32_t>(alpha * left) << 24) | 0x0B102B, (static_cast<uint32_t>(alpha * right) << 24) | 0x0B102B);
+                if (!style.solid_black) design.GradientRect(bounds, (static_cast<uint32_t>(alpha * left) << 24) | 0x0B102B, (static_cast<uint32_t>(alpha * right) << 24) | 0x0B102B);
             }
             else
             {
                 design.FillRoundedRect(bounds, backing << 24, std::min(12 * scale, bounds.height * .5f));
-                design.FillRoundedRect(bounds, (alpha << 24) | 0x0B102B, std::min(12 * scale, bounds.height * .5f));
+                if (!style.solid_black) design.FillRoundedRect(bounds, (alpha << 24) | 0x0B102B, std::min(12 * scale, bounds.height * .5f));
             }
             const rect interior{bounds.x + inset, bounds.y + inset, std::max(0.0f, bounds.width - inset * 2), std::max(0.0f, bounds.height - inset * 2)};
-            DrawNineSliceTile(design, this->xiv1_window_.tiles[4], interior, 1, opacity, fade);
+            if (!style.solid_black) DrawNineSliceTile(design, this->xiv1_window_.tiles[4], interior, 1, opacity, fade);
             for (const auto& fill : fills)
             {
                 const float left = std::max(interior.x, fill.bounds.x), top = std::max(interior.y, fill.bounds.y);
@@ -298,21 +322,24 @@ namespace xiui::ui
                     (color & 0xFFFFFF) | (static_cast<uint32_t>((color >> 24) * fade->At(right)) << 24));
                 else design.FillRect({left, top, right - left, bottom - top}, color);
             }
-            this->DrawFrame(design, bounds, style, fade);
+            if (!blackPanel) this->DrawFrame(design, bounds, style, fade);
             return ContentBounds(bounds, style);
         }
         const auto& window = this->windows_[this->selected_];
-        if (window.source)
+        if (style.solid_black || window.source)
         {
             const float inset = std::max(1.0f, style.edge_size);
             const rect interior{bounds.x + inset, bounds.y + inset, std::max(0.0f, bounds.width - inset * 2), std::max(0.0f, bounds.height - inset * 2)};
-            const auto backing = static_cast<uint32_t>(255 * std::clamp(style.opacity, 0.0f, 1.0f) * design.DarkBackingOpacity());
+            const auto backing = static_cast<uint32_t>(255 * std::clamp(style.opacity, 0.0f, 1.0f) * (style.solid_black ? 1.0f : design.DarkBackingOpacity()));
             if (fade != nullptr) design.GradientRect(bounds, static_cast<uint32_t>(backing * fade->At(bounds.x)) << 24,
                 static_cast<uint32_t>(backing * fade->At(bounds.x + bounds.width)) << 24);
             else design.FillRect(bounds, backing << 24);
-            const auto& skin = window.variants[style.scan_lines ? 1 : 0];
-            const float scale = style.edge_size / window.source->patches[1].height;
-            DrawNineSliceTile(design, skin.tiles[4], bounds, scale, style.opacity, fade);
+            if (!style.solid_black)
+            {
+                const auto& skin = window.variants[style.scan_lines ? 1 : 0];
+                const float scale = style.edge_size / window.source->patches[1].height;
+                DrawNineSliceTile(design, skin.tiles[4], bounds, scale, style.opacity, fade);
+            }
             for (const auto& fill : fills)
             {
                 const float left = std::max(interior.x, fill.bounds.x), top = std::max(interior.y, fill.bounds.y);
@@ -336,7 +363,8 @@ namespace xiui::ui
     {
         if (this->appearance_theme_ == 1 && this->xiv1_atlas_ != nullptr)
         {
-            if (style.border) DrawNineSlice(design, this->xiv1_window_, bounds, Xiv1FrameScale(bounds, style), style.opacity, false, fade);
+            if (style.border) DrawNineSlice(design, style.solid_black ? this->xiv1_black_rim_ : this->xiv1_window_,
+                bounds, Xiv1FrameScale(bounds, style), style.opacity, false, fade);
             return;
         }
         const auto& window = this->windows_[this->selected_];

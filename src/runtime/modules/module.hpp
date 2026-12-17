@@ -109,6 +109,7 @@ namespace xiui
             return result;
         }
 
+        static auto BlackBackground(bool* value) -> module_option;
         static auto Toggle(const char* label, const char* description, bool* value, module_option_group group = module_option_group::general) -> module_option;
         static auto ToggleButtons(const char* label, const char* description, std::span<bool> values, std::span<const char* const> labels) -> module_option;
         auto ToggleButton(size_t index) const -> bool;
@@ -280,7 +281,11 @@ namespace xiui
         virtual auto ConfigScaleState(void) -> module_state& { return this->State(); }
         auto BindConfigScale(module_state* state, bool editable) -> void { this->config_scale_state_ = state; this->config_scale_editable_ = editable; }
         auto ActiveScaleState(void) -> module_state& { return this->config_scale_state_ != nullptr ? *this->config_scale_state_ : this->ConfigScaleState(); }
-        auto OptionCount(void) const -> size_t { return this->ContentOptionCount() + (this->SupportsScale() ? 4 : 0); }
+        virtual auto SupportsModuleStyle(void) const -> bool { return this->SupportsScale() && this->ContentOptionCount() != 0; }
+        virtual auto StyleOwner(void) const -> const hud_module& { return *this; }
+        virtual auto StyleChoice(void) const -> int { return this->StyleOwner().module_style_; }
+        auto StyleIndex(void) const -> size_t { return this->ContentOptionCount() + (this->SupportsScale() ? 4 : 0); }
+        auto OptionCount(void) const -> size_t { return this->StyleIndex() + (this->SupportsModuleStyle() ? 1 : 0); }
         auto Option(size_t index) -> module_option;
         virtual auto ConfigViews(void) const -> std::span<const char* const> { return {}; }
         virtual auto ConfigView(void) const -> size_t { return 0; }
@@ -299,5 +304,6 @@ namespace xiui
     private:
         module_state* config_scale_state_{};
         bool config_scale_editable_{true};
+        int module_style_{}, inherited_style_{};
     };
 } // namespace xiui

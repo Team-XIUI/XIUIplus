@@ -406,7 +406,7 @@ namespace xiui
     auto target_module::DrawView(const target_view& view, const ui::rect& panel, const char* prefix, meter_animation_state& animation,
         const uint64_t now, const module_render_context& context, const target_of_target_settings* presentation) -> float
     {
-        const bool xiv1 = context.Design().IsXiv1Theme();
+        const bool xiv1 = context.Design().IsXiv1Theme(ui::style_part::target);
         const bool valid = view.id != 0;
         animation.Bind(view.id);
         const bool recipient = presentation != nullptr;
@@ -417,7 +417,8 @@ namespace xiui
         const bool showHealth = (!valid || view.health) && (!recipient || options.health);
         const bool showDistance = recipient ? options.distance : this->settings_.show_distance;
         const bool showName = recipient ? options.name : this->settings_.display.name;
-        const bool castHeader = xiv1 && !recipient && this->settings_.display.casts && this->settings_.display.cast_placement == 0;
+        const bool castHeader = context.Design().IsXiv1Theme(ui::style_part::target_cast) && !recipient &&
+            this->settings_.display.casts && this->settings_.display.cast_placement == 0;
         const bool nameInside = recipient && options.name_placement == 1 && showHealth;
         const bool nameBelow = recipient && options.name_placement == 2;
         const bool nameAbove = showName && !nameInside && !nameBelow;
@@ -425,7 +426,7 @@ namespace xiui
         auto profiles = std::array{this->settings_.name_text, this->settings_.distance_text, this->settings_.label_text, this->settings_.value_text};
         if (recipient && !options.follow_text) profiles = options.text;
         auto nameText = valid && (!recipient || options.tint_name) ? TintTextProfile(profiles[0], view.color) : profiles[0];
-        if (xiv1) nameText.style.font = nameText.style.ThemeFont(ui::xiv1_italic_font);
+        if (context.Design().IsXiv1Theme(ui::style_part::text)) nameText.style.font = nameText.style.ThemeFont(ui::xiv1_italic_font);
         std::string level;
         if (valid && (recipient ? options.mob_level : this->settings_.display.mob_level))
             if (const auto* mob = view.mob; mob != nullptr && mob->minimum_level != 0 && mob->maximum_level != 0)
@@ -463,12 +464,12 @@ namespace xiui
             flourish.y = std::max(panel.y + 5, textBottom) + 1;
             // Keep a one-pixel gap below the flipped rail's flat edge.
             header = flourish.y + 5 - panel.y - (meterHeight - meterStyle.height) * .5f;
-            if (castHeader)
-            {
-                const float minimum = this->CastHeight(context.Design()) + 7;
-                flourish.y += std::max(0.0f, minimum - header);
-                header = std::max(header, minimum);
-            }
+        }
+        if (castHeader)
+        {
+            const float minimum = this->CastHeight(context.Design()) + 7;
+            flourish.y += std::max(0.0f, minimum - header);
+            header = std::max(header, minimum);
         }
         float bottom = panel.y + header - 2;
         char hpValue[24]{};
@@ -542,7 +543,8 @@ namespace xiui
             {
                 if (context.Containers() != nullptr) context.Containers()->DrawXiv1TargetHeader(context.Design(), flourish);
                 constexpr float captionScale = .72f;
-                auto caption = profiles[2]; caption.style.font = caption.style.ThemeFont(ui::xiv1_italic_font);
+                auto caption = profiles[2];
+                if (context.Design().IsXiv1Theme(ui::style_part::text)) caption.style.font = caption.style.ThemeFont(ui::xiv1_italic_font);
                 caption.style.scale *= captionScale;
                 caption.style.alignment = ui::text_alignment::right;
                 const char* captionText = recipient ? subtarget ? "Subtarget" : "Target of Target" : "Target";
@@ -597,20 +599,15 @@ namespace xiui
         auto style = options.custom_cast_meter ? options.cast_meter : this->settings_.hp_style;
         style.height = options.cast_height;
         const auto color = context.Design().GetTheme().colors.accent;
-        if (context.Design().IsXiv1Theme())
+        if (context.Design().IsXiv1Theme(ui::style_part::target_cast))
         {
-            style.appearance = ui::meter_style::window_theme;
             style.height = std::clamp(options.cast_height, 2.0f, 6.0f);
-            style.bookends = true;
-            style.themed_bookends = true;
-            style.border_width = 1;
-            style.corner_radius = 2;
             const ui::rect track{bounds.x, bounds.y + bounds.height - style.height - 2, bounds.width, style.height + 2};
             context.DrawBar(track, cast.Active(now) ? cast.Ratio(now) : .6f,
                 options.custom_cast_fill ? options.cast_top : 0xFFEDCAB5,
                 options.custom_cast_fill ? options.cast_bottom : 0xFFB98370, 0, style);
             auto text = cast.interrupted ? TintTextProfile(options.cast_text, 0xFFFF8888) : options.cast_text;
-            text.style.font = text.style.ThemeFont(ui::xiv1_italic_font);
+            if (context.Design().IsXiv1Theme(ui::style_part::text)) text.style.font = text.style.ThemeFont(ui::xiv1_italic_font);
             text.style.alignment = ui::text_alignment::left;
             text.placement = 0;
             const float available = std::max(1.0f, track.y - bounds.y - 2);
@@ -637,7 +634,7 @@ namespace xiui
     auto target_module::CastHeight(const ui::design_system& design) const -> float
     {
         const auto& options = this->settings_.display;
-        if (!design.IsXiv1Theme()) return options.cast_height + 2;
+        if (!design.IsXiv1Theme(ui::style_part::target_cast)) return options.cast_height + 2;
         return std::clamp(design.TextHeight(options.cast_text.style), 12.0f, 18.0f) + std::clamp(options.cast_height, 2.0f, 6.0f) + 4;
     }
     auto target_module::RenderWorldBar(const hud_snapshot& snapshot, const module_render_context& context) -> void
@@ -677,7 +674,7 @@ namespace xiui
         const auto now = ::GetTickCount64();
         const auto& main = this->details_ready_ ? this->views_[0] : fallback;
         float height = this->DrawView(main, this->state_.bounds, "", this->detail_animations_[0], now, context);
-        if (this->settings_.display.cast_placement == 0 && !context.Design().IsXiv1Theme())
+        if (this->settings_.display.cast_placement == 0 && !context.Design().IsXiv1Theme(ui::style_part::target_cast))
         {
             this->DrawCast(main.cast, this->AttachedCastBounds(this->state_.bounds), now, context);
         }

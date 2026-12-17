@@ -329,7 +329,8 @@ namespace xiui
         this->state_.bounds = store.ReadRect(this->secondary_ ? "layout.chat2" : "layout.chat", this->state_.bounds);
         this->container_ = {.opacity = std::clamp(store.ReadFloat(this->Id(), "opacity", 1.0f), 0.0f, 1.0f),
             .padding = std::clamp(store.ReadFloat(this->Id(), "padding", 8.0f), 4.0f, 24.0f),
-            .border = store.ReadBool(this->Id(), "borders", true)};
+            .border = store.ReadBool(this->Id(), "borders", true),
+            .solid_black = store.ReadBool(this->Id(), "solid_black", false)};
         this->background_ = store.ReadBool(this->Id(), "background", true);
         this->line_spacing_ = std::clamp(store.ReadFloat(this->Id(), "line_spacing", 2.0f), 0.0f, 10.0f);
         this->message_animation_ = std::clamp(store.ReadInt(this->Id(), "message_animation", 1), 0, 2);
@@ -424,6 +425,7 @@ namespace xiui
         store.WriteFloat(this->Id(), "opacity", window.container.opacity);
         store.WriteFloat(this->Id(), "padding", window.container.padding);
         store.WriteBool(this->Id(), "background", window.background);
+        store.WriteBool(this->Id(), "solid_black", window.container.solid_black);
         store.WriteBool(this->Id(), "borders", window.container.border);
         store.WriteFloat(this->Id(), "line_spacing", window.line_spacing);
         store.WriteInt(this->Id(), "message_animation", window.message_animation);
@@ -512,8 +514,10 @@ namespace xiui
     auto chat_module::WindowOption(const size_t index) -> module_option
     {
         if (index == this->ContainerOptionStart())
-            return module_option::Toggle("Background", "Show the themed background behind normal and expanded chat.",
+            return module_option::Toggle("Background", "Show a background behind normal and expanded chat.",
                 &this->background_, module_option_group::appearance).Ordered(440);
+        if (index == this->ContainerOptionStart() + 2)
+            return module_option::BlackBackground(&this->container_.solid_black).Ordered(441).VisibleWhen(this->background_);
         if (index == this->ContainerOptionStart() + 1)
             return module_option::Toggle("Frame", "Show the current theme's window border around normal and expanded chat.",
                 &this->container_.border, module_option_group::appearance).Ordered(470);
@@ -1693,7 +1697,7 @@ namespace xiui
         const int timestampMode = this->TimestampMode();
         const int filter = this->RowFilter();
         const float hudScale = design.Transform().y;
-        const bool themed = design.IsXiv1Theme();
+        const bool themed = design.IsXiv1Theme(ui::style_part::chat);
         const auto style = ChatThemeStyle(design, this->text_.style);
         if (this->cache_xiv1_ == themed && this->cache_hud_scale_ == hudScale && this->cache_revision_ == this->History().Revision() && this->cache_width_ == width && this->cache_scale_ == style.scale &&
             this->cache_spacing_ == style.letter_spacing && this->cache_font_ == style.font && this->cache_variant_ == style.Variant().Key() && this->cache_tab_ == filter && this->cache_timestamp_mode_ == timestampMode) return;
@@ -1887,7 +1891,7 @@ namespace xiui
                 if (this->text_.placement == 3) x += std::max(0.0f, log.width - rowWidth);
                 for (const auto& span : row.spans)
                 {
-                    const auto color = this->SpanColor(row, span, snapshot.chat_colors, context.Design().IsXiv1Theme());
+                    const auto color = this->SpanColor(row, span, snapshot.chat_colors, context.Design().IsXiv1Theme(ui::style_part::chat));
                     auto profile = FadeText(TintTextProfile(this->text_, color), motion.opacity);
                     if (!span.emphasis && !span.timestamp) profile = ChatBodyProfile(context.Design(), profile);
                     profile.style.weight = ChatRunWeight(context.Design(), span.emphasis, profile.style);
@@ -1975,7 +1979,7 @@ namespace xiui
         {
             const float reveal = InputEase(this->input_reveal_);
             const float slide = 4 * (1 - reveal);
-            if (!context.Design().IsXiv1Theme()) context.Design().FillRect(layout.input, FadeColor(0x60000000, reveal));
+            if (!context.Design().IsXiv1Theme(ui::style_part::chat)) context.Design().FillRect(layout.input, FadeColor(0x60000000, reveal));
             auto input = layout.input_text; input.y += slide;
             auto profile = FadeText(this->text_, reveal); profile.style = ChatInputStyle(context.Design(), profile.style); profile.placement = 0; profile.offset_x = profile.offset_y = 0.0f; profile.style.alignment = ui::text_alignment::left;
             const auto& text = this->editor_.Text();
@@ -1995,7 +1999,7 @@ namespace xiui
                 const auto commandEnd = text.find(' ');
                 const auto prefixEnd = commandEnd == std::string::npos ? text.size() : commandEnd;
                 const auto mode = CommandMode(std::string_view{text}.substr(0, prefixEnd));
-                const auto nativeColor = this->Colors().Resolve(mode, ChatThemeColor(mode, snapshot.chat_colors.modes[mode], context.Design().IsXiv1Theme()));
+                const auto nativeColor = this->Colors().Resolve(mode, ChatThemeColor(mode, snapshot.chat_colors.modes[mode], context.Design().IsXiv1Theme(ui::style_part::chat)));
                 if (mode != 0 && nativeColor != 0 && start < prefixEnd)
                 {
                     const auto command = text.substr(start, prefixEnd - start);
@@ -2036,7 +2040,7 @@ namespace xiui
             {
                 const auto colorMode = destination.mode == 213 ? 6u : destination.mode;
                 auto color = this->Colors().Resolve(colorMode,
-                    ChatThemeColor(colorMode, snapshot.chat_colors.modes[colorMode], context.Design().IsXiv1Theme()));
+                    ChatThemeColor(colorMode, snapshot.chat_colors.modes[colorMode], context.Design().IsXiv1Theme(ui::style_part::chat)));
                 if (destination.mode == 213)
                     color = (color & 0xFF000000) | (((color >> 16) & 255) * 9 / 10 << 16) |
                         (((color >> 8) & 255) * 9 / 10 << 8) | ((color & 255) * 9 / 10);

@@ -10,7 +10,7 @@ Expanded history fills the current game viewport independently of the compact wi
 
 Expanded history can start at a negative module coordinate when the compact log is scaled. Only a visible completion panel shortens the log clip.
 
-While the native typing line is visible, XIUI+ leaves room for it at the bottom of the screen. Both chat windows move together and return to their saved positions when the editor closes.
+While the native chat typing line is visible, XIUI+ leaves room for it at the bottom of the screen. Both chat windows move together and return to their saved positions when the editor closes. Only `OpenedChat` starts the 250 ms timer. Opening a field such as the Delivery Box recipient clears the timer and leaves the HUD in place.
 
 Two independently placed chat windows share captured messages, composition, reply history, alerts and color preferences. History browsing and typing have distinct ownership.
 
@@ -77,6 +77,8 @@ Manual height changes override the reactive maximum line count while retaining c
 Window 2 can match Window 1's size, appearance and timing through General. Filters, tabs, visibility and position stay independent; inherited controls and resizing are disabled. Preserve Window 2's own settings on save so unlinking restores them. Focused regression: `xiui_chat_smoke --match-window-only`.
 
 ## Chat window behavior
+
+Under **Appearance → Window**, turn on **Background** and **Solid black background** to replace the window texture with black in normal and expanded chat. **Opacity** at 100% gives opaque black even with the XIV 1.0 window style. **Frame** still controls the border. Window 2 inherits these choices and **Module style** while **Match Window 1 settings** is on.
 
 Fresh defaults use 620×180 windows, starting with one. The first successful native Multi-Window read enables the second when appropriate. Follow game is the default for reactive sizing, colors, routing and timestamps. This initialization runs once; existing saved layouts and later customizations are preserved. See [Setup](setup.md).
 

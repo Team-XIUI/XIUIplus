@@ -64,7 +64,7 @@ namespace xiui::ui
         return this->Icon(id, false);
     }
 
-    auto game_icon_cache::ActionIcon(const std::string_view key) -> game_icon_view
+    auto game_icon_cache::ActionIcon(const std::string_view key, const bool circular) -> game_icon_view
     {
         if (key.empty()) return {};
         if (key.starts_with("custom:"))
@@ -98,8 +98,11 @@ namespace xiui::ui
             if (found == icons.end() || found->key != normalized) return {};
             constexpr auto columns = resources::custom_action_icon_columns, cell = resources::custom_action_icon_cell;
             constexpr auto width = resources::custom_action_icon_width, height = resources::custom_action_icon_height;
-            return {this->Atlas(1102, width, height), {static_cast<float>((found->index % columns) * cell + 2) / width,
-                static_cast<float>((found->index / columns) * cell + 2) / height, 32.0f / width, 32.0f / height}};
+            // Skip the transparent margin and square bevel inside Vincerno's 32 px tiles on round slots.
+            const float inset = circular ? 3.5f : 0.0f;
+            const float size = 32 - 2 * inset;
+            return {this->Atlas(1102, width, height), {((found->index % columns) * cell + 2 + inset) / width,
+                ((found->index / columns) * cell + 2 + inset) / height, size / width, size / height}};
         }
         const auto& icons = resources::action_icons;
         const auto found = std::lower_bound(icons.begin(), icons.end(), std::string_view{normalized}, [](const auto& icon, std::string_view value) { return icon.key < value; });

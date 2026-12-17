@@ -179,6 +179,7 @@ namespace xiui
     public:
         explicit target_cast_module(target_module& parent) : parent_{parent} {}
         auto Id(void) const -> const char* override { return "target.cast"; }
+        auto StyleOwner(void) const -> const hud_module& override { return this->parent_; }
         auto DisplayName(void) const -> const char* override { return "Target Cast Bar"; }
         auto State(void) -> module_state& override { return this->parent_.cast_state_; }
         auto State(void) const -> const module_state& override { return this->parent_.cast_state_; }

@@ -8,8 +8,6 @@
 
 namespace xiui::ui
 {
-    struct textured_vertex { float x, y, z, rhw; D3DCOLOR color; float u, v; };
-
     inline auto AppendClippedQuad(std::vector<textured_vertex>& output, const std::array<textured_vertex, 4>& quad,
         const std::optional<rect>& clip) -> void
     {

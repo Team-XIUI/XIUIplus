@@ -450,7 +450,8 @@ namespace xiui
 
     auto player_module::Render(const hud_snapshot& snapshot, const module_render_context& context) -> void
     {
-        const bool xiv1 = context.Design().IsXiv1Theme();
+        const bool xiv1 = context.Design().IsXiv1Theme(ui::style_part::player);
+        const bool xiv1Text = context.Design().IsXiv1Theme(ui::style_part::text);
         this->xiv1_theme_ = xiv1;
         const float tallestBar = std::max({this->settings_.hp_style.height, this->ShowsMP(snapshot) ? this->settings_.mp_style.height : 0, this->settings_.tp_style.height});
         const std::array labels{this->settings_.label_text, this->settings_.mp_label_text, this->settings_.tp_label_text};
@@ -475,7 +476,7 @@ namespace xiui
         if (this->settings_.show_identity)
         {
             auto nameText = this->settings_.name_text;
-            if (xiv1) nameText.style.font = nameText.style.ThemeFont(ui::xiv1_italic_font);
+            if (xiv1Text) nameText.style.font = nameText.style.ThemeFont(ui::xiv1_italic_font);
             context.DrawText(snapshot.player_name, {panel.x + 7.0f, y, panel.width * 0.55f, 18.0f}, panel, nameText);
             char jobs[64]{};
             std::snprintf(jobs, sizeof(jobs), "%s / %s", snapshot.main_job, snapshot.sub_job);
@@ -596,9 +597,9 @@ namespace xiui
             {
                 const auto& style = i == 0 ? hpStyle : i == 1 ? mpStyle : tpStyle;
                 const auto track = ui::LayoutMeterTrack(meterBounds(rows[i], style), style);
-                auto label = ui::Xiv1ResourceLabel(labels[i]);
+                auto label = ui::Xiv1ResourceLabel(labels[i], xiv1Text);
                 auto value = ui::Xiv1ResourceValue(i == 0 ? hpText : i == 2 ? tpText : values[i],
-                    values[0].offset_y);
+                    values[0].offset_y, false, xiv1Text);
                 const float labelHeight = context.Design().TextHeight(label.style), valueHeight = context.Design().TextHeight(value.style);
                 const auto text = ui::LayoutXiv1ResourceText(track, labelHeight, valueHeight);
                 if (this->settings_.show_labels) { context.DrawText(captions[i], text.label, text.label, label); include(context.TextBounds(captions[i], text.label, text.label, label)); }

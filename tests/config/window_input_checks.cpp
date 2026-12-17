@@ -34,26 +34,45 @@ namespace xiui
             !ui::color_picker::ParseHex("#xyzxyz") && !ui::color_picker::ParseHex("#12345"),
             "hex colors accept RGB/RGBA with optional # and reject invalid input")) return false;
         auto runtime = std::make_unique<hud_runtime>(); auto& hud = *runtime;
+        const auto chatOpen = static_cast<uint8_t>(Ashita::ChatInputOpenStatus::OpenedChat);
         {
             const D3DVIEWPORT8 screen{0, 0, 2560, 1440, 0, 1};
-            auto& log = hud.chat_.State();
-            const auto original = log.bounds;
+            const auto other = static_cast<uint8_t>(Ashita::ChatInputOpenStatus::OpenedOther);
+            auto& log = hud.chat_.State(); auto& hp = hud.player_.State(); auto& xp = hud.experience_.State();
+            const auto originalLog = log, originalHp = hp, originalXp = xp;
             log.bounds = {8, 1222, 690, 200};
+            hp.bounds = {900, 1330, 600, 110};
+            xp.bounds = {900, 1380, 600, 191};
+            xp.content_bounds = {0, 0, 600, 38};
+            hud.game_hud_.Load(settings_store::FromIniText("[game_hud]\nenabled=1\nshow_chat1=0\n"));
             hud.native_ui_.reference_height = 1080;
-            hud.native_input_exposed_ = true;
-            hud.ResolveHudTransforms(screen);
+            const auto frame = [&](uint8_t status, uint64_t now) {
+                hud.UpdateNativeInputExposure(status, now, false);
+                hud.ResolveHudTransforms(screen);
+            };
+            const auto stationary = [&] {
+                return !hud.native_input_exposed_ && log.transform.Map(log.bounds).y == 1222 &&
+                    hp.transform.Map(hp.bounds).y == 1330 && xp.transform.Map(xp.bounds).y == 1380;
+            };
+            frame(other, 100);
+            frame(other, 1100);
+            if (!check(stationary(), "delivery recipient entry leaves chat, HP and XP in place past the chat delay")) return false;
+            frame(chatOpen, 1200);
+            frame(chatOpen, 1449);
+            if (!check(stationary(), "recipient entry cannot prime the next native chat timer")) return false;
+            frame(chatOpen, 1450);
             const auto lifted = log.transform.Map(log.bounds);
-            if (!check(lifted.y + lifted.height <= 1386 && log.bounds.y == 1222,
+            if (!check(hud.native_input_exposed_ && lifted.y + lifted.height <= 1386 && log.bounds.y == 1222,
                 "native chat input stays clear at 1440p without changing the saved log position")) return false;
-            hud.native_input_exposed_ = false;
-            hud.ResolveHudTransforms(screen);
-            if (!check(log.transform.Map(log.bounds).y == 1222, "closing the native composer restores the log")) return false;
-            log.bounds = original;
+            frame(other, 1500);
+            if (!check(stationary(), "moving directly from native chat to a menu field restores the HUD")) return false;
+            frame(0, 1600);
+            if (!check(stationary(), "closing the menu field leaves the HUD stationary")) return false;
+            log = originalLog; hp = originalHp; xp = originalXp;
             hud.native_ui_.reference_height = 0;
         }
         const auto japanese = reinterpret_cast<HKL>(0x04110411u);
         const auto english = reinterpret_cast<HKL>(0x04090409u);
-        const auto chatOpen = static_cast<uint8_t>(Ashita::ChatInputOpenStatus::OpenedChat);
         if (!check(!hud.UpdateNativeChatIme(chatOpen, english) && hud.UpdateNativeChatIme(chatOpen, japanese) &&
             hud.UpdateNativeChatIme(chatOpen, english) && !hud.UpdateNativeChatIme(0, japanese) &&
             !hud.UpdateNativeChatIme(chatOpen, english) && !hud.UpdateNativeChatIme(0x21, japanese),

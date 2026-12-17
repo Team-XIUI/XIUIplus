@@ -677,6 +677,7 @@ namespace xiui
         {
             bool save{};
             const bool resizing = chat->Resizing();
+            const auto appearance = this->ModuleAppearance(*chat);
             const bool consumed = chat->HandleMouse(message, wParam, static_cast<float>(cursor.x), static_cast<float>(cursor.y), this->editing_, this->design_system_,
                 {static_cast<float>(viewport.X), static_cast<float>(viewport.Y), static_cast<float>(viewport.Width), static_cast<float>(viewport.Height)}, save,
                 this->core_ != nullptr ? this->core_->GetChatManager() : nullptr);
@@ -773,9 +774,13 @@ namespace xiui
     auto hud_runtime::ChatAt(const float x, const float y) -> chat_module*
     {
         if (this->ModuleDisplayed(this->chat_) && this->chat_.ChannelPickerOpen()) return &this->chat_;
-        if (this->ContextVisible(this->chat_) && this->chat_.HistoryExpanded() && this->chat_.HitTest(this->design_system_, x, y)) return &this->chat_;
-        if (this->ContextVisible(this->chat_second_) && this->chat_second_.WindowVisible() && this->chat_second_.HitTest(this->design_system_, x, y)) return &this->chat_second_;
-        if (this->ModuleDisplayed(this->chat_) && this->chat_.HitTest(this->design_system_, x, y)) return &this->chat_;
+        const auto hit = [&](const chat_module& chat) {
+            const auto appearance = this->ModuleAppearance(chat);
+            return chat.HitTest(this->design_system_, x, y);
+        };
+        if (this->ContextVisible(this->chat_) && this->chat_.HistoryExpanded() && hit(this->chat_)) return &this->chat_;
+        if (this->ContextVisible(this->chat_second_) && this->chat_second_.WindowVisible() && hit(this->chat_second_)) return &this->chat_second_;
+        if (this->ModuleDisplayed(this->chat_) && hit(this->chat_)) return &this->chat_;
         return nullptr;
     }
 
@@ -991,15 +996,12 @@ namespace xiui
             this->ReleaseChatInput();
     }
 
-    auto hud_runtime::UpdateNativeInputExposure(void) -> void
+    auto hud_runtime::UpdateNativeInputExposure(const uint8_t status, const uint64_t now, const bool enterHeld) -> void
     {
-        auto* manager = this->core_ != nullptr ? this->core_->GetChatManager() : nullptr;
-        const auto status = manager != nullptr ? manager->IsInputOpen() : uint8_t{0};
-        const auto now = ::GetTickCount64();
-        // Handoff closes the native editor within a frame; a held Enter is still waiting for it.
-        const bool selectingChannel = this->visibility_context_.window_focus == native_window_focus::chatmode &&
-            status == static_cast<uint8_t>(Ashita::ChatInputOpenStatus::OpenedChat);
-        if (status == 0 || selectingChannel || (::GetAsyncKeyState(VK_RETURN) & 0x8000) != 0) this->native_input_open_since_ = 0;
+        // Delivery recipients and other menu fields have their own editor inside the window.
+        const bool chatOpen = status == static_cast<uint8_t>(Ashita::ChatInputOpenStatus::OpenedChat);
+        if (!chatOpen || this->visibility_context_.window_focus == native_window_focus::chatmode || enterHeld)
+            this->native_input_open_since_ = 0;
         else if (this->native_input_open_since_ == 0) this->native_input_open_since_ = now;
         const bool exposed = (this->UpdateNativeChatIme(status, nullptr) ||
             (this->native_input_open_since_ != 0 && now - this->native_input_open_since_ >= 250)) &&
@@ -1007,7 +1009,7 @@ namespace xiui
         if (exposed && !this->native_input_exposed_)
         {
             this->native_input_exposed_status_ = status;
-            this->native_input_exposed_state_ = this->chat_input_.State(manager);
+            this->native_input_exposed_state_ = this->chat_input_.State(this->core_ != nullptr ? this->core_->GetChatManager() : nullptr);
         }
         this->native_input_exposed_ = exposed;
     }
@@ -2248,6 +2250,7 @@ namespace xiui
 
     auto hud_runtime::SetEditing(const bool editing, const bool playSound) -> bool
     {
+        if (!editing) this->actionbars_.PreviewActions(false);
         if (editing && this->setup_.open) this->FinishSetup();
         this->FinishScale(false);
         if (editing) this->SuspendSatchelInput();
@@ -2601,6 +2604,7 @@ namespace xiui
         }
         if (const auto* chat = this->ChatAt(x, y))
         {
+            const auto appearance = this->ModuleAppearance(*chat);
             const auto target = chat->SoundTarget(this->design_system_, x, y, this->editing_);
             return target != 0 ? (chat == &this->chat_ ? 0x200000000ULL : 0x300000000ULL) | target : 0;
         }
@@ -3144,15 +3148,20 @@ namespace xiui
             const bool enterReleased = this->chat_activation_enter_down_ && (::GetAsyncKeyState(VK_RETURN) & 0x8000) == 0;
             this->SyncNativeChatInput(this->core_->GetChatManager(), this->native_ui_.menu_visible, targeting, enterReleased);
         }
-        this->UpdateNativeInputExposure();
+        const auto* chatManager = this->core_ != nullptr ? this->core_->GetChatManager() : nullptr;
+        const auto inputStatus = chatManager != nullptr ? chatManager->IsInputOpen() : uint8_t{0};
+        this->UpdateNativeInputExposure(inputStatus, ::GetTickCount64(), inputStatus != 0 && (::GetAsyncKeyState(VK_RETURN) & 0x8000) != 0);
 
         D3DVIEWPORT8 viewport{};
         if (FAILED(this->device_->GetViewport(&viewport)))
             return;
         this->UpdateNativeWindows(viewport);
-        this->container_renderer_.SetAppearanceTheme(this->general_.AppearanceTheme());
-        this->design_system_.SetAppearanceTheme(this->general_.AppearanceTheme());
-        this->target_.Settings().recipient.ApplyThemeDefaults(this->design_system_.IsXiv1Theme());
+        this->container_renderer_.SetAppearanceTheme(this->general_.WindowStyle());
+        this->design_system_.SetAppearanceTheme(this->general_.AppearanceTheme(), this->general_.Styles());
+        {
+            const auto appearance = this->ModuleAppearance(this->target_);
+            this->target_.Settings().recipient.ApplyThemeDefaults(this->design_system_.IsXiv1Theme(ui::style_part::target));
+        }
         if (!this->general_.FollowGameWindowType()) this->container_renderer_.SelectSkin(this->general_.WindowType());
         else if (this->native_ui_.window_type_available) this->container_renderer_.SelectSkin(this->native_ui_.window_type);
         this->design_system_.SetWindowPalette(this->container_renderer_.BackgroundColor());
@@ -3162,6 +3171,7 @@ namespace xiui
         this->chat_second_.SetStackPeerVisible(this->ContextVisible(this->chat_));
         for (auto* chat : {&this->chat_, &this->chat_second_})
         {
+            const auto appearance = this->ModuleAppearance(*chat);
             const auto scope = this->design_system_.Transform(chat->State().transform);
             chat->SetLayoutEditing(this->ConfigPreview(*chat) || (this->SetupVisible() && this->SetupModule() == &this->chat_));
             chat->UpdateCompactLayout(this->design_system_, now);
@@ -3202,6 +3212,7 @@ namespace xiui
             {
                 this->design_system_.BeginContentBounds();
                 {
+                    const auto appearance = this->ModuleAppearance(*module);
                     const auto transform = this->design_system_.Transform(module->State().transform);
                     module->Render(snapshot, this->ConfigPreview(*module) ? previewContext : context);
                 }
@@ -3215,7 +3226,11 @@ namespace xiui
         }
         if ((!this->editing_ || !this->config_.edit_mode) && this->ContextVisible(this->target_) && this->ContextVisible(this->world_target_scale_) && this->target_.State().enabled) this->target_.RenderWorldBar(snapshot, context);
         const bool floatingActions = this->actionbars_.FloatingWindowOpen() && !this->actionbars_.WindowFocused() && !this->actionbars_.ModalDialogOpen();
-        if (floatingActions) this->actionbars_.RenderOverlay(context);
+        const auto overlay = [&](auto& module) {
+            const auto appearance = this->ModuleAppearance(module);
+            module.RenderOverlay(context);
+        };
+        if (floatingActions) overlay(this->actionbars_);
         if (this->editing_)
         {
             this->DrawScaleGrips();
@@ -3232,9 +3247,17 @@ namespace xiui
         if (this->ContextVisible(this->equipment_) && this->equipment_.ShouldRender(snapshot) && !this->ProfileSurface(viewport) && properties != nullptr && ::GetForegroundWindow() == properties->GetFinalFantasyHwnd() &&
             (!this->editing_ || (!Contains(this->ConfigVisibleBounds(), static_cast<float>(this->mouse_x_), static_cast<float>(this->mouse_y_)) &&
                 (this->config_.active_color == nullptr || !Contains(this->ConfigColorBounds(viewport), static_cast<float>(this->mouse_x_), static_cast<float>(this->mouse_y_))))))
+        {
+            const auto appearance = this->ModuleAppearance(this->equipment_);
             this->equipment_.RenderTooltip(context, static_cast<float>(this->mouse_x_), static_cast<float>(this->mouse_y_));
-        if (!this->editing_ && this->ContextVisible(this->chat_)) this->chat_.RenderHistory(snapshot, context);
-        if (!this->editing_ && this->ContextVisible(this->chat_second_)) this->chat_second_.RenderHistory(snapshot, context);
+        }
+        if (!this->editing_)
+            for (auto* chat : {&this->chat_, &this->chat_second_})
+                if (this->ContextVisible(*chat) && chat->HistoryExpanded())
+                {
+                    const auto appearance = this->ModuleAppearance(*chat);
+                    chat->RenderHistory(snapshot, context);
+                }
         if (this->editing_)
         {
             this->DrawControllerConfig(viewport);
@@ -3246,14 +3269,24 @@ namespace xiui
             if (const auto detail = this->notifications_.DetailAt(static_cast<float>(this->mouse_x_), static_cast<float>(this->mouse_y_)))
                 this->config_controls_.Tooltip(this->notifications_.Details(detail->id).c_str(), detail->bounds, viewport);
         this->DrawStatusTooltips(viewport, context);
-        if (!this->editing_ && this->ContextVisible(this->satchel_) && this->satchel_.ShouldRender(snapshot)) { const auto transform = this->design_system_.Transform(this->satchel_.State().transform); this->satchel_.Render(snapshot, context); }
+        if (!this->editing_ && this->ContextVisible(this->satchel_) && this->satchel_.ShouldRender(snapshot))
+        {
+            const auto appearance = this->ModuleAppearance(this->satchel_);
+            const auto transform = this->design_system_.Transform(this->satchel_.State().transform);
+            this->satchel_.Render(snapshot, context);
+        }
         this->DrawControllerOverlay(viewport, context);
-        if (this->SatchelInputAvailable(true)) this->satchel_.RenderOverlay(context);
-        if (!floatingActions && (this->ActionBarsInputAvailable(false, true) || this->actionbars_.FloatingWindowOpen())) this->actionbars_.RenderOverlay(context);
-        if (this->TreasureInputAvailable(true)) this->treasure_.RenderOverlay(context, this->general_.ConfigText(), static_cast<float>(this->mouse_x_), static_cast<float>(this->mouse_y_));
+        if (this->SatchelInputAvailable(true)) overlay(this->satchel_);
+        if (!floatingActions && (this->ActionBarsInputAvailable(false, true) || this->actionbars_.FloatingWindowOpen())) overlay(this->actionbars_);
+        if (this->TreasureInputAvailable(true))
+        {
+            const auto appearance = this->ModuleAppearance(this->treasure_);
+            this->treasure_.RenderOverlay(context, this->general_.ConfigText(), static_cast<float>(this->mouse_x_), static_cast<float>(this->mouse_y_));
+        }
         if (!this->editing_ && this->ModuleDisplayed(this->chat_) && this->chat_.ChannelPickerOpen())
         {
             const auto transform = this->design_system_.Transform(this->chat_.State().transform);
+            const auto appearance = this->ModuleAppearance(this->chat_);
             this->chat_.RenderChannelPicker(context);
         }
         this->DrawSetup(snapshot, viewport);

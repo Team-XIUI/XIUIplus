@@ -38,7 +38,7 @@ namespace xiui
         this->view_ = crossbar ? action_bar_count : this->selected_.bar;
         if (crossbar) this->selected_bank_ = static_cast<int>(this->selected_.bar);
         this->draft_ = {};
-        this->draft_pet_ = this->store_ && this->store_->PetAware(this->selected_.surface, this->selected_.bar) && !this->store_->Context().pet.empty();
+        this->draft_pet_ = this->store_ && this->store_->PetAware(this->selected_.surface, this->ActionRow(this->selected_)) && !this->store_->Context().pet.empty();
         this->message_.clear(); this->SyncStorage(); this->OpenPicker();
         if (this->sounds_) this->sounds_->MenuOpened(this->now_);
     }
@@ -49,7 +49,7 @@ namespace xiui
         this->CommitField(); this->binding_capture_ = false; this->selected_ = value;
         this->view_ = value.surface == action_surface::crossbar ? action_bar_count : value.bar;
         if (value.surface == action_surface::crossbar) this->selected_bank_ = static_cast<int>(value.bar);
-        this->draft_pet_ = this->store_ && this->store_->PetAware(value.surface, value.bar) && !this->store_->Context().pet.empty();
+        this->draft_pet_ = this->store_ && this->store_->PetAware(value.surface, this->ActionRow(value)) && !this->store_->Context().pet.empty();
         this->dialog_ = dialog::slot_menu; this->focused_control_ = 502; this->message_.clear();
     }
 
@@ -80,8 +80,8 @@ namespace xiui
         this->PrepareAction(value);
         const auto error = ValidateAction(value);
         if (!error.empty()) { this->Notice(error); return false; }
-        const bool pet = this->store_ && this->store_->PetAware(destination.surface, destination.bar) && !this->store_->Context().pet.empty();
-        if (!this->store_ || !this->store_->Assign(destination.surface, destination.bar, destination.slot, value, pet))
+        const bool pet = this->store_ && this->store_->PetAware(destination.surface, this->ActionRow(destination)) && !this->store_->Context().pet.empty();
+        if (!this->store_ || !this->store_->Assign(destination.surface, this->ActionRow(destination), destination.slot, value, pet))
         { this->Notice("The action could not be assigned here."); return false; }
         this->Presentation(destination).state.enabled = true;
         this->settings_changed_ = true; this->inspected_.clear();

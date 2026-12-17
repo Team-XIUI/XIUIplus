@@ -6,7 +6,7 @@ namespace xiui
 {
     struct actionbar_slot_style
     {
-        static constexpr int window_frame = 4;
+        static constexpr int window_frame = 4, xiv1_frame = 5;
         int frame{window_frame}, cooldown_style{}, binding_anchor{}, count_anchor{8}, timer_anchor{4}, cost_anchor{6};
         float radius{3}, border_width{1}, icon_inset{1}, icon_opacity{1}, inactive_opacity{0.38f};
         float binding_x{}, binding_y{-3}, count_x{}, count_y{}, timer_x{}, timer_y{}, cost_x{}, cost_y{};

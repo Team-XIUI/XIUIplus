@@ -44,9 +44,11 @@ namespace xiui
         this->container_style_.padding = std::clamp(store.ReadFloat("chains", "padding", 8), 0.0f, 24.0f);
         this->selected_text_ = std::clamp(store.ReadInt("chains", "selected_text", 0), 0, 5);
         for (size_t i = 0; i < this->text_.size(); ++i) this->text_[i] = LoadTextProfile(store, text_sections[i], this->text_[i]);
+        this->container_style_.solid_black = store.ReadBool(this->Id(), "solid_black", false);
     }
     auto chains_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->container_style_.solid_black);
         store.WriteBool("chains", "enabled", this->state_.enabled); store.WriteRect("layout.chains", this->state_.bounds);
         for (const auto& [key, value] : {std::pair{"weapon", this->filters_.weapon}, {"spell", this->filters_.spell}, {"pet", this->filters_.pet},
             {"require_buff", this->filters_.require_buff}, {"avatar", this->filters_.avatar}, {"jug", this->filters_.jug}, {"frame", this->filters_.frame},
@@ -68,6 +70,7 @@ namespace xiui
     }
     auto chains_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, opacity);
         if (index >= this->ContentOptionCount()) return false;
         if (index >= selected_text) return section == 3;
         if (index >= container) return section == 2;
@@ -76,6 +79,7 @@ namespace xiui
     }
     auto chains_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->container_style_.solid_black).VisibleWhen(this->container_);
         static constexpr const char* directions[]{"Top down", "Bottom up"};
         static constexpr const char* profiles[]{"Title / step", "Countdown", "Properties / elements", "Group headings", "Action names", "Chain results"};
         switch (index)

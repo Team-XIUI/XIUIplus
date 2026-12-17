@@ -115,10 +115,12 @@ namespace xiui
         this->meter_ = LoadMeterStyle(settings, "meter.phantomroll", this->meter_);
         for (size_t i = 0; i < this->text_.size(); ++i)
             this->text_[i] = LoadTextProfile(settings, (std::string{"text.phantomroll."} + profiles[i]).c_str(), this->text_[i]);
+        this->container_style_.solid_black = settings.ReadBool(this->Id(), "solid_black", false);
     }
 
     auto phantom_roll_module::Save(const settings_store& settings) const -> void
     {
+        settings.WriteBool(this->Id(), "solid_black", this->container_style_.solid_black);
         settings.WriteRect("layout.phantomroll", this->state_.bounds);
         if (this->combat_settings_ == nullptr)
             settings.WriteInt("phantomroll", "rules", ServerRulesIndex(this->Rules()));
@@ -139,6 +141,7 @@ namespace xiui
 
     auto phantom_roll_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, opacity);
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
         const auto topic = static_cast<bar_config_section>(section);
         if (index >= base_options && index < base_options + meter_style_option_count) return topic == MeterConfigSection(index - base_options);
@@ -150,6 +153,7 @@ namespace xiui
 
     auto phantom_roll_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->container_style_.solid_black).VisibleWhen(this->container_);
         static constexpr const char* layouts[]{"Side by side", "Stacked"};
         static constexpr const char* textNames[]{"Roll name", "Roll state", "Base potency", "Timer", "Die total"};
         switch (index)

@@ -129,10 +129,14 @@ namespace xiui
         }
         this->animations_.clear();
         this->state_.content_bounds = {};
+        this->container_.solid_black = store.ReadBool(this->Id(), "solid_black", false);
+        this->target_container_.solid_black = store.ReadBool(this->Id(), "target_solid_black", false);
     }
 
     auto enemy_list_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->container_.solid_black);
+        store.WriteBool(this->Id(), "target_solid_black", this->target_container_.solid_black);
         this->timers_.Save(store, "timing.enemylist");
         this->statuses_.Save(store, "status.enemylist");
         store.WriteBool("enemylist", "enabled", this->state_.enabled);
@@ -186,6 +190,8 @@ namespace xiui
 
     auto enemy_list_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return section == 10;
+        if (index == black_option + 1) return section == 9;
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
         if (index >= status_options_start) return section == 8;
         if (index >= layout_options_start)
@@ -208,6 +214,8 @@ namespace xiui
 
     auto enemy_list_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->container_.solid_black);
+        if (index == black_option + 1) return module_option::BlackBackground(&this->target_container_.solid_black).VisibleWhen(this->targets_ && this->target_panel_);
         if (index >= status_options_start) return this->statuses_.Option(index - status_options_start);
         if (index >= layout_options_start)
         {

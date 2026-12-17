@@ -42,31 +42,6 @@ namespace xiui
             ready = true;
         }
 
-        class preset_preview_theme
-        {
-        public:
-            preset_preview_theme(ui::design_system& design, ui::container_renderer& containers, const int appearance)
-                : design_(design), containers_(containers), design_theme_(design.IsXiv1Theme() ? ui::xiv1_appearance : ui::native_appearance),
-                  container_theme_(containers.AppearanceTheme()), background_(containers.BackgroundColor())
-            {
-                this->containers_.SetAppearanceTheme(appearance);
-                this->design_.SetWindowPalette(this->containers_.BackgroundColor());
-                this->design_.SetAppearanceTheme(appearance);
-            }
-            ~preset_preview_theme(void)
-            {
-                this->containers_.SetAppearanceTheme(this->container_theme_);
-                this->design_.SetWindowPalette(this->background_);
-                this->design_.SetAppearanceTheme(this->design_theme_);
-            }
-            preset_preview_theme(const preset_preview_theme&) = delete;
-            auto operator=(const preset_preview_theme&) -> preset_preview_theme& = delete;
-        private:
-            ui::design_system& design_;
-            ui::container_renderer& containers_;
-            int design_theme_{}, container_theme_{};
-            D3DCOLOR background_{};
-        };
     }
 
     auto hud_runtime::SettingsModeBounds(void) const -> rect
@@ -150,7 +125,7 @@ namespace xiui
         auto title = theme.body_text; title.scale = .94f; title.alignment = ui::text_alignment::left;
         auto detail = theme.caption_text; detail.scale = .72f; detail.alignment = ui::text_alignment::left;
         detail.top_color = detail.bottom_color = theme.colors.muted;
-        if (this->design_system_.IsXiv1Theme())
+        if (this->design_system_.IsXiv1Theme(ui::style_part::windows))
         {
             const auto band = layout.HeaderBackground();
             const auto panel = this->ConfigLogicalBounds();
@@ -185,7 +160,7 @@ namespace xiui
             this->design_system_.FillRoundedRect(card, (theme.colors.chrome & 0xFFFFFF) | 0x50000000, 4);
             this->config_controls_.Text(ui::hud_presets[preset].name, {card.x + 14, card.y + 7, card.width - 28, 22}, title);
             {
-                const preset_preview_theme appearance{this->design_system_, this->container_renderer_, ui::hud_presets[preset].appearance};
+                const ui::appearance_scope appearance{this->design_system_, this->container_renderer_, ui::hud_presets[preset].appearance + 1};
                 this->basic_preset_samples_[preset].RenderSample(sample, preview, previewContext);
             }
             const auto apply = i18n::Format("Apply %s", ui::hud_presets[preset].name);

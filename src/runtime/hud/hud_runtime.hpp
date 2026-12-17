@@ -6,6 +6,7 @@
 #include "ui/native_ui_assets.hpp"
 #include "ui/game_icon_cache.hpp"
 #include "design_system.hpp"
+#include "ui/appearance_scope.hpp"
 #include "settings/layout_viewport.hpp"
 #include "config/config_controls.hpp"
 #include "config/config_session.hpp"
@@ -134,7 +135,6 @@ namespace xiui
         auto IsVisible(void) const -> bool;
         auto IsGpuShaderActive(void) const -> bool;
         auto NativeHudHiddenMask(void) const -> uint32_t;
-        auto UpdateNativeInputExposure(void) -> void;
         auto MenuLayout(void) const -> native_menu_layout;
 #if defined(XIUI_ENABLE_TEST_FAULTS)
         auto SetRenderFaultForTesting(bool enabled) -> void;
@@ -313,7 +313,7 @@ namespace xiui
         bool chat_native_context_suspended_{};
         std::string chat_native_menu_recipient_{};
         uint64_t chat_native_menu_confirmed_at_{};
-        // A native editor XIUI+ did not adopt; its typing line is shown after a short grace.
+        // Only a native chat draft that XIUI+ did not adopt needs space below the HUD.
         uint64_t native_input_open_since_{};
         bool native_input_exposed_{};
         bool native_ime_session_{};
@@ -510,6 +510,8 @@ namespace xiui
         auto HandleControllerStatus(controller_action action) -> bool;
         auto ControllerStatusBounds(void) const -> rect;
         auto DrawStatusTooltips(const D3DVIEWPORT8& viewport, const module_render_context& context) -> void;
+        auto ModuleAppearance(const hud_module& module) -> ui::appearance_scope
+        { return {this->design_system_, this->container_renderer_, module.StyleChoice()}; }
         auto ControllerPickerBounds(const D3DVIEWPORT8& viewport) const -> rect;
         auto HandleControllerPointer(uint32_t message, float x, float y, const D3DVIEWPORT8& viewport) -> bool;
         auto SelectHudTarget(uint32_t id, uint32_t index) -> bool;
@@ -609,6 +611,7 @@ namespace xiui
         auto HandleSatchelMouse(uint32_t message, WPARAM buttons, float x, float y, bool blocked) -> bool;
         auto CycleWindowFocus(bool controller) -> bool;
         auto UpdateNativeChatIme(uint8_t status, HKL layout) -> bool;
+        auto UpdateNativeInputExposure(uint8_t status, uint64_t now, bool enterHeld) -> void;
         auto SyncNativeChatInput(IChatManager* manager, bool nativeMenu, bool targeting = false, bool enterReleased = false) -> void;
         auto SelectedChatRecipient(void) const -> std::string;
         auto ChatAt(float x, float y) -> chat_module*;

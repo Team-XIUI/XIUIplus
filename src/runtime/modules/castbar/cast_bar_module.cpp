@@ -125,7 +125,7 @@ namespace xiui
         const ui::rect row{bounds.x, bounds.y + 4, bounds.width, std::max(18.0f, this->meter_.height) + 2};
         auto nameText = interrupted ? TintTextProfile(this->text_[0], this->interrupted_) : this->text_[0];
         auto progressText = interrupted ? TintTextProfile(this->text_[1], this->interrupted_) : this->text_[1];
-        if (context.Design().IsXiv1Theme())
+        if (context.Design().IsXiv1Theme(ui::style_part::cast))
         {
             ui::game_icon_view icon;
             if (context.Icons() != nullptr)

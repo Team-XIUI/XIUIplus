@@ -8,6 +8,25 @@
 
 namespace xiui
 {
+    namespace
+    {
+        struct style_option { const char* key; const char* label; const char* description; };
+        constexpr style_option style_options[]{
+            {"windows", "Window style", "Choose the background and frame artwork for windows."},
+            {"controls", "Control style", "Choose the palette, buttons and other controls."},
+            {"meters", "Bar artwork", "Choose the default artwork for bars. Individual bar styles can override it."},
+            {"text", "HUD text style", "Choose the default HUD font and text effects. Explicit font choices are kept."},
+            {"player", "Player style", "Choose the layout of your HP, MP and TP display."},
+            {"party", "Party style", "Choose the party list layout and resource labels."},
+            {"alliance1", "Alliance 1 style", "Choose the layout of the first alliance list."},
+            {"alliance2", "Alliance 2 style", "Choose the layout of the second alliance list."},
+            {"target", "Target style", "Choose the target header, HP layout and default target of target placement."},
+            {"target_cast", "Target cast style", "Choose a cast bar below HP or a compact cast in the name row."},
+            {"cast", "Cast bar style", "Choose the layout and artwork for your own cast bar."},
+            {"chat", "Chat style", "Choose chat tabs, input styling and message colors for both chat windows."}};
+        static_assert(std::size(style_options) == static_cast<size_t>(ui::style_part::count));
+    }
+
     auto general_module::ResetDefaults(const ui::theme& theme) -> void
     {
         this->requested_window_type_ = -1;
@@ -16,6 +35,7 @@ namespace xiui
         this->dark_backing_opacity_ = 1.0f;
         this->xiv1_background_opacity_ = .4f;
         this->appearance_theme_ = ui::native_appearance;
+        this->styles_ = {};
         this->hud_scale_ = 1;
         this->follow_moved_module_settings_ = true;
         this->inventory_enabled_ = true;
@@ -41,6 +61,11 @@ namespace xiui
         this->dark_backing_opacity_ = std::clamp(store.ReadFloat("appearance", "dark_backing_opacity", 1.0f), 0.0f, 1.0f);
         this->xiv1_background_opacity_ = std::clamp(store.ReadFloat("appearance", "xiv1_background_opacity", .4f), 0.0f, 1.0f);
         this->appearance_theme_ = ui::AppearanceTheme(store.ReadInt("appearance", "theme", ui::native_appearance));
+        for (size_t i = 0; i < this->styles_.choices.size(); ++i)
+        {
+            const int choice = store.ReadInt("appearance.styles", style_options[i].key, 0);
+            this->styles_.choices[i] = choice == 1 || choice == 2 ? choice : 0;
+        }
         this->inventory_enabled_ = store.ReadBool("modules", "inventory", true);
         this->party_enabled_ = store.ReadBool("modules", "party", true);
         this->hud_scale_ = std::clamp(store.ReadFloat("appearance.hud", "scale", 1), .5f, 2.0f);
@@ -76,6 +101,8 @@ namespace xiui
         store.WriteFloat("appearance", "dark_backing_opacity", this->dark_backing_opacity_);
         store.WriteFloat("appearance", "xiv1_background_opacity", this->xiv1_background_opacity_);
         store.WriteInt("appearance", "theme", this->appearance_theme_);
+        for (size_t i = 0; i < this->styles_.choices.size(); ++i)
+            store.WriteInt("appearance.styles", style_options[i].key, this->styles_.choices[i]);
         store.WriteFloat("appearance.hud", "scale", this->hud_scale_);
         store.WriteInt("session.config", "menu_scale", this->menu_scale_);
         store.WriteBool("general", "follow_moved_module_settings", this->follow_moved_module_settings_);
@@ -113,7 +140,14 @@ namespace xiui
                 &this->follow_game_window_type_, module_option_group::appearance).Ordered(-39);
         if (index == this->Xiv1BackgroundOpacityOption())
             return module_option::Slider("XIV 1.0 background opacity", "Opacity of all XIV 1.0 window backgrounds. Combines with each module's opacity; frames and text retain their own settings.",
-                &this->xiv1_background_opacity_, 0, 1, .05f, module_option_group::appearance).Ordered(449).VisibleWhen(this->appearance_theme_ == ui::xiv1_appearance);
+                &this->xiv1_background_opacity_, 0, 1, .05f, module_option_group::appearance).Ordered(449).VisibleWhen(this->WindowStyle() == ui::xiv1_appearance);
+        if (index >= this->StylesStart() && index < this->ContentOptionCount())
+        {
+            const auto i = index - this->StylesStart();
+            const auto& option = style_options[i];
+            return module_option::Choice(option.label, option.description, &this->styles_.choices[i], ui::style_choices,
+                std::size(ui::style_choices), module_option_group::appearance).Ordered(200 + static_cast<int>(i), i % 2 == 0);
+        }
         if (index == this->ExtraSettingsStart())
             return module_option::Toggle("Follow moved module settings", "Automatically select a module's settings when clicking or resizing it in edit mode. Turn off to keep the current settings page while arranging the HUD.", &this->follow_moved_module_settings_).Ordered(91);
         if (index == this->AppearanceThemeOption())

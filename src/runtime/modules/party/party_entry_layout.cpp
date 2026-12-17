@@ -14,7 +14,7 @@ namespace xiui
     auto party_module::TextStyle(const module_text_profile& profile) const -> ui::text_style
     {
         auto style = profile.style;
-        if (this->xiv1_theme_)
+        if (this->xiv1_text_)
         {
             style.font = style.ThemeFont(&profile == &this->text_[0] ? ui::xiv1_italic_font : ui::xiv1_font);
         }
@@ -35,7 +35,7 @@ namespace xiui
         const bool reserveNameCast = inZone && this->casts_ && this->cast_placement_ == cast_name;
         const bool headerTP = inZone && this->xiv1_theme_ && slots.tp && this->tp_display_ == 1;
         const float headerHeight = std::max(this->HeaderHeight(reserveNameCast, headerDetails, inZone),
-            headerTP ? ResolvedLineHeight(ui::Xiv1ResourceValue(this->text_[tp_text], 0, true)) : 0);
+            headerTP ? ResolvedLineHeight(ui::Xiv1ResourceValue(this->text_[tp_text], 0, true, this->xiv1_text_)) : 0);
         result.header = {x, bounds.y, width, headerHeight};
         float top = std::numeric_limits<float>::max(), bottom = std::numeric_limits<float>::lowest();
         const auto include = [&](const ui::rect& at) {
@@ -125,15 +125,15 @@ namespace xiui
                 {
                     if (numberOnly)
                     {
-                        auto value = ui::Xiv1ResourceValue(valueProfile, 0, true);
+                        auto value = ui::Xiv1ResourceValue(valueProfile, 0, true, this->xiv1_text_);
                         value.offset_x = value.offset_y = 0;
                         text(at, value);
                         continue;
                     }
                     const auto track = ui::Xiv1ResourceTrack(at, i);
                     if (!numberOnly) include(track);
-                    const auto caption = ui::Xiv1ResourceLabel(this->text_[2]);
-                    const auto value = ui::Xiv1ResourceValue(valueProfile, this->text_[i == 2 ? tp_text : 3].offset_y);
+                    const auto caption = ui::Xiv1ResourceLabel(this->text_[2], this->xiv1_text_);
+                    const auto value = ui::Xiv1ResourceValue(valueProfile, this->text_[i == 2 ? tp_text : 3].offset_y, false, this->xiv1_text_);
                     const auto placement = ui::LayoutXiv1ResourceText(track, glyphHeight(caption), glyphHeight(value));
                     if (i != 2 && this->ResourceLabels()) text(placement.label, caption);
                     if (i == 2 || (i == 0 ? this->hp_display_ : this->mp_display_) != 5)
@@ -233,7 +233,7 @@ namespace xiui
     auto party_module::TPNumberBounds(const ui::rect& bounds) const -> ui::rect
     {
         auto result = bounds;
-        const auto style = this->xiv1_theme_ ? ui::Xiv1ResourceValue(this->text_[tp_text], this->text_[tp_text].offset_y, true).style : this->TextStyle(this->text_[tp_text]);
+        const auto style = this->xiv1_theme_ ? ui::Xiv1ResourceValue(this->text_[tp_text], this->text_[tp_text].offset_y, true, this->xiv1_text_).style : this->TextStyle(this->text_[tp_text]);
         const auto metrics = ui::NativeFontMetrics(style.font, ui::TextPixelSize(style.scale));
         // Explicit text placement reserves four pixels at each edge.
         const float padding = this->text_[tp_text].placement != 0 ? 8.0f : 0;

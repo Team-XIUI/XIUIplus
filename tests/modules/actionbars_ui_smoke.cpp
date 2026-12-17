@@ -29,6 +29,89 @@ namespace xiui
 {
     struct actionbars_ui_test
     {
+        static auto HotbarAppearance(void) -> void
+        {
+            actionbars_module module;
+            module.ApplyTextDefaults(ui::theme::CreateDefault());
+            module.Load(settings_store::FromIniText("[actionbars]\npresentation_version=1\n[actionbars.hotbar]\nicon_size=46\ncolumns=10\nslots=10\nspacing=2\nbackground=1\nsolid_black=1\n[actionbars.hotbar.slots]\nframe=5\n"));
+            module.SelectConfigView(0);
+            Check(module.Xiv1Hotbar(0) && module.Option(actionbars_module::slot_frame).choice_count == 6, "XIV 1.0 is a hotbar choice");
+            Check(module.Option(actionbars_module::solid_black).visible && module.bars_[0].solid_black, "independent window fill loads");
+            module.Layout(0);
+            const auto first = module.SlotBounds({action_surface::hotbar, 0, 0});
+            const auto last = module.SlotBounds({action_surface::hotbar, 0, 9});
+            const auto lock = module.LockBounds(0), number = module.BarNumberBounds(0);
+            Check(last.x - first.x == 432 && number.x + number.width <= lock.x + .01f && lock.x + lock.width <= first.x + .01f,
+                "ten round slots keep their pitch and separate header targets");
+            Check(number.y == first.y && number.height == first.height && first.y == module.bars_[0].state.bounds.y + module.container_.padding + 3,
+                "the framed number aligns with the icons without extra space above");
+            module.bars_[0].show_lock = false; module.Layout(0);
+            Check(module.LockBounds(0).width == 0 && module.SlotBounds({action_surface::hotbar, 0, 0}).x == first.x,
+                "hiding the lock preserves the framed number and slot positions");
+            module.bars_[0].show_lock = true; module.bars_[0].show_number = false; module.Layout(0);
+            Check(module.BarNumberBounds(0).width == 0 && module.LockBounds(0).width > 0, "lock remains available without the number");
+            module.bars_[0].show_number = true; module.Layout(0);
+            module.OnOptionChanged(actionbars_module::slot_apply_all);
+            module.SelectConfigView(action_bar_count);
+            Check(!module.Xiv1Hotbar(action_bar_count) && module.Option(actionbars_module::slot_frame).choice_count == 5 &&
+                module.bars_[action_bar_count].style.frame == actionbar_slot_style::window_frame, "Apply to all preserves the crossbar");
+            const auto saved = settings_store::FromIniText(""); module.Save(saved);
+            Check(saved.ReadInt("actionbars.hotbar.slots", "frame", -1) == 5 && saved.ReadBool("actionbars.hotbar", "solid_black", false), "frame and fill persist");
+            module.bars_[0].style.frame = actionbar_slot_style::window_frame;
+            module.xiv1_theme_[0] = true;
+            Check(module.Xiv1Hotbar(0), "Window theme follows the module");
+            module.bars_[0].style.frame = 1;
+            Check(!module.Xiv1Hotbar(0), "explicit styles override the module");
+            ui::game_icon_cache icons;
+            const auto square = icons.ActionIcon("vincerno/smn/ifrit/ifrit").uv;
+            const auto round = icons.ActionIcon("vincerno/smn/ifrit/ifrit", true).uv;
+            Check(square.width * resources::custom_action_icon_width == 32 && round.width * resources::custom_action_icon_width == 25 &&
+                round.height * resources::custom_action_icon_height == 25 && round.x * 2 + round.width == square.x * 2 + square.width &&
+                round.y * 2 + round.height == square.y * 2 + square.height, "round Vincerno icons trim the bevel without shifting the portrait");
+            Check(icons.ActionIcon("spell:1", true).uv.width == icons.ActionIcon("spell:1").uv.width, "unframed spells keep their original crop");
+            HotbarPaging();
+        }
+
+        static auto HotbarPaging(void) -> void
+        {
+            action_store store; action_executor executor; actionbars_module module;
+            module.Initialize(nullptr, &store, &executor); module.viewport_ = {0, 0, 1280, 900};
+            auto& bar = module.bars_[0];
+            bar.state.bounds.x = 120; bar.state.bounds.y = 160;
+            bar.style.frame = actionbar_slot_style::xiv1_frame;
+            bar.keys[0] = {'K', 1}; module.Layout(0);
+            constexpr auto hotbar = action_surface::hotbar;
+            const actionbars_module::address first{hotbar, 0, 0};
+            Check(store.Assign(hotbar, 0, 0, Command("One")) && store.Assign(hotbar, 1, 0, Command("Two")) &&
+                store.Assign(hotbar, 9, 0, Command("Ten")), "separate actions on numbered rows");
+            const auto up = module.PageArrowBounds(0, true), down = module.PageArrowBounds(0, false);
+            const auto center = module.BarNumberBounds(0);
+            const auto revision = store.Revision();
+            Click(module, up);
+            Check(module.ResolveSlot(first).name == "Ten" && module.Binding(first).key == 'K' &&
+                module.ActionRow(hotbar, 1) == 1 && module.ActionRow(action_surface::crossbar, 0) == 0,
+                "up wraps to ten without moving bindings or other bars");
+            Click(module, down);
+            Check(module.ResolveSlot(first).name == "One", "down wraps to one");
+            module.HandleMouse(WM_LBUTTONDOWN, 0, up.x + 2, up.y + 2, false);
+            module.HandleMouse(WM_LBUTTONUP, 0, down.x + 2, down.y + 2, false);
+            Check(module.ResolveSlot(first).name == "One", "releasing on another arrow cancels the click");
+            Click(module, down);
+            Check(module.ResolveSlot(first).name == "Two" && store.Revision() == revision, "paging does not rewrite assignments");
+            Check(module.AssignAction(first, Command("Edited")) && store.Resolve(hotbar, 1, 0).name == "Edited" &&
+                store.Resolve(hotbar, 0, 0).name == "One", "assignment edits only the displayed row");
+            Click(module, center);
+            Check(module.dialog_ == actionbars_module::dialog::bar_menu, "center still opens bar options");
+            module.ActivateControl(Control(module, "Previous hotbar"));
+            Check(module.ResolveSlot(first).name == "One", "menu uses the same action as the upper arrow");
+            module.HandleMouse(WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), center.x + 5, center.y + center.height / 2, false);
+            Check(module.ResolveSlot(first).name == "Edited", "wheel follows the displayed number");
+            bar.show_number = false;
+            Check(module.PageArrowBounds(0, true).width == 0 && module.ResolveSlot(first).name == "One", "hiding the number restores the original row");
+            bar.show_number = true; bar.style.frame = 0;
+            Check(module.PageArrowBounds(0, false).width == 0 && module.ResolveSlot(first).name == "One", "other frame styles keep their own actions");
+        }
+
         static auto GlobalSettings(void) -> void
         {
             actionbars_module module; module.ResetDefaults(ui::theme::CreateDefault());
@@ -2161,7 +2244,11 @@ namespace xiui
         {
             auto runtime = std::make_unique<hud_runtime>(); auto& module = runtime->actionbars_;
             module.Initialize(nullptr, &runtime->action_store_, &runtime->action_executor_);
-            runtime->SelectConfigModule(&module, action_bar_count); runtime->config_.section = 4;
+            runtime->SelectConfigModule(&module, action_bar_count);
+            const auto sections = module.ConfigSections();
+            const auto slotsPage = std::find_if(sections.begin(), sections.end(), [](const auto& page) { return page.Id() == "slots"; });
+            Check(slotsPage != sections.end(), "crossbar has a Slots section");
+            runtime->config_.section = static_cast<int>(slotsPage - sections.begin());
             const auto shown = [&](const size_t index) { const auto slots = runtime->GroupOptionSlots(); return std::find(slots.begin(), slots.end(), index) != slots.end(); };
             auto& style = module.bars_[action_bar_count].style;
             style.frame = actionbar_slot_style::window_frame; style.radius = 17;
@@ -2563,12 +2650,17 @@ namespace xiui
             Check(legacy.ReadString("session.config", "topic_id") == "keybinds", "topic identity persists independently of its ordinal");
             Check(runtime->config_.section == 2 && !module.DialogOpen(), "new Keybinds topic selections round trip without reopening transient workspaces");
         }
-        static auto Run(void) -> void { GlobalSettings(); GlobalCaption(); ControllerVisuals(); Ownership(); DirectInteraction(); LibraryPlacement(); LibraryEditorReturn(); StandaloneLibrary(); BarControlsAndCrossbarGeometry(); LabelPlacement(); EmptyBarEditBounds(); ShiftSlotDragging(); Editing(); KeyboardAndCrossbar(); Persistence(); SlotStylePersistence(); SlotStyleCompatibility(); SlotFrameProfileOverlay(); SlotTextDefaults(); SlotStyleActions(); SlotStyleGeometry(); Keybinds(); ControllerSetup(); RuntimeOwnership(); NumberBindingOwnership(); AshitaBoundKeys(); NativeMacroKeyboardOwnership(); EditModeManagement(); DependentSettings(); WorkspaceCursors(); FloatingWorkspaces(); LibraryCategories(); LibraryLayoutAndSearch(); LibraryGridNavigation(); Configuration(); }
+        static auto Run(void) -> void { HotbarAppearance(); GlobalSettings(); GlobalCaption(); ControllerVisuals(); Ownership(); DirectInteraction(); LibraryPlacement(); LibraryEditorReturn(); StandaloneLibrary(); BarControlsAndCrossbarGeometry(); LabelPlacement(); EmptyBarEditBounds(); ShiftSlotDragging(); Editing(); KeyboardAndCrossbar(); Persistence(); SlotStylePersistence(); SlotStyleCompatibility(); SlotFrameProfileOverlay(); SlotTextDefaults(); SlotStyleActions(); SlotStyleGeometry(); Keybinds(); ControllerSetup(); RuntimeOwnership(); NumberBindingOwnership(); AshitaBoundKeys(); NativeMacroKeyboardOwnership(); EditModeManagement(); DependentSettings(); WorkspaceCursors(); FloatingWorkspaces(); LibraryCategories(); LibraryLayoutAndSearch(); LibraryGridNavigation(); Configuration(); }
     };
 }
 
 auto main(const int argc, char** argv) -> int
 {
+    if (argc == 2 && std::strcmp(argv[1], "--hotbar-appearance-only") == 0)
+    {
+        try { xiui::actionbars_ui_test::HotbarAppearance(); std::puts("XIV hotbar geometry, frame overrides and window fill passed."); return 0; }
+        catch (const std::exception& error) { std::fprintf(stderr, "Hotbar appearance check failed: %s\n", error.what()); return 1; }
+    }
     if (argc == 2 && std::strcmp(argv[1], "--crossbar-layout-only") == 0)
     {
         try { xiui::actionbars_ui_test::BarControlsAndCrossbarGeometry(); xiui::actionbars_ui_test::LabelPlacement(); std::puts("Crossbar trigger halves, slot geometry and pointer targets passed."); return 0; }

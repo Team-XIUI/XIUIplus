@@ -203,7 +203,7 @@ namespace xiui
         if (this->dialog_ == dialog::icons) this->ScrollIcons(static_cast<int>(this->icon_scroll_));
         if (this->dialog_ == dialog::palettes && this->store_)
         {
-            const auto count = this->store_->Palettes(this->selected_.surface, this->selected_.bar).size(), rows = this->PaletteRows();
+            const auto count = this->store_->Palettes(this->selected_.surface, this->ActionRow(this->selected_)).size(), rows = this->PaletteRows();
             this->palette_scroll_ = std::min(this->palette_scroll_, count > rows ? count - rows : 0);
         }
     }

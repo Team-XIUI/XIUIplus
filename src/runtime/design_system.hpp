@@ -15,6 +15,7 @@
 #include <span>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace xiui::ui
 {
@@ -36,6 +37,7 @@ namespace xiui::ui
     };
 
     struct point { float x{}, y{}; };
+    struct textured_vertex { float x, y, z, rhw; D3DCOLOR color; float u, v; };
     struct circle_fill { point center{}; float radius{}; D3DCOLOR color{}; };
     struct slot_dot { rect bounds{}; D3DCOLOR color{}; };
     struct meter_fill_layer { float ratio{}; D3DCOLOR top{}, bottom{}; };
@@ -162,8 +164,9 @@ namespace xiui::ui
 
     struct meter_style
     {
-        static constexpr int window_theme = 0, modern = 1;
+        static constexpr int window_theme = 0, modern = 1, xi = 2, xiv1 = 3;
         int appearance{window_theme};
+        auto UsesXiv1(bool themeDefault) const -> bool { return this->appearance == xiv1 || (this->appearance == window_theme && themeDefault); }
         float height{};
         D3DCOLOR track_top{};
         D3DCOLOR track_bottom{};
@@ -223,8 +226,10 @@ namespace xiui::ui
         auto ReloadTheme(void) -> bool;
         auto PollTheme(void) -> bool;
         auto SetWindowPalette(D3DCOLOR background) -> void;
-        auto SetAppearanceTheme(int theme) -> void;
+        auto SetAppearanceTheme(int theme, const appearance_styles& styles = {}) -> void;
         auto IsXiv1Theme(void) const -> bool { return this->appearance_theme_ == xiv1_appearance; }
+        auto IsXiv1Theme(style_part part) const -> bool { return this->styles_.Resolve(part, this->appearance_theme_) == xiv1_appearance; }
+        auto Styles(void) const -> const appearance_styles& { return this->styles_; }
         auto ResolveHudText(const text_style& style) const -> text_style;
         auto SetControlPalette(D3DCOLOR base, D3DCOLOR highlighted) -> void;
         auto SetDarkBackingOpacity(float opacity) -> void;
@@ -259,7 +264,9 @@ namespace xiui::ui
         auto DrawTextureDisc(IDirect3DTexture8* texture, const rect& bounds, const rect& uv, D3DCOLOR color, float feather = 0) const -> void;
         auto DrawTextureRoundedRect(IDirect3DTexture8* texture, const rect& bounds, const rect& uv, float radius, D3DCOLOR color) const -> void;
         auto DrawContour(const rect& bounds, std::span<const point> contour, const contour_style& style, IDirect3DTexture8* texture = nullptr, const rect& uv = {0, 0, 1, 1}) const -> void;
-        auto DrawRing(const rect& bounds, D3DCOLOR color, float thickness = 2) const -> void;
+        auto DrawDisc(const rect& bounds, D3DCOLOR color, float edgePixels, float sweep = 1,
+            IDirect3DTexture8* texture = nullptr, const rect& uv = {0, 0, 1, 1}) const -> void;
+        auto DrawRing(const rect& bounds, D3DCOLOR color, float thickness = 2, float edgePixels = 1) const -> void;
         auto GradientRect(const rect& bounds, D3DCOLOR left, D3DCOLOR right) const -> void;
         auto GradientRect(const rect& bounds, const std::array<D3DCOLOR, 4>& colors) const -> void;
         auto BorderRect(const rect& bounds, D3DCOLOR color, float thickness = 1.0f) const -> void;
@@ -370,6 +377,7 @@ namespace xiui::ui
         mutable std::optional<vertical_fade> vertical_fade_{};
         mutable hud_transform transform_{};
         mutable std::vector<uint8_t> transformed_vertices_{};
+        mutable std::vector<textured_vertex> disc_vertices_{};
         auto Submit(D3DPRIMITIVETYPE type, UINT primitives, const void* vertices, UINT stride) const -> void;
         bool shader_attempted_{};
         bool gpu_shader_enabled_{true};
@@ -380,6 +388,7 @@ namespace xiui::ui
         std::array<D3DCOLOR, 2> control_palette_{};
         float dark_backing_opacity_{1.0f};
         int appearance_theme_{};
+        appearance_styles styles_{};
         auto ApplyWindowPalette(void) -> void;
         std::string theme_path_{};
         theme_file_stamp theme_stamp_{};

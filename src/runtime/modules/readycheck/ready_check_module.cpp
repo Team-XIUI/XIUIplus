@@ -61,10 +61,12 @@ namespace xiui
         for (size_t i = 0; i < this->settings_.text.size(); ++i)
             this->settings_.text[i] = LoadTextProfile(store, (std::string{"text.readycheck."} + text_sections[i]).c_str(), this->settings_.text[i]);
         if (!this->state_.enabled) this->Stop();
+        this->settings_.container.solid_black = store.ReadBool(this->Id(), "solid_black", false);
     }
 
     auto ready_check_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->settings_.container.solid_black);
         store.WriteRect("layout.readycheck", this->state_.bounds);
         store.WriteBool("readycheck", "enabled", this->state_.enabled);
         store.WriteInt("readycheck", "sound_choice", this->settings_.sound_choice);
@@ -96,6 +98,7 @@ namespace xiui
 
     auto ready_check_module::ContentConfigSectionContains(size_t section, size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, opacity);
         if (index >= sound_options_start) return index < this->OptionCount() && section == 0;
         return index < this->OptionCount() && section == (index <= test_sound ? size_t{0} : index <= icon_size ? size_t{1} :
             index <= pending_color ? size_t{2} : size_t{3});
@@ -103,6 +106,7 @@ namespace xiui
 
     auto ready_check_module::ContentOption(size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->settings_.container.solid_black);
         auto& settings = this->settings_;
         if (index >= sound_options_start)
         {

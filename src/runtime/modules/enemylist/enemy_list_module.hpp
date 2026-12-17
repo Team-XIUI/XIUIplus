@@ -27,7 +27,7 @@ namespace xiui
         { const float height = this->meter_.height; this->meter_ = style; this->meter_.height = height; }
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return status_options_start + ui::status_strip_settings::option_count; }
+        auto ContentOptionCount(void) const -> size_t override { return black_option + 2; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
@@ -114,5 +114,6 @@ namespace xiui
         auto ResolveControllerMember(void) -> const enemy_entry*;
         auto ControllerStatusIndex(std::span<const combat_status> statuses) const -> std::optional<size_t>;
         auto FocusControllerStatus(std::span<const combat_status> statuses, size_t index) -> bool;
+        static constexpr size_t black_option = status_options_start + ui::status_strip_settings::option_count;
     };
 } // namespace xiui

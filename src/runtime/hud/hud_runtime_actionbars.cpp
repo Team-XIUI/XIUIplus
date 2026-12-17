@@ -219,6 +219,16 @@ namespace xiui
         auto argument = space == std::string_view::npos ? std::string_view{} : command.substr(space + 1);
         while (!argument.empty() && (argument.front() == ' ' || argument.front() == '\t')) argument.remove_prefix(1);
         const bool crossbar = name == "crossbar" || (name == "keybinds" && argument == "crossbar");
+        if (name == "hotbar" && argument == "preview")
+        {
+            this->SetVisible(true);
+            if (this->SetEditing(true))
+            {
+                this->SelectConfigModule(&this->actionbars_);
+                this->actionbars_.PreviewActions(true);
+            }
+            return true;
+        }
         if (palette && !argument.empty())
         {
             auto* chat = this->core_ != nullptr ? this->core_->GetChatManager() : nullptr;

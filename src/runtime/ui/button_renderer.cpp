@@ -66,7 +66,7 @@ namespace xiui::ui
 
     auto button_renderer::Face(const rect& bounds, const bool highlighted, const button_tone tone) const -> void
     {
-        if (this->design_.IsXiv1Theme())
+        if (this->design_.IsXiv1Theme(ui::style_part::controls))
         {
             if (bounds.width <= 0 || bounds.height <= 0) return;
             const float radius = std::min(bounds.width, bounds.height) * .5f;

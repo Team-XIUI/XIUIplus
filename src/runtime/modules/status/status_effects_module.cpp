@@ -46,6 +46,11 @@ namespace xiui
         this->settings_.Load(store, section);
         this->preview_ = store.ReadBool(section, "preview", false);
         this->follow_buffs_ = this->debuffs_ && store.ReadBool(section, "follow_buffs", false);
+        this->combine_ = !this->debuffs_ && store.ReadBool(section, "combine_debuffs", false);
+        this->focus_tooltips_ = store.ReadBool(section, "focus_tooltips", this->settings_.tooltips);
+        this->tooltips_above_ = store.ReadBool(section, "tooltips_above", false);
+        this->settings_.fixed_grid = store.ReadBool(section, "fixed_grid", false);
+        this->settings_.minutes_seconds = store.ReadBool(section, "minutes_seconds", false);
         this->state_.enabled = this->settings_.enabled;
         this->settings_.enabled = true;
         this->state_.bounds = store.ReadRect(this->LayoutSection(), this->state_.bounds);
@@ -63,14 +68,21 @@ namespace xiui
         this->selected_text_ = std::clamp(store.ReadInt(section, "selected_text", 0), 0, 2);
         for (size_t index = 0; index < this->text_.size(); ++index)
             this->text_[index] = LoadTextProfile(store, this->TextSection(index), this->text_[index]);
+        this->container_.solid_black = store.ReadBool(this->Section(), "solid_black", false);
     }
 
     auto status_effects_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Section(), "solid_black", this->container_.solid_black);
         const auto* section = this->Section();
         auto settings = this->settings_;
         store.WriteBool(section, "preview", this->preview_);
         if (this->debuffs_) store.WriteBool(section, "follow_buffs", this->follow_buffs_);
+        else store.WriteBool(section, "combine_debuffs", this->combine_);
+        store.WriteBool(section, "focus_tooltips", this->focus_tooltips_);
+        store.WriteBool(section, "tooltips_above", this->tooltips_above_);
+        store.WriteBool(section, "fixed_grid", settings.fixed_grid);
+        store.WriteBool(section, "minutes_seconds", settings.minutes_seconds);
         settings.enabled = this->state_.enabled;
         settings.Save(store, section);
         store.WriteRect(this->LayoutSection(), this->state_.bounds);
@@ -95,8 +107,9 @@ namespace xiui
 
     auto status_effects_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return section == 2;
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
-        if (index >= preference_options_start) return section == 0;
+        if (index >= preference_options_start) return section == (index == preference_options_start + 4 ? 1 : 0);
         if (index >= text_options_start) return section == 3;
         if (index >= appearance_options_start)
         {
@@ -122,6 +135,8 @@ namespace xiui
         if (index == preference_options_start) return module_option::Toggle("Show preview", "Show a few sample effects and countdowns in edit mode only.", &this->preview_).Ordered(-20);
         if (this->debuffs_ && index == preference_options_start + 1)
             return module_option::Toggle("Follow Buffs settings", "Match Buffs icon, timer, text, heading and container settings. Position, width, visibility and preview stay independent.", &this->follow_buffs_).Ordered(-40);
+        if (index == preference_options_start + 1)
+            return module_option::Toggle("Combine buffs and debuffs", "Show all effects in Buffs in game order. Turn off to restore the separate Debuffs window.", &this->combine_).Ordered(-40);
         auto& style = this->StyleModule();
         const auto inherited = [&](module_option option) {
             if (&style != this)
@@ -131,9 +146,23 @@ namespace xiui
             }
             return option;
         };
+        if (index == black_option) return inherited(module_option::BlackBackground(&style.container_.solid_black)).VisibleWhen(style.background_);
+        const bool anyTooltips = style.settings_.tooltips || style.focus_tooltips_;
+        if (index == 7)
+            return inherited(module_option::Toggle("Status timers", "Show a countdown when the game supplies a remaining duration.", &style.settings_.timers).Ordered(850));
+        if (index == 10)
+            return inherited(module_option::Toggle("Mouse tooltips", "Show effect details when the pointer is over an icon.", &style.settings_.tooltips).Ordered(870, true));
+        if (index == preference_options_start + 2)
+            return inherited(module_option::Toggle("Keyboard and controller tooltips", "Show effect details when browsing icons with the keyboard or controller.", &style.focus_tooltips_).Ordered(871));
+        if (index == preference_options_start + 3)
+            return inherited(module_option::Toggle("Tooltips above icons", "Place details above the group, or below it when there is no room above.", &style.tooltips_above_).Ordered(872)).VisibleWhen(anyTooltips);
+        if (index == preference_options_start + 4)
+            return inherited(module_option::Toggle("Fixed icon grid", "Reserve a full row so new effects do not move existing icons to the left.", &style.settings_.fixed_grid).Ordered(203));
+        if (index == preference_options_start + 5)
+            return inherited(module_option::Toggle("Always show minutes and seconds", "Show 90:00 for 90 minutes and 00:30 for 30 seconds. Turn off to use whole hours for long effects.", &style.settings_.minutes_seconds).Ordered(853)).VisibleWhen(style.settings_.timers);
         if (index < appearance_options_start) return inherited(style.settings_.Option(index));
         if (index >= text_options_start) return inherited(TextProfileOption(index - text_options_start, style.text_[this->selected_text_])).VisibleWhen(
-            this->selected_text_ == 0 ? style.heading_ : this->selected_text_ == 1 ? style.settings_.enabled : style.settings_.enabled && style.settings_.tooltips);
+            this->selected_text_ == 0 ? style.heading_ : this->selected_text_ == 1 ? style.settings_.enabled : style.settings_.enabled && anyTooltips);
         static constexpr const char* profiles[]{"Heading", "Timers", "Tooltip"};
         switch (index - appearance_options_start)
         {
@@ -149,12 +178,15 @@ namespace xiui
     auto status_effects_module::Effects(const bool editing) const -> effect_list
     {
         effect_list result;
+        if (this->MergedIntoBuffs()) return result;
         if (editing && this->preview_)
         {
             constexpr std::array<uint16_t, 6> buffs{33, 40, 41, 42, 43, 116}, debuffs{2, 3, 4, 5, 6, 7};
             const auto& ids = this->debuffs_ ? debuffs : buffs;
             for (size_t index = 0; index < ids.size(); ++index)
                 result.entries[result.count++] = {ids[index], 0, 0, ::GetTickCount64() + (index + 1) * 15000, false};
+            if (this->combine_)
+                for (const auto id : debuffs) result.entries[result.count++] = {id, 0, 0, ::GetTickCount64() + 30000, false};
             return result;
         }
         if (this->source_ == nullptr) return result;
@@ -164,7 +196,7 @@ namespace xiui
         for (size_t index = 0; index < std::min(player.buff_count, player.buffs.size()); ++index)
         {
             const auto effect = player.buffs[index];
-            if (effect == 255 || effect > 1023 || ui::IsDebuffStatus(effect) != this->debuffs_) continue;
+            if (effect == 255 || effect > 1023 || (!this->combine_ && ui::IsDebuffStatus(effect) != this->debuffs_)) continue;
             result.entries[result.count++] = {effect, 0, 0, player.buff_expires[index], false};
         }
         return result;
@@ -210,7 +242,7 @@ namespace xiui
         {
             const ui::rect heading{this->state_.bounds.x + inset, this->state_.bounds.y + inset,
                 this->state_.bounds.width - inset * 2, this->HeadingHeight() - 4};
-            const auto title = std::string{i18n::Text(this->DisplayName())} + (context.IsEditing() && this->preview_ ? i18n::Text(" (Preview)") : "");
+            const auto title = std::string{i18n::Text(this->combine_ ? "Status Effects" : this->DisplayName())} + (context.IsEditing() && this->preview_ ? i18n::Text(" (Preview)") : "");
             context.DrawText(title.c_str(), heading, heading, style.text_[0]);
         }
         ui::DrawStatusStrip(effects.Effects(), this->StripBounds(), now, style.text_[1], context, style.settings_, &strip);
@@ -218,7 +250,7 @@ namespace xiui
         {
             const auto at = this->StripBounds();
             const ui::rect empty{at.x, at.y, at.width, emptyHeight};
-            context.DrawText(this->debuffs_ ? i18n::Text("No active debuffs") : i18n::Text("No active buffs"), empty, empty, style.text_[1]);
+            context.DrawText(i18n::Text(this->combine_ ? "No active effects" : this->debuffs_ ? "No active debuffs" : "No active buffs"), empty, empty, style.text_[1]);
         }
         auto measured = this->state_.bounds;
         if (strip.count > 0)
@@ -375,7 +407,7 @@ namespace xiui
         const float x, const float y, const bool controller) const -> void
     {
         const auto& style = this->StyleModule();
-        if (!this->state_.enabled || !style.settings_.tooltips) return;
+        if (!this->state_.enabled || !(controller ? style.focus_tooltips_ : style.settings_.tooltips)) return;
         const auto effects = this->Effects(context.IsEditing());
         const auto layout = this->Layout(effects);
         std::optional<ui::status_tooltip> tooltip;
@@ -387,14 +419,23 @@ namespace xiui
         }
         else tooltip = ui::StatusStripHit(effects.Effects(), this->StripBounds(), style.settings_, this->state_.transform.InverseX(x), this->state_.transform.InverseY(y), &layout);
         if (!tooltip) return;
+        if (style.tooltips_above_)
+        {
+            tooltip->bounds.y = layout.bounds.y;
+            tooltip->bounds.height = layout.bounds.height;
+        }
         if (layout.timer_height > 0)
         {
-            // Keep the tooltip clear of this icon's timer.
-            const auto timer = ui::StatusTimerBounds(tooltip->bounds, style.settings_, style.text_[1], layout.cell_width, layout.timer_height);
-            tooltip->bounds.height = std::max(tooltip->bounds.height, timer.y + timer.height - tooltip->bounds.y);
+            const auto first = style.tooltips_above_ ? layout.Icon(0) : tooltip->bounds;
+            const auto last = style.tooltips_above_ ? layout.Icon(layout.count - 1) : tooltip->bounds;
+            const auto top = ui::StatusTimerBounds(first, style.settings_, style.text_[1], layout.cell_width, layout.timer_height);
+            const auto bottom = ui::StatusTimerBounds(last, style.settings_, style.text_[1], layout.cell_width, layout.timer_height);
+            const float end = std::max(tooltip->bounds.y + tooltip->bounds.height, bottom.y + bottom.height);
+            tooltip->bounds.y = std::min(tooltip->bounds.y, top.y);
+            tooltip->bounds.height = end - tooltip->bounds.y;
         }
         tooltip->bounds = this->state_.transform.Map(tooltip->bounds);
         if (resources == nullptr && this->source_ != nullptr) resources = this->source_->Resources();
-        ui::DrawStatusTooltip(*tooltip, resources, style.text_[2], context);
+        ui::DrawStatusTooltip(*tooltip, resources, style.text_[2], context, style.tooltips_above_);
     }
 }

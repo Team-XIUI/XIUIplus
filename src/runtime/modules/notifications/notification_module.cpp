@@ -73,6 +73,7 @@ namespace xiui
         group.style.key_items = store.ReadBool(section.c_str(), "key_items", group.style.items);
         group.style.gil = store.ReadBool(section.c_str(), "gil", group.style.items);
         group.style.treasure = store.ReadBool(section.c_str(), "treasure", group.style.items);
+        group.style.solid_black = store.ReadBool(section.c_str(), "solid_black", false);
         group.style.background = store.ReadBool(section.c_str(), "container", false);
         group.anchor = std::clamp(store.ReadInt(section.c_str(), "anchor_direction", 1), 0, 1);
         group.style.item_color = store.ReadArgb(section.c_str(), "item_color", group.style.item_color);
@@ -118,6 +119,7 @@ namespace xiui
         store.WriteBool(section.c_str(), "gil", group.style.gil);
         store.WriteBool(section.c_str(), "treasure", group.style.treasure);
         store.WriteBool(section.c_str(), "container", group.style.background);
+        store.WriteBool(section.c_str(), "solid_black", group.style.solid_black);
         store.WriteInt(section.c_str(), "anchor_direction", group.anchor);
         store.WriteArgb(section.c_str(), "item_color", group.style.item_color);
         store.WriteArgb(section.c_str(), "experience_color", group.style.experience_color);
@@ -158,6 +160,7 @@ namespace xiui
         case 11: return module_option::Color("XP color", "Experience text.", &group.style.experience_color, module_option_group::colors).VisibleWhen(events.experience);
         case 12: return module_option::Color("Item color", "Item gain text.", &group.style.item_color, module_option_group::colors);
         case 13: return module_option::Color("Skill color", "Skill gain text.", &group.style.skill_color, module_option_group::colors).VisibleWhen(events.skills);
+        case 49: return module_option::BlackBackground(&group.style.solid_black).Ordered(-9).VisibleWhen(group.style.background);
         case 14: return module_option::Toggle("Container background", "Native themed frame and background, fading away from the text's anchored edge.", &group.style.background, module_option_group::appearance).Ordered(-10);
         case 15: return module_option::Choice("Anchored direction", "Right: enter from the right and fade the container left. Left: enter from the left and fade the container right.", &group.anchor, anchors, 2, module_option_group::appearance).Ordered(200);
         case 16: return module_option::Toggle("Party / alliance invites", "Keep incoming invitations visible with a countdown until answered or expired.", &events.party_invites);
@@ -268,6 +271,7 @@ namespace xiui
     auto notification_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
+        if (index == 49) return section == 3;
         if (index == 28) return section >= 2;
         if (index == 0 || index == 27 || index == 48) return section == 0;
         if ((index >= 2 && index <= 4) || (index >= 16 && index <= 20) || index == 32 || index == 33) return section == 1;

@@ -39,6 +39,37 @@ namespace xiui
         const ui::container_style container{.opacity = .5f};
         containers.SetAppearanceTheme(ui::xiv1_appearance);
         if (!check(containers.BackgroundOpacity(container) == .2f, "XIV background default combines with module opacity")) return false;
+        if (!check(containers.BackgroundOpacity({.solid_black = true}) == 1 &&
+            containers.BackgroundOpacity({.opacity = .5f, .solid_black = true}) == .5f, "black uses only local opacity")) return false;
+        {
+            ui::design_system alternate;
+            *restored.Option(restored.StylesStart() + static_cast<size_t>(ui::style_part::chat)).choice = 1;
+            restored.Save(settings);
+            general_module prefs;
+            prefs.Load(settings);
+            alternate.SetAppearanceTheme(prefs.AppearanceTheme(), prefs.Styles());
+            if (!check(alternate.IsXiv1Theme(ui::style_part::party) && !alternate.IsXiv1Theme(ui::style_part::chat),
+                "individual defaults survive reload under XIV")) return false;
+            party_module list;
+            *list.Option(list.StyleIndex()).choice = 1;
+            *list.Option(party_module::solid_black_option).toggle = true;
+            list.SaveScale(settings); list.Save(settings);
+            party_module loadedList;
+            loadedList.Load(settings); loadedList.LoadScale(settings);
+            if (!check(loadedList.StyleChoice() == 1 && loadedList.container_.solid_black && !runtime.alliance_first_.container_.solid_black,
+                "party style and black background persist independently of Alliance")) return false;
+            {
+                const ui::appearance_scope local{alternate, containers, loadedList.StyleChoice()};
+                if (!check(!alternate.IsXiv1Theme(ui::style_part::party) && containers.AppearanceTheme() == ui::native_appearance,
+                    "XI module overrides XIV layout and frame")) return false;
+            }
+            if (!check(alternate.IsXiv1Theme(ui::style_part::party) && !alternate.IsXiv1Theme(ui::style_part::chat) &&
+                containers.AppearanceTheme() == ui::xiv1_appearance, "module override restores the next module's appearance")) return false;
+            alternate.SetAppearanceTheme(ui::native_appearance);
+            const ui::appearance_scope local{alternate, containers, 2};
+            if (!check(alternate.IsXiv1Theme(ui::style_part::party) && containers.AppearanceTheme() == ui::xiv1_appearance,
+                "XIV module overrides XI")) return false;
+        }
         containers.SetXiv1BackgroundOpacity(customBackground.Xiv1BackgroundOpacity());
         if (!check(containers.BackgroundOpacity(container) == .4f && container.opacity == .5f,
             "custom backgrounds preserve frame and module opacity")) return false;
@@ -65,7 +96,7 @@ namespace xiui
         if (!check(design.ResolveHudText(style).font == ui::xiv1_number_font,
             "lining meter numerals keep their consistent baseline")) return false;
         auto& names = runtime.party_.text_[0];
-        runtime.party_.xiv1_theme_ = true;
+        runtime.party_.ApplyAppearance(design);
         runtime.config_.module = &runtime.party_;
         size_t fontOption = runtime.party_.OptionCount();
         for (size_t i = 0; i < runtime.party_.OptionCount(); ++i)

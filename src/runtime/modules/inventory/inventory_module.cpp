@@ -76,10 +76,12 @@ namespace xiui
         this->critical_ = store.ReadArgb(section, "critical_color", this->critical_);
         this->text_[0] = LoadTextProfile(store, (std::string{"text."} + section + ".label").c_str(), this->text_[0]);
         this->text_[1] = LoadTextProfile(store, (std::string{"text."} + section + ".count").c_str(), this->text_[1]);
+        this->container_.solid_black = store.ReadBool(this->Id(), "solid_black", false);
     }
 
     auto inventory_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->container_.solid_black);
         const auto* section = this->Id();
         store.WriteBool(section, "enabled", this->state_.enabled);
         store.WriteRect((std::string{"layout."} + section).c_str(), this->state_.bounds);
@@ -129,6 +131,7 @@ namespace xiui
 
     auto inventory_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, opacity);
         if (index >= this->OptionCount() || index == hide_menu) return false;
         if (index <= count_mode) return section == 0;
         if (index <= critical || (index >= normal_color && index <= critical_color)) return section == 2;
@@ -139,6 +142,7 @@ namespace xiui
 
     auto inventory_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->container_.solid_black).VisibleWhen(this->background_);
         static constexpr const char* counts[]{"Used / capacity", "Free slots"};
         static constexpr const char* modes[]{"Percent full", "Used slots"};
         static constexpr const char* positions[]{"Above dots", "Below dots"};

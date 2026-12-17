@@ -2775,6 +2775,10 @@ namespace xiui
             Check(!second.InheritedWindowOption(second.NativeFiltersStart()), "native filters remain independent when matching");
             first.container_.opacity = 0.65f; first.message_animation_speed_ = 200; first.OnOptionChanged(3);
             Check(second.container_.opacity == 0.65f && second.message_animation_speed_ == 200, "Window 1 edits update the linked window immediately");
+            const auto black = first.ContainerOptionStart() + 2;
+            *first.Option(black).toggle = true;
+            first.OnOptionChanged(black);
+            Check(second.container_.solid_black && second.container_.border, "linked chat follows black independently of the frame");
             *first.Option(first.ContainerOptionStart()).toggle = false;
             first.OnOptionChanged(first.ContainerOptionStart());
             Check(!second.background_ && second.container_.border, "linked chat follows background changes while retaining the frame");
@@ -2793,13 +2797,13 @@ namespace xiui
             chat_module reloadedFirst, reloadedSecond{true}; reloadedFirst.AttachSecondWindow(reloadedSecond);
             reloadedFirst.Load(saved); reloadedSecond.Load(saved);
             Check(reloadedSecond.MatchingWindow1() && reloadedSecond.container_.opacity == 0.65f && reloadedSecond.text_.style.scale == 1.2f &&
-                !reloadedSecond.background_ && reloadedSecond.container_.border &&
+                !reloadedSecond.background_ && reloadedSecond.container_.border && reloadedSecond.container_.solid_black &&
                 reloadedSecond.State().bounds.width == 620 && reloadedSecond.State().bounds.x == 700 && reloadedSecond.source_ == 1,
                 "ordinary profile reload restores the live link without changing its independent routing or position");
             *reloadedSecond.Option(reloadedSecond.MatchWindow1Option()).toggle = false;
             reloadedSecond.OnOptionChanged(reloadedSecond.MatchWindow1Option());
             Check(reloadedSecond.container_.opacity == 0.3f && reloadedSecond.text_.style.scale == 0.8f &&
-                !reloadedSecond.background_ && !reloadedSecond.container_.border &&
+                !reloadedSecond.background_ && !reloadedSecond.container_.border && !reloadedSecond.container_.solid_black &&
                 reloadedSecond.State().bounds.width == 420 && reloadedSecond.State().bounds.height == 180 && reloadedSecond.State().bounds.x == 700 &&
                 reloadedSecond.source_ == 1 && reloadedSecond.visible_tabs_[1], "unlink restores prior settings while preserving movement and filters");
             first.collapse_mode_ = 0; first.SetNativeWindowConfig(native_chat_window_settings{true, 1, 14, 5});

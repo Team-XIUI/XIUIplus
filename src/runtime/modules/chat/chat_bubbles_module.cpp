@@ -88,10 +88,12 @@ namespace xiui
         this->padding_ = std::clamp(store.ReadFloat(this->Id(), "padding", 10), 2.0f, 24.0f);
         this->chat_colors_ = store.ReadBool(this->Id(), "chat_colors", true);
         this->text_ = LoadTextProfile(store, "text.chat.bubbles", this->text_);
+        this->solid_black_ = store.ReadBool(this->Id(), "solid_black", false);
     }
 
     auto chat_bubbles_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->solid_black_);
         store.WriteBool(this->Id(), "enabled", this->state_.enabled);
         for (size_t i = 0; i < this->channels_.size(); ++i)
             store.WriteBool(this->Id(), bubble_channel_keys[i], this->channels_[i]);
@@ -118,12 +120,14 @@ namespace xiui
 
     auto chat_bubbles_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, 5);
         if (index >= this->OptionCount() || section >= this->ConfigSections().size()) return false;
         return section == (index >= text_start ? 3 : index >= channel_start ? 1 : index >= 3 ? 2 : 0);
     }
 
     auto chat_bubbles_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->solid_black_).VisibleWhen(this->opacity_ > 0);
         if (index >= text_start) return TextProfileOption(index - text_start, this->text_);
         if (index >= channel_start)
             return module_option::Toggle(bubble_channel_names[index - channel_start],
@@ -364,13 +368,13 @@ namespace xiui
             const float fade = motion.opacity;
             if (this->opacity_ > 0)
             {
-                const ui::container_style container{this->opacity_ * fade, 3, this->padding_, false, true};
+                const ui::container_style container{this->opacity_ * fade, 3, this->padding_, false, true, this->solid_black_};
                 context.DrawContainer(bounds, container);
             }
             if (this->opacity_ > 0 && placement.tail)
             {
                 const float bottom = bounds.y + bounds.height;
-                const auto tailColor = (context.Containers() != nullptr ? context.Containers()->BackgroundColor() : 0xFF202030) & 0xFFFFFF;
+                const auto tailColor = this->solid_black_ ? 0u : (context.Containers() != nullptr ? context.Containers()->BackgroundColor() : 0xFF202030) & 0xFFFFFF;
                 const float tailX = std::clamp(value.x, bounds.x + 8, bounds.x + bounds.width - 8);
                 context.Design().DrawTriangle(tailX - 6, bottom - 1, tailX + 6, bottom - 1, tailX, bottom + 7,
                     tailColor | (static_cast<uint32_t>(this->opacity_ * fade * 255) << 24));
@@ -386,7 +390,7 @@ namespace xiui
                     {
                         const auto base = snapshot.chat_colors.available ? snapshot.chat_colors.modes[value.mode & 255] : value.color;
                         const auto inlineColor = snapshot.chat_colors.available && span.color_index >= 0 && static_cast<size_t>(span.color_index) < snapshot.chat_colors.colors.size() ? snapshot.chat_colors.colors[span.color_index] : 0;
-                        color = this->colors_ != nullptr ? this->colors_->Resolve(value.mode, ChatThemeColor(value.mode, base, context.Design().IsXiv1Theme()), inlineColor) : inlineColor != 0 ? inlineColor : ChatThemeColor(value.mode, base, context.Design().IsXiv1Theme());
+                        color = this->colors_ != nullptr ? this->colors_->Resolve(value.mode, ChatThemeColor(value.mode, base, context.Design().IsXiv1Theme(ui::style_part::chat)), inlineColor) : inlineColor != 0 ? inlineColor : ChatThemeColor(value.mode, base, context.Design().IsXiv1Theme(ui::style_part::chat));
                     }
                     auto profile = FadeBubbleText(TintTextProfile(this->text_, color), fade);
                     profile.placement = 0; profile.style.alignment = ui::text_alignment::left;

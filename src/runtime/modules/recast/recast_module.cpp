@@ -97,10 +97,12 @@ namespace xiui
                 this->text_[i].style.bottom_color |= 0x00FFFFFF;
             }
         }
+        this->solid_black_ = store.ReadBool(this->Id(), "solid_black", false);
     }
 
     auto recast_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->solid_black_);
         store.WriteRect("layout.recast", this->state_.bounds);
         store.WriteInt("recast", "text_color_version", 1);
         for (const auto& [key, value] : {std::pair{"enabled", this->state_.enabled}, {"abilities", this->abilities_}, {"spells", this->spells_},
@@ -125,6 +127,7 @@ namespace xiui
 
     auto recast_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, background);
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
         const auto topic = static_cast<bar_config_section>(section);
         if (index >= base_options + meter_style_option_count || index == selected_text) return topic == bar_config_section::text;
@@ -136,6 +139,7 @@ namespace xiui
 
     auto recast_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->solid_black_).VisibleWhen(this->background_);
         static constexpr const char* displays[]{"Bars + icons", "Text only"};
         static constexpr const char* anchors[]{"Left", "Right"};
         static constexpr const char* fills[]{"Fill toward ready", "Drain toward ready"};
@@ -296,7 +300,7 @@ namespace xiui
         const float height = headingHeight + (count > 0 ? count * rowHeight + (count - 1) * this->spacing_ : rowHeight) + padding * 2;
         this->state_.bounds.height = this->state_.minimum_height = height;
         const auto& bounds = this->state_.bounds;
-        const auto content = this->background_ ? context.DrawContainer(bounds) : bounds;
+        const auto content = this->background_ ? context.DrawContainer(bounds, {.solid_black = this->solid_black_}) : bounds;
         if (this->heading_) context.DrawText(i18n::Text("Recast"), {content.x, content.y, content.width, headingHeight - 4}, content, this->text_[2]);
         for (size_t i = 0; i < count; ++i)
             this->DrawRow(*rows[i], {content.x, content.y + headingHeight + i * (rowHeight + this->spacing_), content.width, rowHeight}, now, context);

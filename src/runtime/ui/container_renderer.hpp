@@ -25,6 +25,7 @@ namespace xiui::ui
         float padding{8.0f};
         bool scan_lines{true};
         bool border{true};
+        bool solid_black{};
     };
 
     class container_renderer
@@ -44,12 +45,14 @@ namespace xiui::ui
         auto AppearanceTheme(void) const -> int { return this->appearance_theme_; }
         auto SetXiv1BackgroundOpacity(float opacity) -> void { this->xiv1_background_opacity_ = std::clamp(opacity, 0.0f, 1.0f); }
         auto BackgroundOpacity(const container_style& style) const -> float
-        { return std::clamp(style.opacity, 0.0f, 1.0f) * (this->appearance_theme_ == 1 ? this->xiv1_background_opacity_ : 1); }
+        { return std::clamp(style.opacity, 0.0f, 1.0f) * (this->appearance_theme_ == 1 && !style.solid_black ? this->xiv1_background_opacity_ : 1); }
         auto BackgroundColor(void) const -> D3DCOLOR { return this->appearance_theme_ == 1 ? 0xFF0B102B : this->windows_[this->selected_].average; }
         auto MeterBackground(void) const -> meter_texture;
-        auto AppearanceMeterSkin(void) const -> std::optional<meter_skin> { return this->appearance_theme_ == 1 ? this->xiv1_meter_ : std::nullopt; }
+        auto Xiv1MeterSkin(void) const -> std::optional<meter_skin> { return this->xiv1_meter_; }
         // Bounds start at the straight rail; the curved cap extends to the left.
         auto DrawXiv1TargetHeader(const design_system& design, const rect& bounds, float opacity = 1) const -> void;
+        auto DrawXiv1HotbarNumberFrame(const design_system&, const rect&) const -> void;
+        auto DrawXiv1HotbarArrow(const design_system&, const rect&, bool up, D3DCOLOR tint) const -> void;
         auto DrawXiv1ActionMedallion(const design_system& design, const rect& bounds, float opacity = 1) const -> void;
         auto DrawXiv1TitleSeparator(const design_system& design, const rect& bounds, float opacity = 1) const -> void;
         auto Draw(const design_system& design, const rect& bounds, const container_style& style, std::span<const container_fill> fills = {}, const horizontal_fade* fade = nullptr) const -> rect;
@@ -77,7 +80,7 @@ namespace xiui::ui
         float xiv1_background_opacity_{.4f};
         IDirect3DTexture8* xiv1_atlas_{};
         IDirect3DTexture8* xiv1_fabric_{};
-        nine_slice_skin xiv1_window_{};
+        nine_slice_skin xiv1_window_{}, xiv1_black_panel_{}, xiv1_black_rim_{};
         std::optional<meter_skin> xiv1_meter_{};
         auto LoadAppearanceAssets(void) -> void;
         auto ReleaseTextures(void) -> void;

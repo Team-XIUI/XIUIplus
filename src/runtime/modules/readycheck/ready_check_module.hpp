@@ -24,7 +24,7 @@ namespace xiui
         auto ResetDefaults(const ui::theme& theme) -> void override;
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return sound_options_start + 3; }
+        auto ContentOptionCount(void) const -> size_t override { return black_option + 1; }
         auto ContentOption(size_t index) -> module_option override;
         auto OnContentOptionChanged(size_t index) -> void override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
@@ -89,5 +89,6 @@ namespace xiui
         auto Send(std::string_view body) -> void;
         auto Report(const char* message) const -> void;
         auto ConfigureSound(void) -> void { this->sound_.Configure(this->sound_directory_, this->settings_.sound_file, this->settings_.sound_choice == 1); }
+        static constexpr size_t black_option = sound_options_start + 3;
     };
 }

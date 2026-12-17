@@ -38,7 +38,7 @@ namespace xiui
         { this->groups_[0] = static_cast<const notification_module&>(defaults).groups_[0]; }
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return 49; }
+        auto ContentOptionCount(void) const -> size_t override { return 50; }
         auto ContentOption(size_t index) -> module_option override;
         auto OnContentOptionChanged(size_t index) -> void override;
         auto OnPositionChanged(void) -> void override { this->groups_[0].screen_anchor = false; }
@@ -79,6 +79,7 @@ namespace xiui
         auto Id(void) const -> const char* override;
         auto DisplayName(void) const -> const char* override { return notification_module::group_names[this->group_]; }
         auto State(void) -> module_state& override { return this->owner_.Group(this->group_).state; }
+        auto StyleOwner(void) const -> const hud_module& override { return this->owner_; }
         auto State(void) const -> const module_state& override { return this->owner_.Group(this->group_).state; }
         auto HasEditableBounds(void) const -> bool override { return this->owner_.GroupEnabled(this->group_); }
         auto PreviewVisible(void) const -> bool override { return this->HasEditableBounds() && this->owner_.State().enabled; }

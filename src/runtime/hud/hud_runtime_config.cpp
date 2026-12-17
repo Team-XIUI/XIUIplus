@@ -559,7 +559,7 @@ namespace xiui
     {
         if (this->config_.basic) return this->config_.module == &this->general_ && index >= this->general_.HudScaleStart() && index < this->general_.OptionCount();
         if (this->config_.module == nullptr || index >= this->config_.module->OptionCount() || !this->config_.module->Option(index).visible) return false;
-        if (index >= this->config_.module->ContentOptionCount())
+        if (index >= this->config_.module->ContentOptionCount() && index < this->config_.module->StyleIndex())
         {
             if (this->config_.module == &this->target_ && this->target_.ConfigView() == 4) return false;
             auto* target = this->MovementSelectionModule();

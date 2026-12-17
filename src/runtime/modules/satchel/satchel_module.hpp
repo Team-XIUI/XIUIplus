@@ -62,7 +62,7 @@ namespace xiui
         auto ResetDefaults(const ui::theme&) -> void override;
         auto Load(const settings_store&) -> void override;
         auto Save(const settings_store&) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return slot_opacity + 1; }
+        auto ContentOptionCount(void) const -> size_t override { return black_option + 1; }
         auto ContentOption(size_t) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t, size_t) -> bool override;
@@ -195,5 +195,6 @@ namespace xiui
         auto DrawTooltip(const satchel_item&, const ui::rect&, const module_render_context&) -> void;
         auto DrawDialog(const module_render_context&) -> void;
         auto DrawButton(const ui::rect&, const char*, bool, const module_render_context&) const -> void;
+        static constexpr size_t black_option = slot_opacity + 1;
     };
 }

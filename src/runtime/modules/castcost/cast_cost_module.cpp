@@ -52,10 +52,12 @@ namespace xiui
             this->text_[i] = LoadTextProfile(store, (std::string{"text.castcost."} + profiles[i]).c_str(), this->text_[i]);
         this->selected_text_ = std::clamp(store.ReadInt("castcost", "selected_text", 0), 0, 4);
         this->animation_ = {}; this->last_id_ = UINT32_MAX;
+        this->container_style_.solid_black = store.ReadBool(this->Id(), "solid_black", false);
     }
 
     auto cast_cost_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->container_style_.solid_black);
         store.WriteRect("layout.castcost", this->state_.bounds);
         for (const auto& [key, value] : {std::pair{"enabled", this->state_.enabled}, {"show_name", this->show_name_},
             {"show_cost", this->show_cost_}, {"show_timing", this->show_timing_}, {"show_cooldown", this->show_cooldown_}, {"container", this->container_}})
@@ -74,6 +76,7 @@ namespace xiui
 
     auto cast_cost_module::ContentConfigSectionContains(size_t section, size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, opacity);
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
         const auto topic = static_cast<bar_config_section>(section);
         if (index >= base_options && index < base_options + meter_style_option_count) return topic == MeterConfigSection(index - base_options);
@@ -85,6 +88,7 @@ namespace xiui
 
     auto cast_cost_module::ContentOption(size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->container_style_.solid_black).VisibleWhen(this->container_);
         static constexpr const char* names[]{"Action name", "MP / TP / charges", "Base cast / recast", "Recast label", "Recast value"};
         switch (index)
         {

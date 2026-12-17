@@ -27,6 +27,8 @@ namespace xiui
             text_x_option = text_profile_begin + 2, text_y_option = text_profile_begin + 3,
         };
         auto Id(void) const -> const char* override { return "minimap"; }
+        auto SupportsModuleStyle(void) const -> bool override { return false; }
+        auto StyleChoice(void) const -> int override { return this->theme_; }
         auto DisplayName(void) const -> const char* override { return "Minimap"; }
         auto State(void) -> module_state& override { return this->state_; }
         auto State(void) const -> const module_state& override { return this->state_; }
@@ -36,7 +38,7 @@ namespace xiui
         auto ResetDefaults(const ui::theme& theme) -> void override;
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return option_count; }
+        auto ContentOptionCount(void) const -> size_t override { return black_option + 1; }
         auto NpcsEnabled(void) const -> bool { return this->npcs_; }
         auto EnemiesEnabled(void) const -> bool { return this->enemies_; }
         auto DistantPartyEnabled(void) const -> bool { return this->distant_party_; }
@@ -67,5 +69,7 @@ namespace xiui
         uint16_t zoom_zone_{};
         module_text_profile text_{}, zoom_text_{};
         auto UpdateZoomZone(void) -> void;
+        static constexpr size_t black_option = option_count;
+        bool solid_black_{};
     };
 }

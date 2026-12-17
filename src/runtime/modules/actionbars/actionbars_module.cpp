@@ -42,6 +42,7 @@ namespace xiui
         constexpr int command_new = 510, command_copy = 511, command_rename = 512, command_delete = 513, command_up = 514, command_down = 515, command_select = 516, command_subjob = 517;
         constexpr int command_preview = 530, command_import = 531, command_learned = 532, command_all_actions = 534;
         constexpr int menu_library = 550, menu_edit = 551, menu_palettes = 552, menu_lock = 553, menu_shape = 554, menu_settings = 555, menu_keybinds = 556;
+        constexpr int menu_previous_bar = 557, menu_next_bar = 558;
         constexpr int new_macro = 560, new_command = 561, new_native = 562;
         constexpr int setup_enable = 600;
 
@@ -99,7 +100,7 @@ namespace xiui
     {
         return (index >= size && index <= padding) || index == selected_text ||
             (index >= slot_frame && index <= slot_reset) || index == vertical_gap || index == per_bar_text ||
-            index == label_wrap || index == label_position || index >= base_options;
+            index == label_wrap || index == label_position || index == solid_black || index >= base_options;
     }
 
     auto actionbars_module::Initialize(IAshitaCore* core, action_store* store, action_executor* executor) -> void
@@ -129,6 +130,7 @@ namespace xiui
     auto actionbars_module::ResetDefaults(const ui::theme& theme) -> void
     {
         this->SuspendInput();
+        this->page_offsets_.fill(0);
         for (size_t index = 0; index < this->bars_.size(); ++index)
         {
             const auto position = this->bars_[index].state.bounds;
@@ -152,6 +154,7 @@ namespace xiui
     auto actionbars_module::ResetSettingsFrom(const hud_module& defaults, const ui::theme&) -> void
     {
         const auto& source = static_cast<const actionbars_module&>(defaults);
+        this->page_offsets_[0] = 0;
         this->bars_[0] = source.bars_[0]; this->use_global_[0] = source.use_global_[0]; this->local_visuals_[0] = source.local_visuals_[0];
         this->Layout(0); this->settings_changed_ = true;
     }
@@ -162,6 +165,7 @@ namespace xiui
         this->owner_.bars_[this->index_] = source.owner_.bars_[source.index_];
         if (this->index_ < action_bar_count)
         {
+            this->owner_.page_offsets_[this->index_] = 0;
             this->owner_.use_global_[this->index_] = source.owner_.use_global_[source.index_];
             this->owner_.local_visuals_[this->index_] = source.owner_.local_visuals_[source.index_];
         }
@@ -171,6 +175,7 @@ namespace xiui
     auto actionbars_module::Load(const settings_store& settings) -> void
     {
         this->SuspendInput();
+        this->page_offsets_.fill(0);
         this->skillchain_predictions_ = settings.ReadBool("actionbars", "skillchain_predictions", settings.ReadBool("magicburst", "predictions", true));
         if (this->combat_settings_ == nullptr)
             this->local_combat_settings_.Load(settings);
@@ -186,7 +191,7 @@ namespace xiui
             auto& bar = index == this->bars_.size() ? this->global_ : this->bars_[index];
             const auto section = std::string{"actionbars."} + bar_ids[index];
             bar.state.bounds = settings.ReadRect(("layout." + std::string{bar_ids[index]}).c_str(), bar.state.bounds);
-            for (auto [key, value] : {std::pair{"enabled", &bar.state.enabled}, {"locked", &bar.locked}, {"heading", &bar.heading}, {"labels", &bar.labels}, {"bindings", &bar.bindings}, {"resources", &bar.resources}, {"cooldowns", &bar.cooldowns}, {"empty", &bar.empty}, {"background", &bar.background}, {"tooltips", &bar.tooltips}})
+            for (auto [key, value] : {std::pair{"enabled", &bar.state.enabled}, {"locked", &bar.locked}, {"heading", &bar.heading}, {"labels", &bar.labels}, {"bindings", &bar.bindings}, {"resources", &bar.resources}, {"cooldowns", &bar.cooldowns}, {"empty", &bar.empty}, {"background", &bar.background}, {"solid_black", &bar.solid_black}, {"tooltips", &bar.tooltips}})
                 *value = settings.ReadBool(section.c_str(), key, *value);
             bar.show_number = settings.ReadBool(section.c_str(), "show_number", true);
             bar.show_lock = settings.ReadBool(section.c_str(), "show_lock", true);
@@ -200,7 +205,7 @@ namespace xiui
             bar.diamond_spacing = number("diamond_spacing", -1, -1, 128); bar.diamond_gap = number("diamond_vertical_spacing", -1, -1, 128); bar.group_spacing = number("group_spacing", 32, 0, 128);
             bar.prompt_size = number("prompt_size", 16, 8, 48); bar.prompt_gap_x = number("prompt_gap_x", 8, 0, 48); bar.prompt_gap_y = number("prompt_gap_y", 2, 0, 48);
             const auto slotSection = section + ".slots"; auto& style = bar.style;
-            style.frame = std::clamp(settings.ReadInt(slotSection.c_str(), "frame", style.frame), 0, actionbar_slot_style::window_frame);
+            style.frame = std::clamp(settings.ReadInt(slotSection.c_str(), "frame", style.frame), 0, index == action_bar_count ? actionbar_slot_style::window_frame : actionbar_slot_style::xiv1_frame);
             style.cooldown_style = std::clamp(settings.ReadInt(slotSection.c_str(), "cooldown_style", style.cooldown_style), 0, 3);
             for (auto [key, value] : {std::pair{"binding_anchor", &style.binding_anchor}, {"count_anchor", &style.count_anchor}, {"timer_anchor", &style.timer_anchor}, {"cost_anchor", &style.cost_anchor}})
                 *value = std::clamp(settings.ReadInt(slotSection.c_str(), key, *value), 0, 8);
@@ -333,7 +338,7 @@ namespace xiui
         {
             const auto bar = this->SavedPresentation(index); const auto section = std::string{"actionbars."} + bar_ids[index];
             settings.WriteRect(("layout." + std::string{bar_ids[index]}).c_str(), bar.state.bounds);
-            for (auto [key, value] : {std::pair{"enabled", bar.state.enabled}, {"locked", bar.locked}, {"heading", bar.heading}, {"labels", bar.labels}, {"bindings", bar.bindings}, {"resources", bar.resources}, {"cooldowns", bar.cooldowns}, {"empty", bar.empty}, {"background", bar.background}, {"tooltips", bar.tooltips}})
+            for (auto [key, value] : {std::pair{"enabled", bar.state.enabled}, {"locked", bar.locked}, {"heading", bar.heading}, {"labels", bar.labels}, {"bindings", bar.bindings}, {"resources", bar.resources}, {"cooldowns", bar.cooldowns}, {"empty", bar.empty}, {"background", bar.background}, {"solid_black", bar.solid_black}, {"tooltips", bar.tooltips}})
                 settings.WriteBool(section.c_str(), key, value);
             settings.WriteBool(section.c_str(), "show_number", bar.show_number);
             settings.WriteBool(section.c_str(), "show_lock", bar.show_lock);
@@ -452,6 +457,7 @@ namespace xiui
         if (index >= skillchain_predictions && index <= magic_burst_settings) return topic == "skillchains";
         if (index >= base_options || index == selected_text) return topic == "text";
         if (index >= setup && index <= double_window) return topic == "controller";
+        if (index == solid_black) return topic == "window";
         if (index >= slot_frame && index < base_options)
         {
             if (index >= slot_binding_anchor && index <= slot_cost_y || index == slot_cooldown_text) return topic == "overlays";
@@ -476,14 +482,14 @@ namespace xiui
     {
         auto& bar = this->ConfigPresentation();
         static constexpr const char* scopes[]{"Global", "Main job (shared subjob)", "Main job + subjob"};
-        static constexpr const char* profiles[]{"Title", "Action label", "Key / button", "Countdown", "Tooltip", "Item count / charges", "MP cost"};
-        static constexpr const char* frames[]{"Beveled", "Flat", "Outline", "Icon only", "Window theme"};
+        static constexpr const char* profiles[]{"Title", "Action label", "Key / button", "Countdown", "Tooltip", "Item count / charges", "MP / TP cost"};
+        static constexpr const char* frames[]{"Beveled", "Flat", "Outline", "Icon only", "Window theme", "XIV 1.0"};
         static constexpr const char* cooldownStyles[]{"Clock sweep", "Fill from bottom", "Fill from top", "No overlay"};
         static constexpr const char* anchors[]{"Top left", "Top center", "Top right", "Middle left", "Center", "Middle right", "Bottom left", "Bottom center", "Bottom right"};
         static constexpr const char* promptThemes[]{"Auto", "Xbox", "PlayStation", "Nintendo", "Position labels"};
         if (index >= base_options) return TextProfileOption(index - base_options, bar.custom_text ? bar.text[this->selected_text_] : this->text_[this->selected_text_]);
         const auto controllerOnly = [&](module_option option) { return option.VisibleWhen(this->view_ == action_bar_count); };
-        const auto customSlot = [&](module_option option) { return option.VisibleWhen(bar.style.frame != actionbar_slot_style::window_frame); };
+        const auto customSlot = [&](module_option option) { return option.VisibleWhen(bar.style.frame < actionbar_slot_style::window_frame); };
         switch (index)
         {
         case use_global: return module_option::Toggle("Use Global Settings", "Follow Global size, spacing, display, slot effects and text. Turn off to restore independent visuals. Shapes, positions, actions and keys stay independent.", this->view_ < action_bar_count ? &this->use_global_[this->view_] : nullptr).Ordered(-100).VisibleWhen(this->view_ < action_bar_count);
@@ -529,12 +535,13 @@ namespace xiui
         case resources: return module_option::Toggle("Item counts and charges", "Show the current inventory quantity or remaining charges.", &bar.resources).Ordered(200);
         case cooldowns: return module_option::Toggle("Recast display", "Show live cooldown overlays and remaining recast time.", &bar.cooldowns).Ordered(400);
         case empty: return module_option::Toggle("Empty slots", "Keep unassigned slots visible. Unlocked bars always show assignment targets.", &bar.empty);
+        case solid_black: return module_option::BlackBackground(&bar.solid_black).VisibleWhen(bar.background);
         case background: return module_option::Toggle("Container background", "Use the shared native game window.", &bar.background);
         case tooltips: return module_option::Toggle("Tooltips", "Show action, target, resource and availability details on hover or focus.", &bar.tooltips);
         case show_number:
             if (this->view_ == action_bar_count)
                 return module_option::Toggle("Crossbar label", "Show the C button that opens crossbar options.", &bar.show_number);
-            return module_option::Toggle("Bar number", "Show the bar number. Click it for options or right-click to change the bar shape.", &bar.show_number);
+            return module_option::Toggle("Bar number", "Click the number for options or right-click to change shape. On XIV 1.0, use the arrows or scroll over the number to switch hotbars.", &bar.show_number);
         case show_lock: return module_option::Toggle("Lock icon", "Show the lock button. Hiding it keeps the current slot lock setting.", &bar.show_lock);
         case show_menu: return module_option::Toggle("Three-dot menu", "Show the three-dot button that opens bar options.", &bar.show_menu);
         case opacity: return module_option::Slider("Background opacity", "Opacity shared by action-bar containers.", &this->container_.opacity, 0.1f, 1, 0.05f).Ordered(300, true);
@@ -552,7 +559,7 @@ namespace xiui
         case crossbar_animations: return controllerOnly(module_option::Toggle("Crossbar animations", "Animate trigger and button presses, and slide between trigger banks. Actions activate immediately.", &this->crossbar_animations_));
         case double_window: return controllerOnly(module_option::Action("Timing and mappings", "Adjust thresholds and timings, or choose an explicit device preset.", "Open setup"));
         case native_keys: return module_option::Toggle("Replace native macros", "Disable native keyboard/controller macros and their palette UI. Turn off to restore native macros.", &this->allow_native_keys_);
-        case slot_frame: return module_option::Choice("Frame style", "Window theme uses XIUI+'s selected Window Type. Other styles use the custom slot colors.", &bar.style.frame, frames, std::size(frames)).Ordered(100);
+        case slot_frame: return module_option::Choice("Frame style", "Window theme follows the module style. Choose XIV 1.0 for round hotbar slots on any theme.", &bar.style.frame, frames, std::size(frames) - (this->view_ == action_bar_count ? 1 : 0)).Ordered(100);
         case slot_radius: return customSlot(module_option::Slider("Corner radius", "Round custom frames and artwork; Window theme keeps its native corners.", &bar.style.radius, 0, 48, 1).Ordered(110, true));
         case slot_border_width: return module_option::Slider("Border thickness", "Custom frame width or native frame scale; zero removes the border.", &bar.style.border_width, 0, 4, 1).Ordered(111);
         case slot_icon_inset: return module_option::Slider("Icon padding", "Inset artwork without changing the slot's click area or spacing.", &bar.style.icon_inset, 0, 12, 1).Ordered(120, true);
@@ -583,10 +590,10 @@ namespace xiui
         case slot_timer_anchor: return module_option::Choice("Recast position", "Anchor remaining recast time inside each slot.", &bar.style.timer_anchor, anchors, 9).Ordered(420).VisibleWhen(bar.cooldowns && bar.style.cooldown_text);
         case slot_timer_x: return module_option::Slider("Recast X offset", "Horizontal adjustment from the recast anchor.", &bar.style.timer_x, -48, 48, 1).Ordered(430, true).VisibleWhen(bar.cooldowns && bar.style.cooldown_text);
         case slot_timer_y: return module_option::Slider("Recast Y offset", "Vertical adjustment from the recast anchor.", &bar.style.timer_y, -48, 48, 1).Ordered(431).VisibleWhen(bar.cooldowns && bar.style.cooldown_text);
-        case slot_mp_cost: return module_option::Toggle("MP cost", "Show the action's MP cost on its slot.", &bar.style.mp_cost).Ordered(300);
-        case slot_cost_anchor: return module_option::Choice("MP cost position", "Anchor MP costs inside each slot.", &bar.style.cost_anchor, anchors, 9).Ordered(310).VisibleWhen(bar.style.mp_cost);
-        case slot_cost_x: return module_option::Slider("MP X offset", "Horizontal adjustment from the MP cost anchor.", &bar.style.cost_x, -48, 48, 1).Ordered(320, true).VisibleWhen(bar.style.mp_cost);
-        case slot_cost_y: return module_option::Slider("MP Y offset", "Vertical adjustment from the MP cost anchor.", &bar.style.cost_y, -48, 48, 1).Ordered(321).VisibleWhen(bar.style.mp_cost);
+        case slot_mp_cost: return module_option::Toggle("MP / TP cost", "Show MP costs and, on XIV 1.0 hotbars, TP costs for actions and macros.", &bar.style.mp_cost).Ordered(300);
+        case slot_cost_anchor: return module_option::Choice("Cost position", "Anchor action costs inside each slot.", &bar.style.cost_anchor, anchors, 9).Ordered(310).VisibleWhen(bar.style.mp_cost);
+        case slot_cost_x: return module_option::Slider("Cost X offset", "Horizontal adjustment from the cost anchor.", &bar.style.cost_x, -48, 48, 1).Ordered(320, true).VisibleWhen(bar.style.mp_cost);
+        case slot_cost_y: return module_option::Slider("Cost Y offset", "Vertical adjustment from the cost anchor.", &bar.style.cost_y, -48, 48, 1).Ordered(321).VisibleWhen(bar.style.mp_cost);
         case slot_apply_all: return module_option::Action("Apply design to all bars", "Copy this slot design to every hotbar and the crossbar.", "Apply to all").Ordered(900, true);
         case slot_reset: return module_option::Action("Reset this slot design", "Restore this bar's default slot appearance.", "Reset design").Ordered(901);
         case selected_text:
@@ -633,7 +640,13 @@ namespace xiui
         case scope: if (this->store_) this->store_->SetScope(this->Surface(), this->ConfigBar(), static_cast<action_scope>(this->storage_scope_)); break;
         case pet_aware: if (this->store_) this->store_->SetPetAware(this->Surface(), this->ConfigBar(), this->storage_pet_); break;
         case bank: this->SyncStorage(); break;
-        case slot_apply_all: { const auto design = this->ConfigPresentation().style; for (auto& bar : this->bars_) bar.style = design; break; }
+        case slot_apply_all:
+        {
+            const auto design = this->ConfigPresentation().style;
+            for (size_t i = 0; i < this->bars_.size(); ++i)
+                if (i != action_bar_count || design.frame != actionbar_slot_style::xiv1_frame) this->bars_[i].style = design;
+            break;
+        }
         case slot_reset: this->ConfigPresentation().style = {}; break;
         default: break;
         }
@@ -685,6 +698,7 @@ namespace xiui
     { const bool changed = this->settings_changed_; this->settings_changed_ = false; return changed; }
     auto actionbars_module::SuspendInput(void) -> void
     {
+        this->pressed_bindings_.fill(std::nullopt);
         this->FinishWindowGesture(false); this->window_focused_ = false;
         if (this->pointer_down_) this->discard_pointer_release_ = true;
         this->pointer_down_ = this->bar_pointer_down_ = this->dragging_ = this->shift_drag_ = this->browsing_ = this->navigation_focus_ = this->binding_capture_ = this->scrolling_ = false;
@@ -711,10 +725,37 @@ namespace xiui
     }
     auto actionbars_module::Notice(std::string value) -> void
     { this->message_ = std::move(value); this->message_until_ = this->now_ + 5000; }
+    // Bindings and geometry belong to the visible bar. Only the action row changes.
+    auto actionbars_module::ActionRow(const action_surface surface, const size_t bar) const -> size_t
+    {
+        if (surface != action_surface::hotbar || !this->CanPage(bar)) return bar;
+        return (bar + this->page_offsets_[bar]) % action_bar_count;
+    }
+
+    auto actionbars_module::ResolveSlot(const address& slot) const -> const action_slot&
+    {
+        return this->store_->Resolve(slot.surface, this->ActionRow(slot), slot.slot);
+    }
+
+    auto actionbars_module::ChangePage(const size_t index, const int direction) -> void
+    {
+        if (!this->CanPage(index) || this->dragging_ || this->library_drag_ || this->pointer_down_) return;
+        auto& offset = this->page_offsets_[index];
+        offset = (offset + (direction < 0 ? action_bar_count - 1 : 1)) % action_bar_count;
+        for (size_t slot = 0; slot < action_bar_slots; ++slot)
+        {
+            const auto key = static_cast<uint32_t>(index * 16 + slot);
+            this->inspected_.erase(key);
+            this->flashes_.erase(key);
+        }
+        for (auto& pressed : this->pressed_bindings_)
+            if (pressed && pressed->surface == action_surface::hotbar && pressed->bar == index) pressed.reset();
+    }
+
     auto actionbars_module::Activate(const address& value) -> bool
     {
         if (!this->store_ || !this->executor_) return false;
-        const bool accepted = this->executor_->Activate(this->core_, this->store_->Resolve(value.surface, value.bar, value.slot), this->now_);
+        const bool accepted = this->executor_->Activate(this->core_, this->ResolveSlot(value), this->now_);
         if (accepted) this->flashes_[static_cast<uint32_t>((value.surface == action_surface::crossbar ? 256 : 0) + value.bar * 16 + value.slot)] = this->now_ + 180;
         if (!accepted) this->Notice(this->executor_->Status());
         return accepted;
@@ -738,13 +779,13 @@ namespace xiui
         this->selected_bank_ = crossbar ? static_cast<int>(this->selected_.bar) : this->selected_bank_;
         if (this->store_)
         {
-            const auto& source = this->store_->Resolve(this->selected_.surface, this->selected_.bar, this->selected_.slot);
+            const auto& source = this->ResolveSlot(this->selected_);
             this->draft_ = this->store_->ExpandMacro(source); this->draft_.macro_id = source.macro_id;
             this->library_draft_ = !source.macro_id.empty();
         }
         else this->draft_ = {};
         this->draft_auto_target_ = this->draft_.Empty();
-        this->draft_pet_ = this->store_ && this->store_->PetAware(this->selected_.surface, this->selected_.bar) && !this->store_->Context().pet.empty();
+        this->draft_pet_ = this->store_ && this->store_->PetAware(this->selected_.surface, this->ActionRow(this->selected_)) && !this->store_->Context().pet.empty();
         this->line_scroll_ = 0; this->dialog_ = dialog::editor; this->focused_control_ = command_kind;
         this->SetWindowFocused(true);
         this->message_.clear(); this->SyncStorage();
@@ -758,7 +799,7 @@ namespace xiui
         this->selected_ = {crossbar ? action_surface::crossbar : action_surface::hotbar, std::min(bar, crossbar ? action_crossbar_banks - 1 : action_bar_count - 1), 0};
         this->view_ = crossbar ? action_bar_count : this->selected_.bar;
         if (crossbar) this->selected_bank_ = static_cast<int>(this->selected_.bar);
-        const auto* active = this->store_ ? this->store_->ActivePalette(this->selected_.surface, this->selected_.bar) : nullptr;
+        const auto* active = this->store_ ? this->store_->ActivePalette(this->selected_.surface, this->ActionRow(this->selected_)) : nullptr;
         this->palette_id_ = active ? active->id : std::string{};
         this->dialog_ = dialog::palettes; this->palette_scroll_ = 0; this->focused_control_ = command_cancel;
         this->SetWindowFocused(true);
@@ -885,7 +926,7 @@ namespace xiui
             if (this->draft_.macro_id.empty()) { this->Notice("The shared library is full or the action is invalid."); return; }
         }
         if (this->library_edit_) { this->CloseLibraryEditor(); return; }
-        if (this->store_ && this->store_->Assign(this->selected_.surface, this->selected_.bar, this->selected_.slot, this->draft_, this->draft_pet_))
+        if (this->store_ && this->store_->Assign(this->selected_.surface, this->ActionRow(this->selected_), this->selected_.slot, this->draft_, this->draft_pet_))
         {
             this->Presentation(this->selected_).state.enabled = true; this->settings_changed_ = true; this->CloseDialog();
             if (this->dialog_ == dialog::picker) this->RebuildResults();
@@ -1005,12 +1046,12 @@ namespace xiui
         { this->ChooseResult(static_cast<size_t>(id - result_first)); return; }
         if (id >= palette_first && id < palette_first + 512)
         {
-            const auto palettes = this->store_ ? this->store_->Palettes(this->selected_.surface, this->selected_.bar) : std::vector<const action_palette*>{};
+            const auto palettes = this->store_ ? this->store_->Palettes(this->selected_.surface, this->ActionRow(this->selected_)) : std::vector<const action_palette*>{};
             const auto index = static_cast<size_t>(id - palette_first);
             if (index < palettes.size())
             {
                 this->palette_id_ = palettes[index]->id;
-                if (this->dialog_ == dialog::palette_dropdown) { this->store_->Select(this->selected_.surface, this->palette_id_, this->selected_.bar); this->CloseDialog(); }
+                if (this->dialog_ == dialog::palette_dropdown) { this->store_->Select(this->selected_.surface, this->palette_id_, this->ActionRow(this->selected_)); this->CloseDialog(); }
             }
             return;
         }
@@ -1037,17 +1078,21 @@ namespace xiui
             {
                 const auto name = Trim(this->name_value_); std::string newId;
                 if (name.empty()) { this->Notice("Choose a palette name."); break; }
-                if (this->name_action_ == command_new) newId = this->store_->Create(name, this->selected_.surface, this->selected_.bar);
+                if (this->name_action_ == command_new) newId = this->store_->Create(name, this->selected_.surface, this->ActionRow(this->selected_));
                 else if (this->name_action_ == command_copy) newId = this->store_->Copy(this->palette_id_, name);
                 else if (this->store_->Rename(this->palette_id_, name)) newId = this->palette_id_;
                 if (newId.empty()) { this->Notice("The palette name could not be saved."); break; }
-                this->palette_id_ = newId; this->store_->Select(this->selected_.surface, newId, this->selected_.bar); this->dialog_ = dialog::palettes; this->focused_control_ = command_select;
+                this->palette_id_ = newId; this->store_->Select(this->selected_.surface, newId, this->ActionRow(this->selected_)); this->dialog_ = dialog::palettes; this->focused_control_ = command_select;
             }
             else this->SaveDraft();
             break;
         case command_picker:
             if (this->dialog_ == dialog::slot_menu) this->OpenLibrary(this->selected_.surface == action_surface::crossbar, this->selected_.bar, this->selected_.slot);
             else this->OpenPicker();
+            break;
+        case menu_previous_bar: case menu_next_bar:
+            this->ChangePage(this->selected_.bar, id == menu_previous_bar ? -1 : 1);
+            this->CloseDialog();
             break;
         case menu_library: this->OpenLibrary(this->selected_.surface == action_surface::crossbar, this->selected_.bar); break;
         case menu_edit: this->OpenEditor(this->selected_.surface == action_surface::crossbar, this->selected_.bar, this->selected_.slot); break;
@@ -1060,7 +1105,7 @@ namespace xiui
         case new_command: this->NewDraft(action_kind::command); break;
         case new_native: this->NewDraft(action_kind::native_macro); break;
         case command_clear:
-            if (this->store_) { this->store_->Assign(this->selected_.surface, this->selected_.bar, this->selected_.slot, {}, this->draft_pet_); this->CloseDialog(); }
+            if (this->store_) { this->store_->Assign(this->selected_.surface, this->ActionRow(this->selected_), this->selected_.slot, {}, this->draft_pet_); this->CloseDialog(); }
             break;
         case command_binding: this->binding_capture_ = true; this->Notice("Press a key combination. Escape cancels."); break;
         case command_unbind: this->Presentation(this->selected_).keys[this->selected_.slot] = {}; this->settings_changed_ = true; break;
@@ -1085,20 +1130,20 @@ namespace xiui
         case command_subjob:
         {
             if (!this->store_) break;
-            const auto surface = this->selected_.surface; const auto bar = this->selected_.bar;
+            const auto surface = this->selected_.surface; const auto bar = this->ActionRow(this->selected_);
             const char* notice = nullptr;
             if (this->dialog_ == dialog::share_palettes) { if (this->store_->ShareSubjob(surface, bar, true)) notice = "This subjob now uses the job's shared palettes."; }
             else if (this->store_->SubjobSet(surface, bar) == action_subjob_set::shared) { if (this->store_->SeparateSubjob(surface, bar)) notice = "This subjob now has its own copy of the palettes."; }
             else if (this->store_->ShareSubjob(surface, bar)) notice = "These palettes are now shared by the job's other subjobs.";
             else if (this->store_->SubjobSet(surface, bar) == action_subjob_set::separate) { this->dialog_ = dialog::share_palettes; this->focused_control_ = command_cancel; break; }
-            this->OpenPalettes(surface == action_surface::crossbar, bar);
+            this->OpenPalettes(surface == action_surface::crossbar, this->selected_.bar);
             if (notice != nullptr) this->Notice(notice);
             break;
         }
         case command_up: case command_down: if (this->store_) this->store_->Move(this->palette_id_, id == command_up ? -1 : 1); break;
         case command_select:
             if (this->dialog_ == dialog::palette_dropdown) this->OpenPalettes(this->selected_.surface == action_surface::crossbar, this->selected_.bar);
-            else if (this->store_ && this->store_->Select(this->selected_.surface, this->palette_id_, this->selected_.bar)) this->CloseDialog();
+            else if (this->store_ && this->store_->Select(this->selected_.surface, this->palette_id_, this->ActionRow(this->selected_))) this->CloseDialog();
             break;
         case command_previous: case command_next:
             this->line_scroll_ = static_cast<size_t>(std::clamp(static_cast<int>(this->line_scroll_) + (id == command_previous ? -static_cast<int>(this->EditorLayout().rows) : static_cast<int>(this->EditorLayout().rows)),
@@ -1183,9 +1228,9 @@ namespace xiui
                 if (bounds.width <= 0) bounds = this->LockBounds(index);
                 if (bounds.width <= 0) bounds = this->PaletteBounds(index);
             }
-            const auto count = this->store_ ? this->store_->Palettes(this->selected_.surface, this->selected_.bar).size() : 0;
+            const auto count = this->store_ ? this->store_->Palettes(this->selected_.surface, this->ActionRow(this->selected_)).size() : 0;
             const bool popup = this->dialog_ != dialog::palette_dropdown;
-            const auto rows = this->dialog_ == dialog::bar_menu ? (index == action_bar_count ? 5 : 6) : index == action_bar_count ? 4 : 6;
+            const auto rows = index == action_bar_count ? (this->dialog_ == dialog::bar_menu ? 5 : 4) : (this->CanPage(index) ? 8 : 6);
             const float width = std::min(256.0f, viewport.width - 16), height = 16 + static_cast<float>(popup ? rows : std::min(count, visible_results) + 1) * 30;
             float y = bounds.y + bounds.height + 6;
             if (y + height > viewport.y + viewport.height - 8) y = bounds.y - height - 6;
@@ -1226,10 +1271,15 @@ namespace xiui
         {
             float y = bounds.y + 8;
             const auto entry = [&](int id, const std::string& text, bool enabled = true, bool danger = false) { button(id, bounds.x + 8, y, bounds.width - 16, text, enabled, false, danger); y += 30; };
+            if (this->selected_.surface == action_surface::hotbar && this->CanPage(this->selected_.bar))
+            {
+                entry(menu_previous_bar, "Previous hotbar");
+                entry(menu_next_bar, "Next hotbar");
+            }
             if (this->dialog_ == dialog::slot_menu)
             {
                 entry(command_picker, "Change action..."); entry(menu_edit, "Edit action...");
-                entry(command_slot_icon, "Change icon...", this->store_ != nullptr && !this->store_->Resolve(this->selected_.surface, this->selected_.bar, this->selected_.slot).Empty());
+                entry(command_slot_icon, "Change icon...", this->store_ != nullptr && !this->ResolveSlot(this->selected_).Empty());
                 if (this->selected_.surface == action_surface::hotbar)
                 {
                     entry(command_binding, this->binding_capture_ ? "Press a key..." : i18n::Format("Key: %s", this->BindingLabel(this->Binding(this->selected_)).c_str()));
@@ -1249,8 +1299,8 @@ namespace xiui
         }
         if (this->dialog_ == dialog::palette_dropdown)
         {
-            const auto palettes = this->store_ ? this->store_->Palettes(this->selected_.surface, this->selected_.bar) : std::vector<const action_palette*>{};
-            const auto* active = this->store_ ? this->store_->ActivePalette(this->selected_.surface, this->selected_.bar) : nullptr;
+            const auto palettes = this->store_ ? this->store_->Palettes(this->selected_.surface, this->ActionRow(this->selected_)) : std::vector<const action_palette*>{};
+            const auto* active = this->store_ ? this->store_->ActivePalette(this->selected_.surface, this->ActionRow(this->selected_)) : nullptr;
             for (size_t row = 0; row < visible_results && row + this->palette_scroll_ < palettes.size(); ++row)
             {
                 const auto* palette = palettes[row + this->palette_scroll_];
@@ -1288,7 +1338,7 @@ namespace xiui
         }
         if (this->dialog_ == dialog::palettes)
         {
-            const auto palettes = this->store_ ? this->store_->Palettes(this->selected_.surface, this->selected_.bar) : std::vector<const action_palette*>{};
+            const auto palettes = this->store_ ? this->store_->Palettes(this->selected_.surface, this->ActionRow(this->selected_)) : std::vector<const action_palette*>{};
             const float listWidth = std::max(140.0f, (right - left) * 0.55f);
             for (size_t row = 0; row < this->PaletteRows() && row + this->palette_scroll_ < palettes.size(); ++row)
             {
@@ -1304,7 +1354,7 @@ namespace xiui
             button(command_down, x, top + 190, width, "Move down", palettes.size() > 1);
             button(command_delete, x, top + 242, width, "Delete...", palettes.size() > 1, false, true);
             button(command_import, x, top + 294, width, "Import...");
-            const auto set = this->store_ ? this->store_->SubjobSet(this->selected_.surface, this->selected_.bar) : action_subjob_set::unavailable;
+            const auto set = this->store_ ? this->store_->SubjobSet(this->selected_.surface, this->ActionRow(this->selected_)) : action_subjob_set::unavailable;
             if (set == action_subjob_set::shared) button(command_subjob, x, top + 332, width, "Separate for this subjob");
             else if (set == action_subjob_set::separate) button(command_subjob, x, top + 332, width, "Share with other subjobs...");
             button(command_cancel, right - 104, bounds.y + bounds.height - 44, 104, "Done");
@@ -1366,7 +1416,7 @@ namespace xiui
         }
         if (this->dialog_ == dialog::palettes || this->dialog_ == dialog::palette_dropdown)
         {
-            const auto count = this->store_ ? this->store_->Palettes(this->selected_.surface, this->selected_.bar).size() : 0;
+            const auto count = this->store_ ? this->store_->Palettes(this->selected_.surface, this->ActionRow(this->selected_)).size() : 0;
             const bool dropdown = this->dialog_ == dialog::palette_dropdown;
             return {{dropdown ? bounds.x + bounds.width - 14 : bounds.x + 8 + (bounds.width - 32) * 0.55f,
                 bounds.y + (dropdown ? 8 : 52), 8, dropdown ? bounds.height - 48 : static_cast<float>(this->PaletteRows()) * 30 - 2}, static_cast<int>(count), dropdown ? static_cast<int>(visible_results) : static_cast<int>(this->PaletteRows()), static_cast<int>(this->palette_scroll_)};
@@ -1420,7 +1470,7 @@ namespace xiui
         }
         if ((this->dialog_ == dialog::palettes || this->dialog_ == dialog::palette_dropdown) && this->focused_control_ >= palette_first && this->focused_control_ < palette_first + 512 && dy != 0)
         {
-            const auto count = this->store_ ? this->store_->Palettes(this->selected_.surface, this->selected_.bar).size() : 0;
+            const auto count = this->store_ ? this->store_->Palettes(this->selected_.surface, this->ActionRow(this->selected_)).size() : 0;
             const auto current = this->focused_control_ - palette_first;
             const auto next = std::clamp(current + dy, 0, std::max(0, static_cast<int>(count) - 1));
             this->focused_control_ = palette_first + next;
@@ -1545,12 +1595,12 @@ namespace xiui
         if (action == controller_action::actions) { this->OpenSlotMenu(this->selected_); return true; }
         if (action == controller_action::confirm)
         {
-            if (this->store_ && !this->store_->Resolve(this->selected_.surface, this->selected_.bar, this->selected_.slot).Empty()) this->Activate(this->selected_);
+            if (this->store_ && !this->ResolveSlot(this->selected_).Empty()) this->Activate(this->selected_);
             else this->OpenLibrary(this->selected_.surface == action_surface::crossbar, this->selected_.bar, this->selected_.slot);
             return true;
         }
         if (action == controller_action::next_tab || action == controller_action::previous_tab)
-        { if (this->store_) this->store_->Cycle(this->selected_.surface, action == controller_action::next_tab ? 1 : -1, this->selected_.bar); return true; }
+        { if (this->store_) this->store_->Cycle(this->selected_.surface, action == controller_action::next_tab ? 1 : -1, this->ActionRow(this->selected_)); return true; }
         if (action == controller_action::cycle_window)
         {
             const auto previous = this->selected_.surface == action_surface::crossbar ? action_bar_count : this->selected_.bar;
@@ -1635,7 +1685,13 @@ namespace xiui
         if (key >= this->owned_keys_.size()) return this->InputFocused();
         const bool released = (static_cast<uintptr_t>(flags) & (uintptr_t{1} << 31)) != 0;
         const bool repeated = (static_cast<uintptr_t>(flags) & (uintptr_t{1} << 30)) != 0;
-        if (released) { const bool owned = this->owned_keys_[key]; this->owned_keys_[key] = false; return owned; }
+        if (released)
+        {
+            this->pressed_bindings_[key].reset();
+            const bool owned = this->owned_keys_[key];
+            this->owned_keys_[key] = false;
+            return owned;
+        }
         const uint8_t modifiers = ((GetKeyState(VK_CONTROL) & 0x8000) ? 1 : 0) | ((GetKeyState(VK_MENU) & 0x8000) ? 2 : 0) | ((GetKeyState(VK_SHIFT) & 0x8000) ? 4 : 0);
         if (this->FloatingWindowOpen() && key == VK_TAB && (modifiers & 2)) { this->SetWindowFocused(false); return false; }
         if (this->setup_value_input_.Focused())
@@ -1744,7 +1800,8 @@ namespace xiui
                 if (this->bars_[bar].keys[slot] == binding && key != 0)
                 {
                     this->owned_keys_[key] = true;
-                    if (this->store_ && !this->store_->Resolve(action_surface::hotbar, bar, slot).Empty()) this->Activate({action_surface::hotbar, bar, slot});
+                    this->pressed_bindings_[key] = address{action_surface::hotbar, bar, slot};
+                    if (this->store_ && !this->ResolveSlot({action_surface::hotbar, bar, slot}).Empty()) this->Activate({action_surface::hotbar, bar, slot});
                     return true;
                 }
         }
@@ -1794,7 +1851,13 @@ namespace xiui
                 return true;
             }
             const auto hit = this->HitTest(x, y);
-            if (hit && hit->header == 1 && this->store_) { this->store_->Cycle(hit->slot.surface, direction, hit->slot.bar); return true; }
+            if (hit && hit->slot.surface == action_surface::hotbar && this->CanPage(hit->slot.bar) &&
+                (hit->header == page_up || hit->header == page_down || hit->header == 5))
+            {
+                if (this->dialog_ == dialog::none) this->ChangePage(hit->slot.bar, direction);
+                return true;
+            }
+            if (hit && hit->header == 1 && this->store_) { this->store_->Cycle(hit->slot.surface, direction, this->ActionRow(hit->slot)); return true; }
             return hit.has_value();
         }
         if (message == WM_RBUTTONDOWN)
@@ -1895,7 +1958,7 @@ namespace xiui
             {
                 this->dragging_ = false;
                 if (hit && hit->header == 0 && (!this->Presentation(hit->slot).locked || shiftDrag) && this->store_)
-                    this->store_->Swap(this->pressed_.surface, this->pressed_.bar, this->pressed_.slot, hit->slot.surface, hit->slot.bar, hit->slot.slot);
+                    this->store_->Swap(this->pressed_.surface, this->ActionRow(this->pressed_), this->pressed_.slot, hit->slot.surface, this->ActionRow(hit->slot), hit->slot.slot);
                 return true;
             }
             if (!hit || hit->slot != this->pressed_ || hit->header != this->down_header_) return true;
@@ -1905,12 +1968,16 @@ namespace xiui
                 this->selected_ = hit->slot; this->view_ = hit->slot.surface == action_surface::crossbar ? action_bar_count : hit->slot.bar;
                 this->dialog_ = dialog::palette_dropdown; this->palette_scroll_ = 0; this->focused_control_ = palette_first;
             }
+            else if (hit->header == page_up || hit->header == page_down)
+            {
+                if (this->dialog_ == dialog::none) this->ChangePage(hit->slot.bar, hit->header == page_up ? -1 : 1);
+            }
             else if (hit->header == 2 || hit->header == 5) this->OpenBarMenu(hit->slot);
             else if (hit->header == 4) { this->Presentation(hit->slot).locked = !this->Presentation(hit->slot).locked; this->settings_changed_ = true; }
             else if (hit->header == 0)
             {
                 if (this->dialog_ == dialog::picker) { this->selected_ = hit->slot; this->view_ = hit->slot.surface == action_surface::crossbar ? action_bar_count : hit->slot.bar; }
-                else if (this->store_ && !this->store_->Resolve(hit->slot.surface, hit->slot.bar, hit->slot.slot).Empty()) this->Activate(hit->slot);
+                else if (this->store_ && !this->ResolveSlot(hit->slot).Empty()) this->Activate(hit->slot);
                 else this->OpenLibrary(hit->slot.surface == action_surface::crossbar, hit->slot.bar, hit->slot.slot);
             }
             return true;
@@ -1928,7 +1995,7 @@ namespace xiui
         if (cached.at == 0 || this->now_ - cached.at >= 100 || cached.revision != revision)
         {
             cached.at = this->now_; cached.revision = revision;
-            cached.value = this->store_ && this->executor_ ? this->executor_->Inspect(this->core_, this->store_->Resolve(value.surface, value.bar, value.slot), true) : action_availability{};
+            cached.value = this->store_ && this->executor_ ? this->executor_->Inspect(this->core_, this->ResolveSlot(value), true) : action_availability{};
         }
         return cached.value;
     }
@@ -1947,7 +2014,7 @@ namespace xiui
             const ui::rect instructions{this->viewport_.x + (this->viewport_.width - 480) / 2, this->viewport_.y + 32, 480, 68};
             context.DrawTooltip(instructions);
             const auto text = i18n::Format("Place %s  /  %s / %zu", this->draft_.name.c_str(),
-                i18n::Text(this->selected_.surface == action_surface::crossbar ? bank_names[this->selected_.bar] : bar_names[this->selected_.bar]), this->selected_.slot + 1);
+                i18n::Text(this->selected_.surface == action_surface::crossbar ? bank_names[this->selected_.bar] : bar_names[this->ActionRow(this->selected_)]), this->selected_.slot + 1);
             context.DrawText(text.c_str(), {instructions.x + 12, instructions.y + 8, instructions.width - 24, 24}, instructions, this->text_[4]);
             context.DrawText(i18n::Text("Directions: slot   Tabs: bar / bank   Confirm: assign   Cancel: back"), {instructions.x + 12, instructions.y + 34, instructions.width - 24, 24}, instructions, this->text_[2]);
             return;

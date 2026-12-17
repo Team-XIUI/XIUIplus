@@ -342,7 +342,11 @@ namespace xiui
                 {0, 0, static_cast<float>(viewport.Width), static_cast<float>(viewport.Height)}, &this->native_assets_, &this->general_.HealthFeedback()};
             const auto draw = [&](hud_module& target) {
                 this->design_system_.BeginContentBounds();
-                { const auto transform = this->design_system_.Transform(target.State().transform); target.Render(snapshot, preview); }
+                {
+                    const auto appearance = this->ModuleAppearance(target);
+                    const auto transform = this->design_system_.Transform(target.State().transform);
+                    target.Render(snapshot, preview);
+                }
                 const auto content = this->design_system_.EndContentBounds();
                 auto& state = target.State();
                 state.content_bounds = {content.x - state.bounds.x, content.y - state.bounds.y, content.width, content.height};

@@ -142,6 +142,49 @@ for y in range(medallion.height):
             alpha = 0
         medallion.putpixel((x, y), (r, g, b, alpha))
 place(medallion, 192, 144)
+# Mirror the silver arc only, keeping the original lower chevron intact.
+number = source("hotbar-number")
+surround = Image.new("RGBA", (52, 46))
+surround.paste(number, (0, 0))
+side = number.crop((0, 0, 21, 40))
+ImageDraw.Draw(side).polygon([(12, 30), (20, 30), (20, 39)], fill=(0, 0, 0, 0))
+surround.alpha_composite(side.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (52 - side.width, 0))
+framed_patch(surround, 1, 165)
+
+arrow = number.crop((12, 30, 40, 46))
+mask = Image.new("L", (112, 64))
+ImageDraw.Draw(mask).polygon([(0, 1), (58, 10), (111, 0), (57, 64)], fill=255)
+arrow.putalpha(ImageChops.multiply(arrow.getchannel("A"), mask.resize(arrow.size, Image.Resampling.LANCZOS)))
+framed_patch(arrow, 56, 165)
+
+
+def black_window():
+    """Isolate the silver rim from the blue fabric in the photographed frame."""
+    frame = Image.new("RGBA", (49, 49))
+    for i, pos in enumerate(((0, 0), (25, 0), (0, 25), (25, 25))):
+        x = 1 + i * 26
+        frame.paste(atlas.crop((x, 1, x + 24, 25)), pos)
+    # The middle texel of each rail stretches between the four corners.
+    for y, dest in ((33, 0), (45, 41)):
+        frame.paste(atlas.crop((33, y, 34, y + 8)), (24, dest))
+    for x, dest in ((69, 0), (81, 41)):
+        frame.paste(atlas.crop((x, 65, x + 8, 66)), (dest, 24))
+
+    panel = Image.new("RGBA", frame.size)
+    for y in range(49):
+        for x in range(49):
+            r, g, b, a = frame.getpixel((x, y))
+            silver = max(0, min(1, (23 - (b - r)) / 19))
+            frame.putpixel((x, y), (r, g, b, round(a * silver)))
+            interior = min(x, y, 48 - x, 48 - y) >= 8
+            ink = silver * a / 255 if interior else silver
+            panel.putpixel((x, y), (round(r * ink), round(g * ink), round(b * ink), 255 if interior else a))
+    return panel, frame
+
+
+panel, rim = black_window()
+framed_patch(panel, 107, 165)
+framed_patch(rim, 159, 206)
 
 for y in range(atlas.height):
     for x in range(atlas.width):

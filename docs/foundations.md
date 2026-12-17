@@ -48,6 +48,7 @@ Use the shared meter renderer, skins, text layout and controls.
 - Reuse the frame-rate-independent `meter_animation_state`, and reset interpolation when the tracked identity changes. Native cooldown time must not be smoothed.
 - Fills, predictions, overlays and feedback share the same content bounds. For XIV 1.0 gauges that inset comes from `LayoutMeterSkin`.
 - XIV 1.0 Player and Party resources use `ui/xiv1_resource_layout.hpp`. Keep shared measurement and hit geometry when adjusting overlap.
+- Resolve appearance defaults with `ui::style_part`. Use the module's `ui::appearance_scope` for separate layout, drawing, tooltip and hit-test passes. Each scope restores the previous window artwork, palette and component styles.
 
 ## Settings window
 

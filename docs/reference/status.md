@@ -10,7 +10,7 @@ Numpad + (every keyboard layout) or F (Compact layouts with XIUI+ chat) cycles c
 
 **Keep intact:** Distinguish native timers from observed duration estimates. Do not fabricate arbitrary remote remaining time or unseen effects. Stable effect identities preserve inspection focus; hover/browsing never cancels an effect implicitly. Explicit local Confirm uses native cancellation flags and rechecks player/effect identity; remote inspection remains read-only.
 
-Countdown formatting is shared: whole hours (`5h`) from one hour, `MM:SS` under an hour and seconds alone at 60 and below, including estimated bounds. Buffs/Debuffs use font-aware strip measurement for drawing, height/wrapping, hover and controller inspection. Keep timer profiles and their effects intact for long durations; never substitute a smaller hour-specific style.
+The default countdown format uses whole hours (`5h`) from one hour, `MM:SS` under an hour and seconds alone at 60 and below, including estimated bounds. Buffs and Debuffs can use `MM:SS` throughout. Drawing, wrapping, hover and controller inspection use the same measurements.
 
 **Focused check:** `./scripts/check.ps1 -Name status-snapshots`; display fixtures are in `tests/modules/status_display_checks.cpp`.
 
@@ -26,11 +26,16 @@ Observed Protect, Protectra, Shell and Shellra casts on other targets use a 30-m
 
 ### Your Buffs and Debuffs
 
+- In **Buffs → General**, enable **Combine buffs and debuffs** to show both in game order in the Buffs window. The shared list uses the Buffs limit, timers, artwork and spacing. Splitting the lists restores the separate Debuffs settings and position.
+- **Mouse tooltips** and **Keyboard and controller tooltips** are independent. **Tooltips above icons** keeps the description above the full grid when there is room, with a fallback below it. Turning off descriptions leaves selection and cancellation available.
+- **Always show minutes and seconds** displays 90 minutes as `90:00` and 30 seconds as `00:30`. Leave it off for whole hours on long effects.
+- **Appearance → Size & Position → Fixed icon grid** reserves the row width even when only a few icons are active. Use **Status icon spacing** between icons, **Status row spacing** between rows and **Padding** around the group.
+
 Open **Status Effects** in configuration, or use `/xiuiplus statuses`, `/xiuiplus buffs` or `/xiuiplus debuffs`. The page selects **Buffs** or **Debuffs**. These are independent HUD modules: enable either, move each in edit mode, and adjust its width, icon size, columns, spacing, offsets and opacity separately.
 
 Each group offers an icon limit and overflow count, separate icon/row spacing, countdown visibility, crowd-control-only countdowns, optional heading/container and separate heading, timer and tooltip text profiles. Zero columns wraps at the available width. **Timer placement** offers Below icon, Above icon or Over icon. Text → Timers X/Y offsets fine-tune the countdown without moving the icons.
 
-Countdowns show seconds alone at 60 seconds or less, `MM:SS` under an hour and whole hours from one hour: `61 → 01:01`, `3599 → 59:59`, `3600 → 1h` and `21420 → 5h`. Minutes are dropped while an hour or more remains. Duration estimates use the same format while keeping their range and uncertainty markers. Buffs/Debuffs reserve space using the configured timer font, scale and effects, so long timers wrap with their icons instead of shrinking independently. Hover and controller inspection use the same measured layout.
+Timer rows use the measured font height plus two pixels. Fixed grids reserve space for `00:00`, and longer timers fit within their cells. Automatic grids allow wider timers to expand the cells. Duration estimates keep their range and uncertainty markers.
 
 Buffs and Debuffs reserve countdown space even when only permanent effects remain. This keeps icon spacing and wrapping stable as timers start and end. Turning off timers releases that space.
 

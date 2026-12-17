@@ -7,12 +7,12 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Spell MP cost preview
-- Heal prediction | Healing potency bonus (%)
-- Overheal prediction | Identity
-- Labels | Values
-- Auto-hide MP | HP values
-- MP values
+- Module style | Enabled
+- Spell MP cost preview | Heal prediction
+- Healing potency bonus (%) | Overheal prediction
+- Identity | Labels
+- Values | Auto-hide MP
+- HP values | MP values
 
 ### Appearance / Size & Position
 
@@ -97,9 +97,10 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Action name
-- Percentage | Item use
-- Interruptions | Manual Fast Cast / true progress
+- Module style | Enabled
+- Action name | Percentage
+- Item use | Interruptions
+- Manual Fast Cast / true progress
 
 ### Appearance / Size & Position
 
@@ -147,8 +148,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Label
-- Percentage
+- Module style | Enabled
+- Label | Percentage
 
 ### Appearance / Size & Position
 
@@ -195,9 +196,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Action name
-- Cost | Base cast / recast
-- Live cooldown
+- Module style | Enabled
+- Action name | Cost
+- Base cast / recast | Live cooldown
 
 ### Appearance / Size & Position
 
@@ -205,7 +206,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Reset scale | Container
 - Width | Bar height
 - Line spacing | Container padding
-- Container opacity
+- Container opacity | Solid black background
 
 ### Appearance / Bar Style
 
@@ -247,12 +248,13 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Display
-- Container background | Job abilities
-- Spells | Action icons
-- Heading | Countdown
-- Charge count | Tenths
-- Cooldown text colors | Ready display
+- Module style | Enabled
+- Display | Container background
+- Job abilities | Spells
+- Action icons | Heading
+- Countdown | Charge count
+- Tenths | Cooldown text colors
+- Ready display
 
 ### Appearance / Size & Position
 
@@ -309,13 +311,13 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Hide empty
-- Distance | HP percent
-- HP label | Name
-- Cast bar | Lock highlight
-- Enemy ID | Player HP percent
-- Monster HP percent | Hide when targeting yourself
-- NPC HP bar
+- Module style | Enabled
+- Hide empty | Distance
+- HP percent | HP label
+- Name | Cast bar
+- Lock highlight | Enemy ID
+- Player HP percent | Monster HP percent
+- Hide when targeting yourself | NPC HP bar
 
 ### Appearance / Size & Position
 
@@ -459,12 +461,13 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | HP bar
-- HP percent | HP label
-- Distance | Cast bar
-- Status effects | Attack timing
-- Connecting arrow | Name
-- Name prefix | Mob level
+- Module style | Enabled
+- HP bar | HP percent
+- HP label | Distance
+- Cast bar | Status effects
+- Attack timing | Connecting arrow
+- Name | Name prefix
+- Mob level
 
 ### Appearance / Size & Position
 
@@ -502,12 +505,12 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | HP bar
-- HP percent | HP label
-- Distance | Cast bar
-- Status effects | Attack timing
-- Name | Name prefix
-- Mob level
+- Module style | Enabled
+- HP bar | HP percent
+- HP label | Distance
+- Cast bar | Status effects
+- Attack timing | Name
+- Name prefix | Mob level
 
 ### Appearance / Size & Position
 
@@ -602,9 +605,10 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Heal prediction
-- Healing potency bonus (%) | Overheal prediction
-- Name | HP percent
+- Module style | Enabled
+- Heal prediction | Healing potency bonus (%)
+- Overheal prediction | Name
+- HP percent
 
 ### Appearance / Size & Position
 
@@ -665,8 +669,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Show for NPCs
-- Show for players | HP fill
+- Module style | Enabled
+- Show for NPCs | Show for players
+- HP fill
 
 ### Appearance / Size & Position
 
@@ -695,12 +700,13 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | HP bar
-- HP percent | HP label
-- Distance | Cast bar
-- Status effects | Attack timing
-- Connecting arrow | Name
-- Name prefix | Mob level
+- Module style | Enabled
+- HP bar | HP percent
+- HP label | Distance
+- Cast bar | Status effects
+- Attack timing | Connecting arrow
+- Name | Name prefix
+- Mob level
 
 ### Appearance / Size & Position
 
@@ -738,12 +744,12 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | HP bar
-- HP percent | HP label
-- Distance | Cast bar
-- Status effects | Attack timing
-- Name | Name prefix
-- Mob level
+- Module style | Enabled
+- HP bar | HP percent
+- HP label | Distance
+- Cast bar | Status effects
+- Attack timing | Name
+- Name prefix | Mob level
 
 ### Appearance / Size & Position
 
@@ -937,8 +943,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Padding | Opacity
-- Entry borders | Claim-colored borders
+- Module style | Padding
+- Opacity | Entry borders
+- Claim-colored borders | Solid black background
 
 ### Appearance / Bar Style
 
@@ -1015,11 +1022,11 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Show this pet type
-- HP percent | MP percent
-- TP | Distance
-- Ability recasts | Recasts without pet
-- Observed elapsed time
+- Module style | Enabled
+- Show this pet type | HP percent
+- MP percent | TP
+- Distance | Ability recasts
+- Recasts without pet | Observed elapsed time
 
 ### Appearance / Size & Position
 
@@ -1028,7 +1035,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Width | Bar height
 - Opacity | Padding
 - Row spacing | Resource width
-- Anchor bottom
+- Anchor bottom | Solid black background
 
 ### Appearance / Bar Style
 
@@ -1118,11 +1125,12 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Show this pet type
-- HP percent | TP
-- Distance | Ability recasts
-- Recasts without pet | Observed elapsed time
-- Lifetime information | Estimated remaining lifetime
+- Module style | Enabled
+- Show this pet type | HP percent
+- TP | Distance
+- Ability recasts | Recasts without pet
+- Observed elapsed time | Lifetime information
+- Estimated remaining lifetime
 
 ### Appearance / Size & Position
 
@@ -1131,7 +1139,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Width | Bar height
 - Opacity | Padding
 - Row spacing | Resource width
-- Anchor bottom
+- Anchor bottom | Solid black background
 
 ### Appearance / Size & Position / MP
 
@@ -1140,6 +1148,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Width | Opacity
 - Padding | Row spacing
 - Resource width | Anchor bottom
+- Solid black background
 
 ### Appearance / Bar Style
 
@@ -1241,12 +1250,12 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Show this pet type
-- HP percent | TP
-- Distance | Ability recasts
-- Recasts without pet | Observed elapsed time
-- Lifetime information | Estimated remaining lifetime
-- Charm bonus charisma
+- Module style | Enabled
+- Show this pet type | HP percent
+- TP | Distance
+- Ability recasts | Recasts without pet
+- Observed elapsed time | Lifetime information
+- Estimated remaining lifetime | Charm bonus charisma
 
 ### Appearance / Size & Position
 
@@ -1255,7 +1264,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Width | Bar height
 - Opacity | Padding
 - Row spacing | Resource width
-- Anchor bottom
+- Anchor bottom | Solid black background
 
 ### Appearance / Size & Position / MP
 
@@ -1264,6 +1273,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Width | Opacity
 - Padding | Row spacing
 - Resource width | Anchor bottom
+- Solid black background
 
 ### Appearance / Bar Style
 
@@ -1365,10 +1375,11 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Show this pet type
-- HP percent | TP
-- Distance | Ability recasts
-- Recasts without pet | Observed elapsed time
+- Module style | Enabled
+- Show this pet type | HP percent
+- TP | Distance
+- Ability recasts | Recasts without pet
+- Observed elapsed time
 
 ### Appearance / Size & Position
 
@@ -1377,7 +1388,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Width | Bar height
 - Opacity | Padding
 - Row spacing | Resource width
-- Anchor bottom
+- Anchor bottom | Solid black background
 
 ### Appearance / Size & Position / MP
 
@@ -1386,6 +1397,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Width | Opacity
 - Padding | Row spacing
 - Resource width | Anchor bottom
+- Solid black background
 
 ### Appearance / Bar Style
 
@@ -1487,11 +1499,11 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Show this pet type
-- HP percent | MP percent
-- TP | Distance
-- Ability recasts | Recasts without pet
-- Observed elapsed time
+- Module style | Enabled
+- Show this pet type | HP percent
+- MP percent | TP
+- Distance | Ability recasts
+- Recasts without pet | Observed elapsed time
 
 ### Appearance / Size & Position
 
@@ -1500,7 +1512,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Width | Bar height
 - Opacity | Padding
 - Row spacing | Resource width
-- Anchor bottom
+- Anchor bottom | Solid black background
 
 ### Appearance / Bar Style
 
@@ -1590,8 +1602,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Distance
-- HP percent | HP label
+- Module style | Enabled
+- Distance | HP percent
+- HP label
 
 ### Appearance / Size & Position
 
@@ -1600,8 +1613,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Bar height | [empty]
 - Attached X offset | Attached Y offset
 - Background padding | Background opacity
-- Tint background | Snap to Pet
-- Attached gap | Attached width
+- Solid black background | Tint background
+- Snap to Pet | Attached gap
+- Attached width
 
 ### Appearance / Bar Style
 
@@ -1655,8 +1669,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Distance
-- HP percent | HP label
+- Module style | Enabled
+- Distance | HP percent
+- HP label
 
 ### Appearance / Size & Position
 
@@ -1665,8 +1680,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Bar height | [empty]
 - Attached X offset | Attached Y offset
 - Background padding | Background opacity
-- Tint background | Snap to Pet
-- Attached gap | Attached width
+- Solid black background | Tint background
+- Snap to Pet | Attached gap
+- Attached width
 
 ### Appearance / Bar Style
 
@@ -1754,16 +1770,17 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Entry spacing | Maximum window width
-- Fit width to bars | Expand height
-- Expand in alliance | Minimum rows
-- Align bottom | Padding
-- Opacity
+- Module style | Entry spacing
+- Maximum window width | Fit width to bars
+- Expand height | Expand in alliance
+- Minimum rows | Align bottom
+- Padding | List frame
+- Solid black background | Opacity
 
 ### Appearance / Bar Style
 
 - Bar style | Bookends
-- Bar labels
+- Bar labels | XIV 1.0 bar labels
 
 ### Appearance / Colors
 
@@ -1928,16 +1945,17 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Entry spacing | Maximum window width
-- Fit width to bars | Expand height
-- Expand in alliance | Minimum rows
-- Align bottom | Padding
-- Opacity
+- Module style | Entry spacing
+- Maximum window width | Fit width to bars
+- Expand height | Expand in alliance
+- Minimum rows | Align bottom
+- Padding | List frame
+- Solid black background | Opacity
 
 ### Appearance / Bar Style
 
 - Bar style | Bookends
-- Bar labels
+- Bar labels | XIV 1.0 bar labels
 
 ### Appearance / Colors
 
@@ -2100,16 +2118,17 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Entry spacing | Maximum window width
-- Fit width to bars | Expand height
-- Expand in alliance | Minimum rows
-- Align bottom | Padding
-- Opacity
+- Module style | Entry spacing
+- Maximum window width | Fit width to bars
+- Expand height | Expand in alliance
+- Minimum rows | Align bottom
+- Padding | List frame
+- Solid black background | Opacity
 
 ### Appearance / Bar Style
 
 - Bar style | Bookends
-- Bar labels
+- Bar labels | XIV 1.0 bar labels
 
 ### Appearance / Colors
 
@@ -2264,8 +2283,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Background opacity
-- Bookends | [empty]
+- Module style | Bar style
+- Background opacity | Bookends
 - Fill top | Fill bottom
 - Shadow color | Sheen color
 
@@ -2331,7 +2350,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container
+- Module style | Container
 
 ### Text
 
@@ -2370,7 +2389,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container
+- Module style | Container
 
 ### Text
 
@@ -2409,7 +2428,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container
+- Module style | Container
 
 ### Text
 
@@ -2449,7 +2468,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container
+- Module style | Container
 
 ### Text
 
@@ -2488,7 +2507,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container
+- Module style | Container
 
 ### Text
 
@@ -2528,7 +2547,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container
+- Module style | Container
 
 ### Text
 
@@ -2566,9 +2585,10 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container | Container padding
-- Container opacity | Icon opacity
-- Slot frames
+- Module style | Container
+- Container padding | Container opacity
+- Icon opacity | Slot frames
+- Solid black background
 
 ### Text
 
@@ -2601,9 +2621,10 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container | Container padding
-- Container opacity | Slot frames
-- Slot background opacity
+- Module style | Container
+- Container padding | Container opacity
+- Slot frames | Slot background opacity
+- Solid black background
 
 ### Text
 
@@ -2641,6 +2662,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -2682,8 +2704,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key X offset | Key Y offset
 - Item counts and charges | Count position
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -2717,6 +2739,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -2758,8 +2781,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key X offset | Key Y offset
 - Item counts and charges | Count position
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -2793,6 +2816,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -2834,8 +2858,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key X offset | Key Y offset
 - Item counts and charges | Count position
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -2869,6 +2893,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -2910,8 +2935,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key X offset | Key Y offset
 - Item counts and charges | Count position
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -2945,6 +2970,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -2986,8 +3012,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key X offset | Key Y offset
 - Item counts and charges | Count position
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3021,6 +3047,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -3062,8 +3089,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key X offset | Key Y offset
 - Item counts and charges | Count position
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3097,6 +3124,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -3138,8 +3166,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key X offset | Key Y offset
 - Item counts and charges | Count position
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3173,6 +3201,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -3214,8 +3243,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key X offset | Key Y offset
 - Item counts and charges | Count position
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3249,6 +3278,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -3290,8 +3320,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key X offset | Key Y offset
 - Item counts and charges | Count position
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3325,6 +3355,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -3366,8 +3397,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key X offset | Key Y offset
 - Item counts and charges | Count position
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3401,6 +3432,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -3452,8 +3484,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key / button labels | Item counts and charges
 - Count position | [empty]
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3487,6 +3519,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -3538,8 +3571,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key / button labels | Item counts and charges
 - Count position | [empty]
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3573,6 +3606,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -3624,8 +3658,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key / button labels | Item counts and charges
 - Count position | [empty]
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3659,6 +3693,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -3710,8 +3745,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key / button labels | Item counts and charges
 - Count position | [empty]
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3737,6 +3772,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
+- Module style | [empty]
 - Background opacity | Padding
 - Container background
 
@@ -3772,8 +3808,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Key / button labels | Item counts and charges
 - Count position | [empty]
 - Count X offset | Count Y offset
-- MP cost | MP cost position
-- MP X offset | MP Y offset
+- MP / TP cost | Cost position
+- Cost X offset | Cost Y offset
 - Recast display | Recast countdown
 - Recast position | [empty]
 - Recast X offset | Recast Y offset
@@ -3864,8 +3900,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container | Positive change
-- Negative change
+- Module style | Container
+- Positive change | Negative change
 
 ### Text
 
@@ -3896,11 +3932,11 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container background | XP color
-- Item color | Skill color
-- Party invite color | Trade request color
-- Key item color | Gil color
-- Treasure color
+- Module style | Container background
+- XP color | Item color
+- Skill color | Party invite color
+- Trade request color | Key item color
+- Gil color | Treasure color
 
 ### Appearance / Animation
 
@@ -3966,8 +4002,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Sound
-- Preview alert | Test sound
+- Module style | Enabled
+- Sound | Preview alert
+- Test sound
 
 ### Appearance
 
@@ -3991,9 +4028,10 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Rules
-- Preview rolls | Base potency
-- Double-Up window | Party rolls
+- Module style | Enabled
+- Rules | Preview rolls
+- Base potency | Double-Up window
+- Party rolls
 
 ### Appearance / Size & Position
 
@@ -4002,7 +4040,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Width | Bar height
 - Roll layout | Content scale
 - Container | Container opacity
-- Container padding
+- Container padding | Solid black background
 
 ### Appearance / Bar Style
 
@@ -4045,8 +4083,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 ### General
 
 - Scale (%) | Lock proportions
-- Reset scale | Enabled
-- Width | Preview zone name
+- Reset scale | Module style
+- Enabled | Width
+- Preview zone name
 
 ### Appearance
 
@@ -4074,9 +4113,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance
 
-- Size | Opacity
-- Element artwork | Urgency pulse
-- Fade in
+- Module style | Size
+- Opacity | Element artwork
+- Urgency pulse | Fade in
 
 ### Text
 
@@ -4109,9 +4148,10 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container | Container opacity
-- Container padding | Property colors
-- Burst elements
+- Module style | Container
+- Container opacity | Container padding
+- Property colors | Burst elements
+- Solid black background
 
 ### Text
 
@@ -4138,8 +4178,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance
 
-- Width | Opacity
-- Padding
+- Module style | Width
+- Opacity | Padding
+- Solid black background
 
 ### Text
 
@@ -4160,7 +4201,14 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Global Scale (%) | Reset global scale
 - Theme | Window Type
 - Status icon theme | Follow game
-- Job icon theme | Dark backing opacity
+- Job icon theme | [empty]
+- Window style | Control style
+- Bar artwork | HUD text style
+- Player style | Party style
+- Alliance 1 style | Alliance 2 style
+- Target style | Target cast style
+- Cast bar style | Chat style
+- Dark backing opacity | [empty]
 - Classic | XIV
 - XIVClassic
 
@@ -4300,7 +4348,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Background | Opacity
+- Module style | Background
+- Solid black background | Opacity
 - Frame
 
 ### Appearance / Colors
@@ -4410,7 +4459,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Background | Opacity
+- Module style | Background
+- Solid black background | Opacity
 - Frame
 
 ### Appearance / Colors
@@ -4515,9 +4565,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance
 
-- Maximum width | Head spacing
-- Background opacity | Padding
-- Chat colors
+- Module style | Maximum width
+- Head spacing | Background opacity
+- Padding | Chat colors
 
 ### Text
 
@@ -4548,7 +4598,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance
 
-- Size | Opacity
+- Module style | Size
+- Opacity
 
 ### Markers
 
@@ -4572,7 +4623,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Edge style | Drop shadow
 - Frame | Background
 - Map opacity | Background opacity
-- Frame opacity
+- Frame opacity | Solid black background
 
 ### Text
 
@@ -4612,9 +4663,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Time
-- Weekday | Weather
-- Date
+- Module style | Enabled
+- Time | Weekday
+- Weather | Date
 
 ### Appearance
 
@@ -4638,9 +4689,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Time
-- Weekday | Weather
-- Date
+- Module style | Enabled
+- Time | Weekday
+- Weather | Date
 
 ### Appearance
 
@@ -4664,9 +4715,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Time
-- Weekday | Weather
-- Date
+- Module style | Enabled
+- Time | Weekday
+- Weather | Date
 
 ### Appearance
 
@@ -4690,9 +4741,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Time
-- Weekday | Weather
-- Date
+- Module style | Enabled
+- Time | Weekday
+- Weather | Date
 
 ### Appearance
 
@@ -4716,9 +4767,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Time
-- Weekday | Weather
-- Date
+- Module style | Enabled
+- Time | Weekday
+- Weather | Date
 
 ### Appearance
 
@@ -4947,9 +4998,10 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Window
 
-- Container padding | Container opacity
-- Ready | Not ready
-- Waiting
+- Module style | Container padding
+- Container opacity | Ready
+- Not ready | Waiting
+- Solid black background
 
 ### Text
 
@@ -4967,10 +5019,12 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### General
 
-- Enabled | Show preview
-- Status timers | Crowd-control timers only
-- Unknown timer markers | Timer placement
-- Status tooltips | Heading
+- Enabled | Combine buffs and debuffs
+- Show preview | Status timers
+- Crowd-control timers only | Unknown timer markers
+- Always show minutes and seconds | Timer placement
+- Mouse tooltips | Keyboard and controller tooltips
+- Tooltips above icons | Heading
 
 ### Appearance / Size & Position
 
@@ -4978,15 +5032,15 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Reset scale | Width
 - Status icon size | [empty]
 - Statuses per row | Status limit
-- Status alignment | [empty]
+- Status alignment | Fixed icon grid
 - Status X offset | Status Y offset
 - Status icon spacing | Status row spacing
 - Padding | Status overflow count
 
 ### Appearance / Window
 
-- Container | Status icon theme
-- Status opacity
+- Module style | Container
+- Status icon theme | Status opacity
 
 ### Text
 
@@ -5007,8 +5061,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Enabled | Follow Buffs settings
 - Show preview | Status timers
 - Crowd-control timers only | Unknown timer markers
-- Timer placement | Status tooltips
-- Heading
+- Always show minutes and seconds | Timer placement
+- Mouse tooltips | Keyboard and controller tooltips
+- Tooltips above icons | Heading
 
 ### Appearance / Size & Position
 
@@ -5016,15 +5071,15 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Reset scale | Width
 - Status icon size | [empty]
 - Statuses per row | Status limit
-- Status alignment | [empty]
+- Status alignment | Fixed icon grid
 - Status X offset | Status Y offset
 - Status icon spacing | Status row spacing
 - Padding | Status overflow count
 
 ### Appearance / Window
 
-- Container | Status icon theme
-- Status opacity
+- Module style | Container
+- Status icon theme | Status opacity
 
 ### Text
 
@@ -5040,4 +5095,4 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ## Coverage
 
-378 registered modules, 626 distinct pages, 5232 controls across those pages, and 2379 selector/view combinations.
+378 registered modules, 626 distinct pages, 5350 controls across those pages, and 2379 selector/view combinations.

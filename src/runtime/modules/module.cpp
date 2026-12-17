@@ -113,6 +113,11 @@ namespace xiui
         return result;
     }
 
+    auto module_option::BlackBackground(bool* value) -> module_option
+    {
+        return Toggle("Solid black background", "Use plain black at this window's opacity. Set Opacity to 100% for opaque black.", value, module_option_group::appearance);
+    }
+
     auto module_option::Toggle(const char* label, const char* description, bool* value, const module_option_group group) -> module_option
     {
         module_option result{};
@@ -290,9 +295,9 @@ namespace xiui
 
     auto MeterStyleOption(const size_t index, ui::meter_style& style) -> module_option
     {
-        constexpr static const char* appearances[]{"Window theme", "Modern"};
+        constexpr static const char* appearances[]{"Theme default", "Modern", "XI Theme", "XIV 1.0 Theme"};
         if (index == 0)
-            return module_option::Choice("Bar style", "Use XIUI+'s selected Window Type or modern bars.", &style.appearance, appearances, std::size(appearances), module_option_group::appearance).Ordered(50);
+            return module_option::Choice("Bar style", "Follow global Bar artwork or choose a style for this bar.", &style.appearance, appearances, std::size(appearances), module_option_group::appearance).Ordered(50);
         if (index == 1)
             return module_option::Slider("Bar height", "Bar track thickness in pixels; text keeps its own size.", &style.height, 1.0f, 80.0f, 1.0f, module_option_group::appearance).Ordered(101);
         const auto modern = [&style](module_option option) {
@@ -302,7 +307,7 @@ namespace xiui
         switch (index - 2)
         {
         case 0: return module_option::Toggle("Bookends", "Show end caps for the selected bar style.",
-            style.appearance == ui::meter_style::window_theme ? &style.themed_bookends : &style.bookends, module_option_group::appearance).Ordered(470);
+            style.appearance == ui::meter_style::modern ? &style.bookends : &style.themed_bookends, module_option_group::appearance).Ordered(470);
         case 1: return modern(module_option::Slider("Corner radius", "Modern bars: rounding without caps.", &style.corner_radius, 0.0f, 50.0f, 0.5f, module_option_group::appearance).Ordered(460)).VisibleWhen(!style.bookends);
         case 2: return modern(module_option::Slider("Border width", "Modern bars: outer outline thickness.", &style.border_width, 0.0f, 8.0f, 0.5f, module_option_group::appearance).Ordered(461));
         case 3: return modern(module_option::Slider("Bookend width", "Modern bars: width of each end cap.", &style.bookend_width, 0.0f, 50.0f, 1.0f, module_option_group::appearance).Ordered(462)).VisibleWhen(style.bookends);
@@ -337,7 +342,7 @@ namespace xiui
     auto LoadMeterStyle(const settings_store& settings, const char* section, const ui::meter_style& fallback) -> ui::meter_style
     {
         ui::meter_style result = fallback;
-        result.appearance = std::clamp(settings.ReadInt(section, "appearance", result.appearance), ui::meter_style::window_theme, ui::meter_style::modern);
+        result.appearance = std::clamp(settings.ReadInt(section, "appearance", result.appearance), ui::meter_style::window_theme, ui::meter_style::xiv1);
         const int styleVersion = settings.ReadInt(section, "style_version", 0);
         result.height = std::clamp(settings.ReadFloat(section, "height", result.height), 0.0f, 80.0f);
         result.track_top = settings.ReadArgb(section, "track_top", result.track_top);
@@ -495,10 +500,10 @@ namespace xiui
 
     auto module_render_context::MeterSkin(const ui::meter_style& style) const -> std::optional<ui::meter_skin>
     {
-        if (style.appearance == ui::meter_style::window_theme && this->containers_ != nullptr && this->design_.IsXiv1Theme())
-            return this->containers_->AppearanceMeterSkin();
-        auto skin = style.appearance == ui::meter_style::window_theme && this->native_assets_ != nullptr && this->containers_ != nullptr
-            ? this->native_assets_->MeterSkin() : std::nullopt;
+        if (style.appearance == ui::meter_style::modern || this->containers_ == nullptr) return std::nullopt;
+        if (style.UsesXiv1(this->design_.IsXiv1Theme(ui::style_part::meters)))
+            return this->containers_->Xiv1MeterSkin();
+        auto skin = this->native_assets_ != nullptr ? this->native_assets_->MeterSkin() : std::nullopt;
         if (skin)
         {
             skin->background = this->containers_->MeterBackground();
@@ -554,7 +559,7 @@ namespace xiui
     {
         const auto& theme = this->design_.GetTheme();
         std::optional<module_text_profile> themedValue;
-        if (this->design_.IsXiv1Theme())
+        if (this->design_.IsXiv1Theme(ui::style_part::text))
         {
             themedValue = valueProfile != nullptr ? *valueProfile : module_text_profile{theme.meter_text};
             themedValue->style.font = themedValue->style.ThemeFont(ui::xiv1_number_font);
@@ -597,7 +602,7 @@ namespace xiui
         }
         if (fillMode == meter_fill_mode::single || fillMode == meter_fill_mode::health)
             this->design_.DrawMeter(track, animation.displayed_ratio, healthTop, healthBottom, phase, style, skin ? &*skin : nullptr, {}, false, strips, ranges, feedbackRanges);
-        else if (this->design_.IsXiv1Theme())
+        else if (style.UsesXiv1(this->design_.IsXiv1Theme(ui::style_part::meters)))
         {
             const auto fill = ui::Xiv1TPMeterFill(animation.displayed_ratio, fillTop, fillBottom, now * .001, fillMode == meter_fill_mode::tp_blink);
             this->design_.DrawMeter(track, fill.ratio, fill.top, fill.bottom, phase, style, skin ? &*skin : nullptr, {}, false, strips, ranges);
@@ -661,6 +666,19 @@ namespace xiui
     {
         const auto first = this->ContentOptionCount();
         if (index < first) return this->ContentOption(index);
+        if (index == this->StyleIndex() && this->SupportsModuleStyle())
+        {
+            auto option = module_option::Choice("Module style", "Follow the global style settings or use XI or XIV 1.0 for this module only.",
+                &this->module_style_, ui::style_choices, std::size(ui::style_choices), module_option_group::appearance).Ordered(-100);
+            option.available = &this->StyleOwner() == this;
+            if (!option.available)
+            {
+                this->inherited_style_ = this->StyleChoice();
+                option.choice = &this->inherited_style_;
+                option.description = "This module follows another window. Unlink it to choose its own style.";
+            }
+            return option;
+        }
         if (!this->SupportsScale() || index >= first + 4) return {};
         auto& scale = this->ActiveScaleState().scale;
         module_option option;
@@ -679,6 +697,13 @@ namespace xiui
     auto hud_module::ConfigSectionContains(const size_t section, const size_t index) -> bool
     {
         if (index < this->ContentOptionCount()) return this->ContentConfigSectionContains(section, index);
+        if (index == this->StyleIndex() && this->SupportsModuleStyle())
+        {
+            const auto sections = this->ConfigSections();
+            for (size_t at = 0; at < sections.size(); ++at)
+                if (sections[at].Id() == "appearance" || sections[at].Id() == "window") return section == at;
+            return section == 0;
+        }
         if (!this->SupportsScale() || !this->ConfigScaleVisible() || index >= this->OptionCount()) return false;
         const auto sections = this->ConfigSections();
         size_t destination{};
@@ -690,6 +715,7 @@ namespace xiui
     auto hud_module::OnOptionChanged(const size_t index) -> void
     {
         if (index < this->ContentOptionCount()) { this->OnContentOptionChanged(index); return; }
+        if (index >= this->StyleIndex()) return;
         auto& scale = this->ActiveScaleState().scale;
         if (!this->SupportsNonUniformScale()) scale.locked = true;
         const auto axis = index - this->ContentOptionCount();
@@ -706,6 +732,8 @@ namespace xiui
 
     auto hud_module::LoadScale(const settings_store& store) -> void
     {
+        const auto choice = store.ReadInt("appearance.modules", this->Id(), 0);
+        this->module_style_ = choice == 1 || choice == 2 ? choice : 0;
         const auto layout = std::string{"layout."} + this->LayoutId();
         this->State().position_initialized = store.ReadBool(layout.c_str(), "position_initialized",
             store.ReadFloat(layout.c_str(), "x", -1) < -1 || store.ReadFloat(layout.c_str(), "y", -1) < -1);
@@ -719,6 +747,7 @@ namespace xiui
 
     auto hud_module::SaveScale(const settings_store& store) const -> void
     {
+        if (this->SupportsModuleStyle()) store.WriteInt("appearance.modules", this->Id(), this->module_style_);
         if (!this->SupportsScale()) return;
         store.WriteBool((std::string{"layout."} + this->LayoutId()).c_str(), "position_initialized", this->State().position_initialized);
         const auto section = std::string{"hud.scale."} + this->Id();

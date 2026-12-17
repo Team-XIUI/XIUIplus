@@ -164,7 +164,7 @@ namespace xiui
                 result->hits[result->count++] = {entry->id, {x - padding, y - padding, groupWidth + padding * 2, rowHeight + padding * 2}};
             if (style.background && context != nullptr)
                 context->DrawFadingContainer({x - padding, y - padding, groupWidth + padding * 2, rowHeight + padding * 2},
-                    {fade * 0.9f, 5, 0, true}, style.alignment != ui::text_alignment::left);
+                    {fade * (style.solid_black ? 1.0f : 0.9f), 5, 0, true, true, style.solid_black}, style.alignment != ui::text_alignment::left);
             const ui::rect iconBounds{x + measured + 6.0f, y + (rowHeight - iconSize) * 0.5f, iconSize, iconSize};
             if (icon != nullptr)
                 design.DrawTexture(icon, iconBounds, FadeColor(0xFFFFFFFF, fade), iconUv);

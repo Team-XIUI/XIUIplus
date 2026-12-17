@@ -244,8 +244,8 @@ namespace xiui::config_checks
         player_module player;
         player.ResetDefaults(theme);
         auto appearance = player.Option(9);
-        if (!check(appearance.choice_count == 2 && *appearance.choice == ui::meter_style::window_theme,
-            "shared bars default to Window theme and expose Modern")) return false;
+        if (!check(appearance.choice_count == 4 && *appearance.choice == ui::meter_style::window_theme,
+            "shared bars can follow the theme or use Modern, XI or XIV artwork")) return false;
         *appearance.choice = ui::meter_style::modern;
         player.OnOptionChanged(9);
         if (!check(player.Settings().hp_style.appearance == ui::meter_style::modern &&

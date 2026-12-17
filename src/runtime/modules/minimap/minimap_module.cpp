@@ -91,10 +91,12 @@ namespace xiui
         };
         this->zoom_text_.offset_x = zoomOffset("offset_x", zoomDefaults.offset_x);
         this->zoom_text_.offset_y = zoomOffset("offset_y", zoomDefaults.offset_y);
+        this->solid_black_ = store.ReadBool(this->Id(), "solid_black", false);
     }
 
     auto minimap_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->solid_black_);
         store.WriteBool("minimap", "enabled", this->state_.enabled); store.WriteRect("layout.minimap", this->state_.bounds);
         store.WriteBool("minimap", "distant_party", this->distant_party_);
         static constexpr const char* edgeKeys[]{"coordinate_edge_left", "coordinate_edge_top", "coordinate_edge_right", "coordinate_edge_bottom"};
@@ -199,6 +201,7 @@ namespace xiui
 
     auto minimap_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, background_option);
         if (index >= this->OptionCount()) return false;
         if (index == theme_option) return section == 1;
         if (index == coordinate_edges_option) return section == 0;
@@ -213,6 +216,7 @@ namespace xiui
 
     auto minimap_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->solid_black_).VisibleWhen(this->background_);
         static constexpr const char* shapes[]{"Square", "Circle", "Wide (16:9)"};
         static constexpr const char* artwork[]{"Regular", "Enhanced (Remapster)"};
         static constexpr const char* textElements[]{"Labels", "Zoom"};
@@ -351,9 +355,9 @@ namespace xiui
         };
         {
             const auto clipContent = design.Clip(image.texture != nullptr ? mapContent : view);
-            if (this->background_ && !xiv1)
+            if (this->background_ && (!xiv1 || this->solid_black_))
             {
-                const auto color = alpha(0xFF10121C, this->background_opacity_);
+                const auto color = alpha(this->solid_black_ ? 0xFF000000 : 0xFF10121C, this->background_opacity_);
                 if (burnt) design.DrawContour(view, *image.outline, {color});
                 else
                 {

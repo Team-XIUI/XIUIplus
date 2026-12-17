@@ -22,7 +22,7 @@ namespace xiui
         auto ResetDefaults(const ui::theme& theme) -> void override;
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return base_options + text_profile_option_count; }
+        auto ContentOptionCount(void) const -> size_t override { return black_option + 1; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
@@ -55,5 +55,6 @@ namespace xiui
         std::array<module_text_profile, 2> text_{};
         auto Usage(void) const -> inventory_usage;
         auto ShownMask(void) const -> uint32_t;
+        static constexpr size_t black_option = base_options + text_profile_option_count;
     };
 }

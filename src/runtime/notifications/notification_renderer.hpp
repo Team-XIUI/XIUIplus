@@ -28,7 +28,7 @@ namespace xiui
         bool experience{true};
         bool skills{true};
         bool party_invites{true}, trade_invites{true}, key_items{true}, gil{true}, treasure{true};
-        bool background{};
+        bool background{}, solid_black{};
         bool stack_down{}, pin_invites{true};
         float minify_after{3.0f};
         D3DCOLOR item_color{0xFFF2F3FA};

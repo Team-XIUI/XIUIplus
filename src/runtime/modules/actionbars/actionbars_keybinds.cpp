@@ -104,7 +104,7 @@ namespace xiui
             std::string label = crossbar ? std::string{i18n::Text(slot_names[slot])} : i18n::Format("Slot %zu", slot + 1);
             if (this->store_ != nullptr)
             {
-                const auto& action = this->store_->Resolve(this->selected_.surface, this->selected_.bar, slot);
+                const auto& action = this->ResolveSlot({this->selected_.surface, this->selected_.bar, slot});
                 const auto name = !action.label.empty() ? action.label : !action.name.empty() ? action.name : action.Empty() ? i18n::Text("Empty") : i18n::Text(ActionKindName(action.kind));
                 label += "  " + name;
             }

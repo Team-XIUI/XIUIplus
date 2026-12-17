@@ -58,10 +58,12 @@ namespace xiui
         this->icon_opacity_ = number("icon_opacity", 1, 0.1f, 1);
         static constexpr const char* profiles[]{"text.equipment.heading", "text.equipment.labels", "text.equipment.ammo", "text.equipment.tooltip"};
         for (size_t i = 0; i < this->text_.size(); ++i) this->text_[i] = LoadTextProfile(store, profiles[i], this->text_[i]);
+        this->container_.solid_black = store.ReadBool(this->Id(), "solid_black", false);
     }
 
     auto equipment_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->container_.solid_black);
         store.WriteBool("equipment", "enabled", this->state_.enabled);
         store.WriteRect("layout.equipment", this->state_.bounds);
         store.WriteBool("equipment", "heading", this->heading_);
@@ -96,6 +98,7 @@ namespace xiui
 
     auto equipment_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, opacity);
         if (index >= this->OptionCount()) return false;
         if (index <= tooltips) return section == 0;
         if (index <= inset) return section == 1;
@@ -105,6 +108,7 @@ namespace xiui
 
     auto equipment_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->container_.solid_black).VisibleWhen(this->background_);
         static constexpr const char* layouts[]{"4 x 4", "8 x 2", "2 x 8"};
         static constexpr const char* profiles[]{"Heading", "Slot labels", "Ammo count", "Item tooltip"};
         switch (index)

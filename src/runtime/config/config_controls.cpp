@@ -20,7 +20,7 @@ namespace xiui::ui
         if (this->containers_ != nullptr)
         {
             container_style style{};
-            style.border = !this->design_.IsXiv1Theme();
+            style.border = !this->design_.IsXiv1Theme(ui::style_part::windows);
             this->containers_->Draw(this->design_, bounds, style, fills);
             if (!style.border)
             {
@@ -45,7 +45,7 @@ namespace xiui::ui
         this->design_.FillRoundedRect({center - 3, track.y, 6, track.height}, (ControlBorderColor(this->design_) & 0xFFFFFF) | 0x80000000, 3);
         this->design_.FillRoundedRect({center - 2, track.y + 1, 4, std::max(0.0f, track.height - 2)}, (theme.config_panel.background & 0xFFFFFF) | 0xC0000000, 2);
         this->design_.FillRoundedRect({center - 4, thumb.y, 8, thumb.height}, (ControlBorderColor(this->design_) & 0xFFFFFF) |
-            (this->design_.IsXiv1Theme() ? 0xB0000000 : 0xD0000000), 4);
+            (this->design_.IsXiv1Theme(ui::style_part::controls) ? 0xB0000000 : 0xD0000000), 4);
         const auto tint = ControlBorderColor(this->design_, true) & 0xFFFFFF;
         const auto alpha = dragging ? 0xFF000000u : hovered ? 0xE0000000u : 0xB0000000u;
         this->design_.FillRoundedRect({center - 3, thumb.y + 1, 6, std::max(0.0f, thumb.height - 2)}, tint | alpha, 3);
@@ -481,8 +481,8 @@ namespace xiui::ui
         const float range = std::max(0.001f, option.maximum - option.minimum);
         const float ratio = std::clamp((*option.slider - option.minimum) / range, 0.0f, 1.0f);
         this->design_.FillRect(track, theme.colors.meter_track);
-        const auto fill = this->design_.IsXiv1Theme() ? ControlBorderColor(this->design_) : theme.colors.accent_dim;
-        const auto thumb = this->design_.IsXiv1Theme() ? ControlBorderColor(this->design_, true) : theme.colors.accent;
+        const auto fill = this->design_.IsXiv1Theme(ui::style_part::controls) ? ControlBorderColor(this->design_) : theme.colors.accent_dim;
+        const auto thumb = this->design_.IsXiv1Theme(ui::style_part::controls) ? ControlBorderColor(this->design_, true) : theme.colors.accent;
         this->design_.FillRect({track.x, track.y, track.width * ratio, track.height}, option.available ? fill : theme.colors.meter_track);
         this->design_.FillRect({track.x + track.width * ratio - 2.0f, track.y - 4.0f, 4.0f, 12.0f}, option.available ? thumb : theme.colors.muted);
     }

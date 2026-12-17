@@ -19,7 +19,7 @@ namespace xiui
         auto ResetDefaults(const ui::theme& theme) -> void override;
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return base_options + text_profile_option_count; }
+        auto ContentOptionCount(void) const -> size_t override { return black_option + 1; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
@@ -47,5 +47,6 @@ namespace xiui
         auto CellSize(void) const -> float { return this->icon_size_ + this->inset_ * 2 + 2; }
         auto OuterInset(void) const -> float { return this->background_ ? this->container_.edge_size + this->container_.padding : 0; }
         auto Columns(void) const -> size_t { constexpr size_t columns[]{4, 8, 2}; return columns[this->layout_]; }
+        static constexpr size_t black_option = base_options + text_profile_option_count;
     };
 }

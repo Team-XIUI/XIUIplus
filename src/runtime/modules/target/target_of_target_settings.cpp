@@ -80,7 +80,9 @@ namespace xiui
             const bool customized = this->placement != inline_right || !this->arrow || this->offset_x != 0 || this->offset_y != 0;
             this->theme_layout_customized = store.ReadInt(section, "theme_layout_version", 0) >= 1 ?
                 store.ReadBool(section, "theme_layout_customized", customized) : customized;
-            this->ApplyThemeDefaults(store.ReadInt("appearance", "theme", 0) == ui::xiv1_appearance);
+            const auto style = store.ReadInt("appearance.modules", "target", 0) != 0 ?
+                store.ReadInt("appearance.modules", "target", 0) : store.ReadInt("appearance.styles", "target", 0);
+            this->ApplyThemeDefaults(style == 2 || (style != 1 && store.ReadInt("appearance", "theme", 0) == ui::xiv1_appearance));
         }
     }
 

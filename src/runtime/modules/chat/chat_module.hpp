@@ -25,6 +25,7 @@ namespace xiui
     public:
         explicit chat_module(bool secondary = false);
         auto Id(void) const -> const char* override { return this->secondary_ ? "chat2" : "chat"; }
+        auto StyleOwner(void) const -> const hud_module& override { return this->MatchingWindow1() ? *this->parent_ : *this; }
         auto DisplayName(void) const -> const char* override { return this->secondary_ ? "Chat 2" : "Chat"; }
         auto State(void) -> module_state& override { return this->state_; }
         auto State(void) const -> const module_state& override { return this->state_; }
@@ -40,7 +41,7 @@ namespace xiui
         { const auto scope = design.Transform(this->state_.transform); return this->state_.transform.Map(this->Grip(design)); }
         auto OnBoundsResized(const ui::rect& original) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return this->ContainerOptionStart() + 2; }
+        auto ContentOptionCount(void) const -> size_t override { return this->ContainerOptionStart() + 3; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;

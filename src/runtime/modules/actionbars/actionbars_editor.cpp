@@ -120,7 +120,7 @@ namespace xiui
                 button(command_binding, {left, y, width - 100, 28}, this->binding_capture_ ? "Press a key..." : i18n::Format("Binding: %s", this->BindingLabel(this->Binding(this->selected_)).c_str()));
                 button(command_unbind, {right - 92, y, 92, 28}, "Unbind", this->Binding(this->selected_).key != 0); y += 36;
             }
-            if (this->store_ && this->store_->PetAware(this->selected_.surface, this->selected_.bar) && !this->store_->Context().pet.empty())
+            if (this->store_ && this->store_->PetAware(this->selected_.surface, this->ActionRow(this->selected_)) && !this->store_->Context().pet.empty())
             { button(command_pet, {left, y, width, 28}, this->draft_pet_ ? "Current pet" : "All pets"); y += 36; }
             button(command_clear, {left, y, 100, 28}, "Clear slot", !this->library_edit_, true);
             if (!this->draft_.macro_id.empty())

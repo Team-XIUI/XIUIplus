@@ -43,7 +43,7 @@ namespace xiui
         auto headerStyle = theme.accent_text;
         headerStyle.scale = 0.82f;
         headerStyle.alignment = ui::text_alignment::left;
-        if (this->design_system_.IsXiv1Theme())
+        if (this->design_system_.IsXiv1Theme(ui::style_part::windows))
         {
             const auto header = layout.HeaderBackground();
             this->container_renderer_.DrawXiv1TitleSeparator(this->design_system_, {panel.x + 7, header.y + header.height - 3, panel.width - 14, 4}, .65f);

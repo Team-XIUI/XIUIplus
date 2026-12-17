@@ -159,22 +159,28 @@ namespace xiui
         if (properties == nullptr || ::GetForegroundWindow() != properties->GetFinalFantasyHwnd()) return;
         auto* resources = this->core_->GetResourceManager();
         const float x = static_cast<float>(this->mouse_x_), y = static_cast<float>(this->mouse_y_);
-        if (this->ControllerCaptured() || this->KeyboardStatusFocusBounds().width > 0)
+        const auto draw = [&](const auto& module, const bool focus = false) {
+            const auto appearance = this->ModuleAppearance(module);
+            module.RenderStatusTooltip(context, resources, x, y, focus);
+        };
+        const bool mouseOnly = (this->controller_surface_ == controller_surface::buffs && !this->buffs_.FocusTooltips()) ||
+            (this->controller_surface_ == controller_surface::debuffs && !this->debuffs_.FocusTooltips());
+        if (!mouseOnly && (this->ControllerCaptured() || this->KeyboardStatusFocusBounds().width > 0))
         {
             if (this->controller_surface_ == controller_surface::buffs)
-                this->buffs_.RenderStatusTooltip(context, resources, x, y, true);
+                draw(this->buffs_, true);
             else if (this->controller_surface_ == controller_surface::debuffs)
-                this->debuffs_.RenderStatusTooltip(context, resources, x, y, true);
+                draw(this->debuffs_, true);
             else if (this->controller_surface_ == controller_surface::target_status)
-                this->target_.RenderStatusTooltip(context, resources, x, y, true);
+                draw(this->target_, true);
             else if (this->controller_surface_ == controller_surface::pet_status)
-                this->pet_.RenderStatusTooltip(context, resources, x, y, true);
+                draw(this->pet_, true);
             else if (this->controller_status_details_ && this->controller_surface_ == controller_surface::enemies)
-                this->enemy_list_.RenderStatusTooltip(context, resources, x, y, true);
+                draw(this->enemy_list_, true);
             else if (this->controller_status_details_ && this->controller_surface_ == controller_surface::party)
             {
                 const std::array<const party_module*, 3> groups{&this->party_, &this->alliance_first_, &this->alliance_second_};
-                groups[this->controller_party_group_]->RenderStatusTooltip(context, resources, x, y, true);
+                draw(*groups[this->controller_party_group_], true);
             }
             return;
         }
@@ -182,13 +188,13 @@ namespace xiui
             this->ChatAt(x, y) != nullptr || this->controller_surface_ == controller_surface::picker) return;
         if (this->editing_ && (Contains(this->ConfigVisibleBounds(), x, y) ||
             (this->config_.active_color != nullptr && Contains(this->ConfigColorBounds(viewport), x, y)))) return;
-        if (this->TargetStatusVisible()) this->target_.RenderStatusTooltip(context, resources, x, y);
+        if (this->TargetStatusVisible()) draw(this->target_);
         if (this->ModuleDisplayed(this->pet_))
-            this->pet_.RenderStatusTooltip(context, resources, x, y);
-        if (this->ContextVisible(this->enemy_list_) && this->enemy_list_.ShouldRender({})) this->enemy_list_.RenderStatusTooltip(context, resources, x, y);
+            draw(this->pet_);
+        if (this->ContextVisible(this->enemy_list_) && this->enemy_list_.ShouldRender({})) draw(this->enemy_list_);
         for (const auto* group : {&this->party_, &this->alliance_first_, &this->alliance_second_})
-            if (this->ContextVisible(*group) && group->ShouldRender({})) group->RenderStatusTooltip(context, resources, x, y);
+            if (this->ContextVisible(*group) && group->ShouldRender({})) draw(*group);
         for (const auto* module : {&this->buffs_, &this->debuffs_})
-            if (this->ContextVisible(*module)) module->RenderStatusTooltip(context, resources, x, y);
+            if (this->ContextVisible(*module)) draw(*module);
     }
 }

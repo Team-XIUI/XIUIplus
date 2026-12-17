@@ -160,10 +160,12 @@ namespace xiui
         this->selected_text_ = std::clamp(store.ReadInt("satchel", "selected_text", 0), 0, 3);
         for (size_t i = 0; i < this->text_.size(); ++i) this->text_[i] = LoadTextProfile(store, profile_sections[i], this->text_[i]);
         this->rebuild_ = true;
+        this->container_.solid_black = store.ReadBool(this->Id(), "solid_black", false);
     }
 
     auto satchel_module::Save(const settings_store& store) const -> void
     {
+        store.WriteBool(this->Id(), "solid_black", this->container_.solid_black);
         auto bounds = this->state_.bounds;
         if (this->width_ > 0) bounds.width = this->width_;
         if (this->height_ > 0) bounds.height = this->height_;
@@ -197,6 +199,7 @@ namespace xiui
 
     auto satchel_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
+        if (index == black_option) return this->ContentConfigSectionContains(section, opacity);
         if (index >= this->OptionCount()) return false;
         if (index == lock_position) return section == 1;
         if (index == slot_opacity) return section == 2;
@@ -208,6 +211,7 @@ namespace xiui
 
     auto satchel_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == black_option) return module_option::BlackBackground(&this->container_.solid_black).VisibleWhen(this->background_);
         static constexpr const char* profiles[]{"Title", "Captions", "Stack quantities", "Item details"};
         switch (index)
         {

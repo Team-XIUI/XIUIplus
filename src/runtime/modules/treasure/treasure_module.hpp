@@ -50,7 +50,7 @@ namespace xiui
         auto ResetDefaults(const ui::theme& theme) -> void override;
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return visibility_start + 4; }
+        auto ContentOptionCount(void) const -> size_t override { return black_option + 1; }
         auto ContentOption(size_t index) -> module_option override;
         auto OnContentOptionChanged(size_t index) -> void override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
@@ -86,5 +86,6 @@ namespace xiui
         auto Activate(const control& control, const std::vector<treasure_action>* batch = nullptr) -> void;
         auto SubmitBatch(std::span<const treasure_action> batch) -> void;
         auto MoveFocus(int delta, bool vertical = false) -> void;
+        static constexpr size_t black_option = visibility_start + 4;
     };
 }

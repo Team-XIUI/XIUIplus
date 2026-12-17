@@ -20,6 +20,7 @@ namespace xiui::ui
         float size{20}, spacing{2}, limit{32}, offset_x{}, offset_y{}, timer_scale{0.72f}, columns{}, opacity{1};
         float row_spacing{2};
         int placement{}, timer_placement{}, icon_theme{};
+        bool fixed_grid{}, minutes_seconds{};
         auto Load(const settings_store& store, const char* section, const float minimumSize = 12) -> void
         {
             this->enabled = store.ReadBool(section, "enabled", this->enabled); this->timers = store.ReadBool(section, "timers", this->timers);
@@ -98,13 +99,16 @@ namespace xiui::ui
     {
         status_strip_layout result{};
         if (!settings.enabled || count == 0) return result;
-        result.count = std::min(count, static_cast<size_t>(std::clamp(settings.limit, 1.0f, 32.0f)));
+        const auto limit = static_cast<size_t>(std::clamp(settings.limit, 1.0f, 32.0f));
+        result.count = std::min(count, limit);
         result.overflow = settings.overflow ? count - result.count : 0;
         result.size = settings.size; result.spacing = settings.spacing;
         result.cell_width = std::max(settings.size, timer.width);
-        result.timer_height = settings.timers ? std::max({14.0f, settings.size * settings.timer_scale, timer.height}) : 0;
+        if (settings.timers)
+            result.timer_height = timer.height > 0 ? timer.height : std::max(14.0f, settings.size * settings.timer_scale);
         const auto slots = result.count + (result.overflow != 0 ? 1 : 0);
-        result.columns = std::min(slots, static_cast<size_t>(std::max(1.0f, std::floor((bounds.width + settings.spacing) / (result.cell_width + settings.spacing)))));
+        const size_t capacity = settings.fixed_grid ? std::min<size_t>(32, limit + (settings.overflow ? 1 : 0)) : slots;
+        result.columns = std::min(capacity, static_cast<size_t>(std::max(1.0f, std::floor((bounds.width + settings.spacing) / (result.cell_width + settings.spacing)))));
         if (settings.columns >= 1) result.columns = std::min(result.columns, static_cast<size_t>(settings.columns));
         const auto rows = (slots + result.columns - 1) / result.columns;
         const float caption = settings.timer_placement != 2 ? result.timer_height : 0;
@@ -129,12 +133,12 @@ namespace xiui::ui
     inline auto CrowdControlStatus(const uint16_t id) -> bool
     { return id == 2 || id == 7 || id == 10 || id == 14 || id == 17 || id == 18 || id == 19 || id == 28 || id == 193; }
 
-    inline auto StatusDurationText(const unsigned seconds) -> std::string
+    inline auto StatusDurationText(const unsigned seconds, const bool minutesSeconds = false) -> std::string
     {
         char text[24]{};
         // Whole hours only; minutes appear once under an hour.
-        if (seconds >= 3600) std::snprintf(text, sizeof(text), "%uh", seconds / 3600);
-        else if (seconds > 60) std::snprintf(text, sizeof(text), "%02u:%02u", seconds / 60, seconds % 60);
+        if (!minutesSeconds && seconds >= 3600) std::snprintf(text, sizeof(text), "%uh", seconds / 3600);
+        else if (minutesSeconds || seconds > 60) std::snprintf(text, sizeof(text), "%02u:%02u", seconds / 60, seconds % 60);
         else std::snprintf(text, sizeof(text), "%u", seconds);
         return text;
     }
@@ -144,10 +148,10 @@ namespace xiui::ui
         if (!settings.timers || (settings.crowd_control_only && !CrowdControlStatus(status.id))) return {};
         if (status.expires <= now) return settings.uncertainty && (status.observed != 0 || status.uncertain) ? "?" : "";
         const auto seconds = static_cast<unsigned>((status.expires - now + 999) / 1000);
-        auto text = StatusDurationText(seconds);
+        auto text = StatusDurationText(seconds, settings.minutes_seconds);
         if (status.estimated && status.earliest != 0)
         {
-            if (status.earliest > now) text = StatusDurationText(static_cast<unsigned>((status.earliest - now + 999) / 1000)) + "-" + text;
+            if (status.earliest > now) text = StatusDurationText(static_cast<unsigned>((status.earliest - now + 999) / 1000), settings.minutes_seconds) + "-" + text;
             else text = "<" + text;
         }
         return status.unconfirmed && settings.uncertainty ? "?" + text : text;
@@ -156,8 +160,8 @@ namespace xiui::ui
     inline auto StatusTimerBounds(const rect& icon, const status_strip_settings& settings, const module_text_profile& profile,
         const float cellWidth = 0, const float timerHeight = 0) -> rect
     {
-        const float height = std::max({14.0f, settings.size * settings.timer_scale, timerHeight});
-        const float width = std::max(icon.width + 4, cellWidth);
+        const float height = timerHeight > 0 ? timerHeight : std::max(14.0f, settings.size * settings.timer_scale);
+        const float width = cellWidth > 0 ? cellWidth : icon.width + 4;
         const float y = settings.timer_placement == 1 ? icon.y - height :
             settings.timer_placement == 2 ? icon.y + (icon.height - height) * 0.5f : icon.y + icon.height;
         return {icon.x + (icon.width - width) * .5f + profile.offset_x, y + profile.offset_y, width, height};
@@ -193,16 +197,17 @@ namespace xiui::ui
         if (settings.timers && profile.visible)
         {
             const auto caption = StatusTimerProfile(profile, settings);
-            const auto count = std::min(statuses.size(), static_cast<size_t>(std::clamp(settings.limit, 1.0f, 32.0f)));
+            const auto count = settings.fixed_grid ? 0 : std::min(statuses.size(), static_cast<size_t>(std::clamp(settings.limit, 1.0f, 32.0f)));
+            const float padding = reserveCountdown ? 2.0f : 4.0f;
             for (size_t i = 0; i < count; ++i)
             {
                 const auto text = StatusTimerText(statuses[i], now, settings);
                 if (text.empty()) continue;
-                metrics.width = std::max(metrics.width, design.MeasureText(text.c_str(), caption.style) + 4);
+                metrics.width = std::max(metrics.width, design.MeasureText(text.c_str(), caption.style) + padding);
             }
-            if (reserveCountdown || metrics.width > 0)
+            if (reserveCountdown || settings.fixed_grid || metrics.width > 0)
             {
-                metrics.width = std::max(metrics.width, design.MeasureText("00:00", caption.style) + 4);
+                metrics.width = std::max(metrics.width, design.MeasureText("00:00", caption.style) + padding);
                 metrics.height = design.TextHeight(caption.style) + 2;
             }
         }
@@ -272,8 +277,16 @@ namespace xiui::ui
         return std::nullopt;
     }
 
+    inline auto StatusTooltipTop(const rect& bounds, const rect& viewport, const float height, const bool preferAbove) -> float
+    {
+        const float highest = viewport.y + 8, lowest = viewport.y + viewport.height - height - 8;
+        const float above = bounds.y - height - 8, below = bounds.y + bounds.height + 8;
+        const bool useAbove = preferAbove ? above >= highest : below > lowest;
+        return std::clamp(useAbove ? above : below, highest, std::max(highest, lowest));
+    }
+
     inline auto DrawStatusTooltip(const status_tooltip& tooltip, IResourceManager* resources,
-        const module_text_profile& profile, const module_render_context& context) -> void
+        const module_text_profile& profile, const module_render_context& context, const bool preferAbove = false) -> void
     {
         const auto id = tooltip.status.id;
         const auto* nativeName = resources != nullptr ? resources->GetString("buffs.names", id) : nullptr;
@@ -327,11 +340,8 @@ namespace xiui::ui
             height += line.height;
         }
         width = std::min(width, std::max(80.0f, textWidth + 26));
-        // Below the icon so the rest of its row stays readable; above when there is no room.
         const auto left = std::clamp(tooltip.bounds.x, viewport.x + 8, std::max(viewport.x + 8, viewport.x + viewport.width - width - 8));
-        const float lowest = viewport.y + viewport.height - height - 8;
-        const float below = tooltip.bounds.y + tooltip.bounds.height + 8;
-        const auto top = std::clamp(below <= lowest ? below : tooltip.bounds.y - height - 8, viewport.y + 8, std::max(viewport.y + 8, lowest));
+        const auto top = StatusTooltipTop(tooltip.bounds, viewport, height, preferAbove);
         const auto content = context.DrawTooltip({left, top, width, height});
         float y = content.y;
         for (const auto& line : lines)

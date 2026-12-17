@@ -528,6 +528,7 @@ namespace xiui
     }
 
     auto target_mob_info_module::Id(void) const -> const char* { return target_mob_info::GroupId(this->group_); }
+    auto target_mob_info_module::StyleOwner(void) const -> const hud_module& { return this->parent_; }
     auto target_mob_info_module::DisplayName(void) const -> const char*
     {
         static constexpr const char* names[]{"Mob Job", "Mob Behavior", "Mob Links", "Mob Detection", "Mob Weaknesses", "Mob Resistances", "Mob Element Ranks", "Mob Status Ranks", "Mob Immunities", "Mob Traits", "Mob Server ID", "Mob Spawn Interval"};

@@ -1,5 +1,13 @@
 # Settings organization
 
+## Mixing XI and XIV 1.0 styles
+
+**Global → Appearance → Theme** supplies the default. Individual defaults for windows, controls, bars, HUD text, player, party, alliances, target, casting and chat can follow it or use the other style. Within a HUD module, **Module style** selects XI or XIV 1.0 for that module alone. **Theme default** returns it to the global settings. Minimap uses its existing style selector.
+
+**Bar style** can follow the default artwork or use Modern, XI or XIV 1.0 for an individual gauge. Choosing a style preserves positioning, explicit fonts and per-bar choices. Applying a full HUD preset can replace saved settings.
+
+**Solid black background** replaces a window's backing texture and retains the selected frame. Enable the window's container or background first if it is optional. Set opacity to 100% for opaque black or lower it to see the world through the window. Each window keeps its own choice, including individual chat panes, pet types, notification groups and action bars. Linked windows follow the same rules as their other appearance settings. On the minimap this changes only the backing behind the map.
+
 The general settings category is labeled **Global**. [Basic settings and HUD scale](hud-scaling.md) documents the two settings modes, whole-HUD presets and shared scale controls.
 
 Use the [generated settings inventory](settings-inventory.md) for current pages and controls. The module registry and option metadata own the actual category/view/topic combinations; avoid copying their counts into hand-maintained guidance.
