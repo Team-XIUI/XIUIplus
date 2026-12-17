@@ -24,12 +24,12 @@ namespace xiui
         auto ResetDefaults(const ui::theme& theme) -> void override;
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return black_option + 1; }
+        auto ContentOptionCount(void) const -> size_t override { return dialogue_y_option + 1; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
         auto OnContentOptionChanged(size_t) -> void override;
-        auto ShouldRender(const hud_snapshot& snapshot) const -> bool override { return this->state_.enabled && snapshot.camera_valid && (!this->bubbles_.empty() || !this->outgoing_.empty()); }
+        auto ShouldRender(const hud_snapshot& snapshot) const -> bool override { return this->state_.enabled && (snapshot.camera_valid || this->pin_dialogue_) && (!this->bubbles_.empty() || !this->outgoing_.empty()); }
         auto Render(const hud_snapshot& snapshot, const module_render_context& context) -> void override;
         auto Receive(IAshitaCore* core, const chat_line& line) -> void;
         auto Update(IAshitaCore* core, bool dialogueActive, uint64_t now) -> void;
@@ -50,10 +50,10 @@ namespace xiui
             bubble_channel channel{};
             std::vector<chat_span> spans;
             std::vector<bubble_row> rows;
-            float cache_width{}, cache_scale{}, cache_spacing{};
+            float cache_width{}, cache_scale{}, cache_spacing{}, cache_hud_scale{};
             int cache_font{-1};
             float x{}, y{};
-            bool prompt{}, retiring{};
+            bool prompt{}, retiring{}, own{}, pinned{};
             float exit_opacity{1}, exit_offset{};
         };
         struct bubble_motion { float opacity{}, offset_y{}; };
@@ -63,7 +63,8 @@ namespace xiui
         module_text_profile text_{};
         std::array<bool, static_cast<size_t>(bubble_channel::count)> channels_{true, true, true, true, true, true, true};
         float range_{30}, duration_{8}, width_{360}, offset_y_{28}, opacity_{}, padding_{10};
-        bool chat_colors_{true}, dialogue_active_{};
+        bool chat_colors_{true}, dialogue_active_{}, hide_own_{}, pin_dialogue_{};
+        float dialogue_x_{50}, dialogue_y_{15};
         uint16_t zone_{};
         uint32_t npc_id_{}, npc_index_{};
         uint64_t last_sequence_{};
@@ -73,9 +74,11 @@ namespace xiui
         const chat_color_overrides* colors_{};
         auto FindSpeaker(IAshitaCore* core, std::string_view name, bool npc) const -> uint32_t;
         auto SpeakerAvailable(const ashita::entity_view& entities, uint32_t player, uint32_t index, uint32_t id) const -> bool;
-        auto Add(const chat_line& line, bubble_message message, uint32_t index, uint32_t id, uint64_t now) -> void;
+        auto Add(const chat_line& line, bubble_message message, uint32_t index, uint32_t id, uint64_t now, bool own = false) -> void;
         auto RebuildRows(bubble& value, const ui::design_system& design, float width) const -> void;
         static constexpr size_t black_option = text_start + text_profile_option_count;
+        static constexpr size_t hide_own_option = black_option + 1, pin_option = black_option + 2;
+        static constexpr size_t dialogue_x_option = black_option + 3, dialogue_y_option = black_option + 4;
         bool solid_black_{};
     };
 }

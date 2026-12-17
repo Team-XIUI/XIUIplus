@@ -74,15 +74,21 @@ namespace xiui
         else focus.move_desired.y += Direction(value) * step;
         module.State().bounds = focus.move_desired;
         this->ResolveHudTransforms(focus.viewport);
-        ClampMovementPosition(module.State().bounds, this->MovementBounds(module), focus.viewport);
+        if (&module.StyleOwner() == &this->actionbars_)
+        {
+            const auto origin = this->MovementBounds(module);
+            module.State().bounds.x = origin.x;
+            module.State().bounds.y = origin.y;
+        }
+        else ClampMovementPosition(module.State().bounds, this->MovementBounds(module), focus.viewport);
         focus.move_desired = module.State().bounds;
         this->layout_snap_ = {};
         if (!focus.fine)
         {
             this->layout_snap_targets_.clear();
-            for (const auto* other : modules)
-                if (other != &module) this->layout_snap_targets_.push_back(this->MovementBounds(*other));
-            const auto visual = this->MovementBounds(module);
+            for (auto* other : modules)
+                if (&this->MovementAnchor(*other) != &module) this->layout_snap_targets_.push_back(this->MovementBounds(*other));
+            const auto visual = this->MovementArea(module);
             this->layout_snap_ = ui::SnapLayoutBounds(visual, this->layout_snap_targets_,
                 {0, 0, static_cast<float>(focus.viewport.Width), static_cast<float>(focus.viewport.Height)}, grid);
             auto& bounds = module.State().bounds;

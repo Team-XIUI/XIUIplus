@@ -71,7 +71,7 @@ namespace xiui
         const bool crossbar = this->selected_.surface == action_surface::crossbar;
         const float top = crossbar ? 150.0f : 116.0f;
         return static_cast<size_t>(std::clamp(static_cast<int>((this->DialogBounds().height - top - 60) / 32), 1,
-            static_cast<int>(crossbar ? action_crossbar_slots : action_bar_slots)));
+            static_cast<int>(crossbar ? action_crossbar_slots : actionbar_presentation::binding_count)));
     }
 
     auto actionbars_module::KeybindControls(const ui::rect& bounds) const -> std::vector<control>
@@ -94,15 +94,18 @@ namespace xiui
         else
             controls.push_back({8001, {left, bounds.y + 80, right - left, 24}, "Choose a slot, then press a key combination. Escape cancels.", {}, control_kind::label, false});
 
-        const size_t count = crossbar ? action_crossbar_slots : action_bar_slots;
+        const size_t count = crossbar ? action_crossbar_slots : actionbar_presentation::binding_count;
         const auto scroll = std::min(this->palette_scroll_, count - this->KeybindRows());
         for (size_t row = 0; row < this->KeybindRows(); ++row)
         {
             const size_t slot = scroll + row;
             const float y = bounds.y + (crossbar ? 150 : 116) + static_cast<float>(row) * 32;
             const float bindingX = right - 232;
-            std::string label = crossbar ? std::string{i18n::Text(slot_names[slot])} : i18n::Format("Slot %zu", slot + 1);
-            if (this->store_ != nullptr)
+            const bool palette = !crossbar && slot >= action_bar_slots;
+            std::string label = crossbar ? std::string{i18n::Text(slot_names[slot])}
+                : palette ? std::string{i18n::Text(slot == actionbar_presentation::previous_palette ? "Previous palette" : "Next palette")}
+                : i18n::Format("Slot %zu", slot + 1);
+            if (this->store_ != nullptr && !palette)
             {
                 const auto& action = this->ResolveSlot({this->selected_.surface, this->selected_.bar, slot});
                 const auto name = !action.label.empty() ? action.label : !action.name.empty() ? action.name : action.Empty() ? i18n::Text("Empty") : i18n::Text(ActionKindName(action.kind));
@@ -113,8 +116,7 @@ namespace xiui
                 controls.push_back({slot_mapping_first + static_cast<int>(slot), {bindingX, y, 160, 28}, this->KeybindMappingLabel(slot), {}, control_kind::dropdown});
             else
             {
-                const address address{action_surface::hotbar, this->selected_.bar, slot};
-                const auto caption = this->binding_capture_ && this->selected_.slot == slot ? "Press a key..." : BindingLabel(this->Binding(address));
+                const auto caption = this->binding_capture_ && this->binding_row_ == slot ? "Press a key..." : BindingLabel(this->bars_[this->selected_.bar].keys[slot]);
                 controls.push_back({keybind_key_first + static_cast<int>(slot), {bindingX, y, 160, 28}, caption, {}, control_kind::button});
             }
             const bool bound = crossbar ? this->Mapping().slots[slot] != -1 : this->bars_[this->selected_.bar].keys[slot].key != 0;
@@ -127,14 +129,15 @@ namespace xiui
     auto actionbars_module::ActivateKeybindControl(const int id, const int) -> bool
     {
         if (this->dialog_ != dialog::keybinds) return false;
-        if (id >= keybind_key_first && id < keybind_key_first + static_cast<int>(action_bar_slots) && this->selected_.surface == action_surface::hotbar)
+        if (id >= keybind_key_first && id < keybind_key_first + static_cast<int>(actionbar_presentation::binding_count) && this->selected_.surface == action_surface::hotbar)
         {
-            this->selected_.slot = static_cast<size_t>(id - keybind_key_first);
+            this->binding_row_ = static_cast<size_t>(id - keybind_key_first);
+            if (this->binding_row_ < action_bar_slots) this->selected_.slot = this->binding_row_;
             this->binding_capture_ = true;
             this->Notice("Press a key combination. Escape cancels.");
             return true;
         }
-        const size_t count = this->selected_.surface == action_surface::crossbar ? action_crossbar_slots : action_bar_slots;
+        const size_t count = this->selected_.surface == action_surface::crossbar ? action_crossbar_slots : actionbar_presentation::binding_count;
         if (id < keybind_clear_first || id >= keybind_clear_first + static_cast<int>(count)) return false;
         const auto slot = static_cast<size_t>(id - keybind_clear_first);
         this->binding_capture_ = false;
@@ -154,7 +157,7 @@ namespace xiui
         if (this->dialog_ != dialog::keybinds || dy == 0) return false;
         const bool crossbar = this->selected_.surface == action_surface::crossbar;
         const int first = crossbar ? slot_mapping_first : keybind_key_first;
-        const int count = static_cast<int>(crossbar ? action_crossbar_slots : action_bar_slots);
+        const int count = static_cast<int>(crossbar ? action_crossbar_slots : actionbar_presentation::binding_count);
         const bool clear = this->focused_control_ >= keybind_clear_first && this->focused_control_ < keybind_clear_first + count;
         const int slot = this->focused_control_ - (clear ? keybind_clear_first : first);
         if (slot < 0 || slot >= count || slot + dy < 0 || slot + dy >= count) return false;

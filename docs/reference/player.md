@@ -1,5 +1,7 @@
 # Player Bar
 
+**Layout** has **Stack resources**, **Resource gap** and separate HP, MP and TP widths. Each percentage uses its share of the horizontal row or the full width when stacked. Auto-hidden MP takes no space. Attack Timing and Recovery each have their own width and X/Y offsets in addition to the shared timer offsets. Mini timers follow their respective tracks.
+
 Owns local HP/MP/TP presentation, identity text, state colors and optional attack/rest timing, MP-cost and healing overlays.
 
 **Start in:** [player_module.cpp](../../src/runtime/modules/player/player_module.cpp), [combat_timing_source.cpp](../../src/runtime/combat/combat_timing_source.cpp), [mp_cost_preview.hpp](../../src/runtime/modules/castcost/mp_cost_preview.hpp).

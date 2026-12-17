@@ -115,14 +115,46 @@ namespace xiui
         return party != nullptr ? party->PlacementBounds(this->ConfigPreview(module)) : module.State().EditBounds();
     }
 
+    auto hud_runtime::MovementAnchor(hud_module& module) -> hud_module&
+    {
+        if (&module.StyleOwner() == &this->actionbars_)
+        {
+            for (size_t i = 1; i < action_bar_count; ++i)
+            {
+                if (&module != &this->actionbar_children_[i - 1]) continue;
+                const auto anchor = this->actionbars_.StackAnchor(i);
+                if (anchor == 0) return this->actionbars_;
+                return this->actionbar_children_[anchor - 1];
+            }
+        }
+        return module;
+    }
+
+    auto hud_runtime::MovementArea(const hud_module& anchor) const -> rect
+    {
+        auto area = this->MovementBounds(anchor);
+        if (&anchor.StyleOwner() != &this->actionbars_) return area;
+        for (size_t i = 1; i < action_bar_count; ++i)
+        {
+            const auto index = this->actionbars_.StackAnchor(i);
+            if (index == i || &anchor.State() != &this->actionbars_.BarState(index)) continue;
+            const auto bar = this->MovementBounds(this->actionbar_children_[i - 1]);
+            const float top = std::min(area.y, bar.y);
+            area.height += area.y - top;
+            area.y = top;
+            area.width = std::max(area.width, bar.width);
+        }
+        return area;
+    }
+
     auto hud_runtime::SnapModuleLayout(const D3DVIEWPORT8& viewport) -> void
     {
         this->ResolveHudTransforms(viewport);
         this->layout_snap_targets_.clear();
-        for (const auto* module : this->modules_.All())
-            if (module != this->interaction_module_ && module->HasEditableBounds() && this->ModuleDisplayed(*module))
+        for (auto* module : this->modules_.All())
+            if (&this->MovementAnchor(*module) != this->interaction_module_ && module->HasEditableBounds() && this->ModuleDisplayed(*module))
                 this->layout_snap_targets_.push_back(this->MovementBounds(*module));
-        const auto moving = this->MovementBounds(*this->interaction_module_);
+        const auto moving = this->MovementArea(*this->interaction_module_);
         this->layout_snap_ = ui::SnapLayoutBounds(moving, this->layout_snap_targets_,
             {0, 0, static_cast<float>(viewport.Width), static_cast<float>(viewport.Height)}, this->general_.Grid());
         auto& bounds = this->interaction_module_->State().bounds;
@@ -200,20 +232,26 @@ namespace xiui
         this->interaction_ = interaction::module_toolbar;
         bool changed{};
         if (Contains(toolbar->Button(0), static_cast<float>(this->mouse_x_), static_cast<float>(this->mouse_y_)))
-            changed = this->CenterModuleLayout(*this->MovementSelectionModule(), 0, viewport);
+            changed = this->CenterModuleLayout(this->MovementAnchor(*this->MovementSelectionModule()), 0, viewport);
         if (Contains(toolbar->Button(1), static_cast<float>(this->mouse_x_), static_cast<float>(this->mouse_y_)))
-            changed = this->CenterModuleLayout(*this->MovementSelectionModule(), 1, viewport) || changed;
+            changed = this->CenterModuleLayout(this->MovementAnchor(*this->MovementSelectionModule()), 1, viewport) || changed;
         if (Contains(toolbar->Button(2), static_cast<float>(this->mouse_x_), static_cast<float>(this->mouse_y_))) this->BeginScale(*this->MovementSelectionModule(), true);
         if (changed)
-            this->CommitModulePosition(*this->MovementSelectionModule());
+            this->CommitModulePosition(this->MovementAnchor(*this->MovementSelectionModule()));
         return true;
     }
 
     auto hud_runtime::CenterModuleLayout(hud_module& module, const size_t axis, const D3DVIEWPORT8& viewport) -> bool
     {
         if (axis > 1 || !module.State().enabled || !module.HasEditableBounds() || !module.CanMove() || !this->ModuleDisplayed(module) || !module.PositionBoundsReady()) return false;
-        const auto visual = this->MovementBounds(module);
+        const auto visual = this->MovementArea(module);
         auto& bounds = module.State().bounds;
+        if (&module.StyleOwner() == &this->actionbars_)
+        {
+            const auto origin = module.State().transform.Map(bounds);
+            bounds.x = origin.x;
+            bounds.y = origin.y;
+        }
         if (axis == 0) bounds.x += std::round((viewport.Width - visual.width) * 0.5f) - visual.x;
         else bounds.y += std::round((viewport.Height - visual.height) * 0.5f) - visual.y;
         this->ResolveHudTransforms(viewport);

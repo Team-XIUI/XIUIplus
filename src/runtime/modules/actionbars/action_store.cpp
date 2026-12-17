@@ -356,9 +356,26 @@ namespace xiui
         const auto size = static_cast<ptrdiff_t>(available.size()); at = ((at + delta) % size + size) % size;
         return this->Select(surface, available[at]->id, bar);
     }
+    auto action_store::CrossbarSlotShared(const size_t bank, const size_t slot) const -> bool
+    {
+        return bank < action_crossbar_banks && slot < action_crossbar_slots && this->shared_crossbar_.contains(bank * action_crossbar_slots + slot);
+    }
+    auto action_store::SetCrossbarSlotShared(const size_t bank, const size_t slot, const bool shared) -> bool
+    {
+        if (bank >= action_crossbar_banks || slot >= action_crossbar_slots) return false;
+        if (shared == this->CrossbarSlotShared(bank, slot)) return true;
+        const auto key = bank * action_crossbar_slots + slot;
+        // Keep palette and pet assignments intact beneath the shared copy.
+        if (shared) this->shared_crossbar_.emplace(key, this->Resolve(action_surface::crossbar, bank, slot));
+        else this->shared_crossbar_.erase(key);
+        this->Touch();
+        return true;
+    }
     auto action_store::Resolve(action_surface surface, size_t bar, size_t slot) const -> const action_slot&
     {
         static const action_slot empty{};
+        if (surface == action_surface::crossbar && this->CrossbarSlotShared(bar, slot))
+            return this->shared_crossbar_.at(bar * action_crossbar_slots + slot);
         const auto* palette = this->ActivePalette(surface, bar); if (palette == nullptr) return empty;
         const auto* layout = &palette->actions;
         if (this->PetAware(surface, bar) && !this->context_.pet.empty())
@@ -369,6 +386,12 @@ namespace xiui
     auto action_store::Assign(action_surface surface, size_t bar, size_t slot, action_slot action, bool petOverride) -> bool
     {
         if (!ValidateAction(action).empty()) return false;
+        if (surface == action_surface::crossbar && this->CrossbarSlotShared(bar, slot))
+        {
+            auto& destination = this->shared_crossbar_.at(bar * action_crossbar_slots + slot);
+            if (destination != action) { destination = std::move(action); this->Touch(); }
+            return true;
+        }
         const auto* selected = this->ActivePalette(surface, bar); if (selected == nullptr) return false;
         auto& palette = const_cast<action_palette&>(*selected);
         auto* layout = &palette.actions;
@@ -389,8 +412,10 @@ namespace xiui
     }
     auto action_store::Swap(action_surface source, size_t sourceBar, size_t sourceSlot, action_surface destination, size_t destinationBar, size_t destinationSlot) -> bool
     {
-        if ((source == action_surface::hotbar ? sourceBar >= 10 || sourceSlot >= 12 : sourceBar >= 6 || sourceSlot >= 8) ||
-            (destination == action_surface::hotbar ? destinationBar >= 10 || destinationSlot >= 12 : destinationBar >= 6 || destinationSlot >= 8)) return false;
+        const auto valid = [](action_surface surface, size_t bar, size_t slot) {
+            return surface == action_surface::hotbar ? bar < action_bar_count && slot < action_bar_slots : bar < action_crossbar_banks && slot < action_crossbar_slots;
+        };
+        if (!valid(source, sourceBar, sourceSlot) || !valid(destination, destinationBar, destinationSlot)) return false;
         const auto left = this->Resolve(source, sourceBar, sourceSlot), right = this->Resolve(destination, destinationBar, destinationSlot);
         const bool sourcePet = this->PetAware(source, sourceBar) && !this->context_.pet.empty();
         const bool destinationPet = this->PetAware(destination, destinationBar) && !this->context_.pet.empty();
@@ -449,8 +474,9 @@ namespace xiui
     {
         const auto* macro = this->Macro(id); if (macro == nullptr) return false;
         // Keep assigned actions usable when removing their library entry.
+        const auto slot = [&](action_slot& action) { if (action.macro_id == id) { action = this->ExpandMacro(action); action.macro_id.clear(); } };
+        for (auto& entry : this->shared_crossbar_) slot(entry.second);
         const auto detach = [&](action_layout& layout) {
-            const auto slot = [&](action_slot& action) { if (action.macro_id == id) { action = this->ExpandMacro(action); action.macro_id.clear(); } };
             for (auto& bar : layout.hotbar) for (auto& action : bar) slot(action);
             for (auto& bank : layout.crossbar) for (auto& action : bank) slot(action);
         };
@@ -471,6 +497,14 @@ namespace xiui
         constexpr const char* section = "actionbars.data";
         settings.WriteInt(section, "version", 1); settings.WriteString(section, "sequence", std::to_string(this->sequence_));
         settings.WriteInt(section, "palette_count", static_cast<int>(this->palettes_.size()));
+        settings.WriteInt(section, "shared_crossbar_count", static_cast<int>(this->shared_crossbar_.size()));
+        size_t sharedIndex{};
+        for (const auto& [position, action] : this->shared_crossbar_)
+        {
+            const auto prefix = "actionbars.shared." + std::to_string(sharedIndex++);
+            settings.WriteInt(prefix.c_str(), "position", static_cast<int>(position));
+            WriteAction(settings, prefix, action);
+        }
         for (size_t bar = 0; bar < 10; ++bar)
         { settings.WriteInt(section, ("scope.h" + std::to_string(bar)).c_str(), static_cast<int>(this->hotbar_scope_[bar])); settings.WriteBool(section, ("pet.h" + std::to_string(bar)).c_str(), this->hotbar_pet_[bar]); }
         for (size_t bank = 0; bank < action_crossbar_banks; ++bank)
@@ -511,6 +545,15 @@ namespace xiui
         constexpr const char* section = "actionbars.data";
         if (settings.ReadInt(section, "version", 0) != 1) { this->SetContext(context); this->changed_ = false; return; }
         this->palettes_.clear(); this->selections_.clear(); this->macros_.clear();
+        constexpr int positions = static_cast<int>(action_crossbar_banks * action_crossbar_slots);
+        const int sharedCount = std::clamp(settings.ReadInt(section, "shared_crossbar_count", 0), 0, positions);
+        for (int i = 0; i < sharedCount; ++i)
+        {
+            const auto prefix = "actionbars.shared." + std::to_string(i);
+            const auto position = settings.ReadInt(prefix.c_str(), "position", -1);
+            if (position >= 0 && position < positions)
+                this->shared_crossbar_[static_cast<size_t>(position)] = ReadAction(settings, prefix);
+        }
         const auto sequence = settings.ReadString(section, "sequence", "1");
         std::from_chars(sequence.data(), sequence.data() + sequence.size(), this->sequence_); this->sequence_ = std::max<uint64_t>(1, this->sequence_);
         const auto macroCount = std::clamp(settings.ReadInt(section, "macro_count", 0), 0, 1024);

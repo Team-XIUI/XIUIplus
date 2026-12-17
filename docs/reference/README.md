@@ -4,6 +4,8 @@ One guide per feature, plus guides for the systems they share. Each feature guid
 
 Rules that apply to every module are in [foundations](../foundations.md).
 
+[Setup and troubleshooting FAQ](faq.md) covers missing windows, controls, profiles and reporting a crash.
+
 ## Features
 
 **Combat and party**

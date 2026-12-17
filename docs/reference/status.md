@@ -115,7 +115,7 @@ Focused check: `xiui_config_input_smoke --status-snapshots-only`.
 
 **Your character:** `IPlayer::GetStatusIcons()` and `GetStatusTimers()` provide paired IDs and real expiration timestamps. XIUI+ converts their 60Hz timestamps with the validated client clock already used by EXP. Missing, hidden, expired or unavailable timestamps produce no invented countdown. Repeated effects retain their own paired deadlines.
 
-**Other party members:** the native party status snapshot provides up to 32 effect IDs per member, including high bits and member identity. It supplies no expiration timestamps. Alliance members do not gain a fabricated status list or timers.
+**Other party members:** the native party status snapshot provides up to 32 effect IDs per member, including high bits and member identity. It supplies no expiration timestamps. Party and Target retain estimates for observed Protect and Shell casts only while the corresponding party icons are present. Alliance members do not gain a fabricated status list or timers.
 
 **Mobs and other entities:** the SDK exposes no complete arbitrary-entity buff/debuff list or remaining-duration container. XIUI+ uses confirmed combat observations and its imported duration catalog, clearing them on matching removal, death, lifecycle reset or estimated expiry. Joining a fight late or missing an observation can leave this list incomplete. Resource icons and descriptions do not prove an effect is active; an estimated deadline is not a server-provided expiry.
 

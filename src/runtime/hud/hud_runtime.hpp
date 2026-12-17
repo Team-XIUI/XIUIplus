@@ -501,7 +501,8 @@ namespace xiui
         auto ReleaseControllerFocus(bool preserveExpandedHistory = false) -> void;
         auto UpdateControllerFocus(void) -> void;
         auto BeginControllerFocus(controller_surface surface, bool playSound = true) -> bool;
-        auto ControllerSurfaces(void) const -> std::vector<controller_surface>;
+        auto ControllerSurfaces(bool keyboard = false) const -> std::vector<controller_surface>;
+        auto ControllerNavigationDisabled(void) const -> bool;
         auto ControllerSurfaceName(controller_surface surface) const -> const char*;
         auto ControllerCommand(std::string_view command) -> bool;
         auto DrawControllerOverlay(const D3DVIEWPORT8& viewport, const module_render_context& context) -> void;
@@ -666,6 +667,8 @@ namespace xiui
         auto BeginPanelInteraction(const D3DVIEWPORT8& viewport) -> void;
         auto UpdateInteraction(const D3DVIEWPORT8& viewport) -> void;
         auto MovementBounds(const hud_module& module) const -> rect;
+        auto MovementAnchor(hud_module& module) -> hud_module&;
+        auto MovementArea(const hud_module& anchor) const -> rect;
         auto SnapModuleLayout(const D3DVIEWPORT8& viewport) -> void;
         auto DrawLayoutBackground(const rect& viewport) -> void;
         auto MovementSelectionModule(void) const -> hud_module*;

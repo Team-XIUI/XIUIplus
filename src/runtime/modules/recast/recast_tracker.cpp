@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <charconv>
 #include <cstdio>
 
 namespace xiui
@@ -14,6 +15,42 @@ namespace xiui
 
     auto recast_entry::Visible(const uint64_t now, const float readySeconds) const -> bool
     { return !this->ready || (readySeconds > 0 && now < this->ready_at + static_cast<uint64_t>(readySeconds * 1000)); }
+
+    auto named_timers::Command(std::string_view args, const uint64_t now) -> bool
+    {
+        while (!args.empty() && args.front() == ' ') args.remove_prefix(1);
+        while (!args.empty() && args.back() == ' ') args.remove_suffix(1);
+        if (args == "clear") { this->entries_.clear(); return true; }
+        const auto at = args.find(' ');
+        if (at == std::string_view::npos) return false;
+        const auto action = args.substr(0, at);
+        auto name = args.substr(at + 1);
+        while (!name.empty() && name.front() == ' ') name.remove_prefix(1);
+        if (name.empty() || name.size() > 96 || std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32; })) return false;
+
+        std::erase_if(this->entries_, [now](const auto& entry) { return entry.expires <= now; });
+        auto it = std::find_if(this->entries_.begin(), this->entries_.end(), [&](const auto& entry) { return entry.name == name; });
+        if (action == "stop")
+        {
+            if (it != this->entries_.end()) this->entries_.erase(it);
+            return true;
+        }
+        unsigned seconds{};
+        const auto end = action.data() + action.size();
+        const auto parsed = std::from_chars(action.data(), end, seconds);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || !seconds || seconds > 86400) return false;
+        if (it == this->entries_.end())
+        {
+            if (this->entries_.size() >= 32) return false;
+            this->entries_.emplace_back();
+            it = this->entries_.end() - 1;
+            it->kind = recast_kind::timer; it->name = name;
+        }
+        it->duration = static_cast<float>(seconds);
+        it->started = now;
+        it->expires = now + seconds * 1000ULL;
+        return true;
+    }
 
     auto recast_tracker::Observe(const recast_sample& sample, const uint64_t now) -> void
     {

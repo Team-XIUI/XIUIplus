@@ -3,11 +3,12 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace xiui
 {
-    enum class recast_kind : uint8_t { ability, spell };
+    enum class recast_kind : uint8_t { ability, spell, timer };
 
     struct recast_sample
     {
@@ -29,6 +30,16 @@ namespace xiui
         auto Remaining(uint64_t now) const -> float;
         auto Progress(uint64_t now) const -> float;
         auto Visible(uint64_t now, float readySeconds) const -> bool;
+    };
+
+    class named_timers
+    {
+    public:
+        auto Command(std::string_view args, uint64_t now) -> bool;
+        auto Entries(void) const -> std::span<const recast_entry> { return this->entries_; }
+
+    private:
+        std::vector<recast_entry> entries_{};
     };
 
     class recast_tracker

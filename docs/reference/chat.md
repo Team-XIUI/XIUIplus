@@ -62,7 +62,9 @@ The normal Window 2 frame and its input/edit controls follow the same native win
 
 Bubbles have no edit-mode placeholder, frame, corner handle or movement-picker entry. Configure their appearance and scale through Chat → Bubbles; live overhead messages retain normal rendering and scaling.
 
-Bubble anchors use the same validated native model render position as target rings, then apply the existing head-height offset. Movement coordinates can lead the visible mesh; unavailable or replaced actors draw no bubble instead of using a predicted anchor.
+In **Chat → Bubbles → General**, **Hide my bubbles** hides only the local player's overhead speech. **Pin NPC dialogue** uses one fixed box for all NPC dialogue, including speakers outside the camera and lines without a visible actor. Turn on **NPC dialogue** under Channels first. Adjust **Dialogue X** and **Dialogue Y** as percentages of the screen. The box uses the bubble width and appearance controls. A background opacity above zero shows the frame. Choices remain with the game.
+
+Overhead bubble anchors use the same validated native model render position as target rings, then apply the existing head-height offset. Movement coordinates can lead the visible mesh; unavailable or replaced actors draw no bubble instead of using a predicted anchor.
 
 Bubble placement accounts for the final display scale. The current NPC dialogue stays inside the viewport near an edge and moves to the top center if the camera turns away from a valid speaker. Detached dialogue hides the pointer tail. Ordinary off-screen speech remains hidden.
 
@@ -77,6 +79,10 @@ Manual height changes override the reactive maximum line count while retaining c
 Window 2 can match Window 1's size, appearance and timing through General. Filters, tabs, visibility and position stay independent; inherited controls and resizing are disabled. Preserve Window 2's own settings on save so unlinking restores them. Focused regression: `xiui_chat_smoke --match-window-only`.
 
 ## Chat window behavior
+
+In **Messages**, choose one game window, both together, or a message category. **Extra tab 1** and **Extra tab 2** add filtered tabs alongside the optional Window 1 and Window 2 tabs. Party, Linkshell, Tell, Chat, Combat and System include matching messages received in either game window. Duplicate tabs appear once. Each keeps its own scroll position. Native filters still determine what arrives. Expanded history keeps its own tabs.
+
+Under **Colors**, enable **Separate sender color** to choose the name color for chat. Messages keep their channel or inline colors. Window 2 can use its own color or match Window 1. The focused test is `xiui_chat_smoke --feedback-only`.
 
 Under **Appearance → Window**, turn on **Background** and **Solid black background** to replace the window texture with black in normal and expanded chat. **Opacity** at 100% gives opaque black even with the XIV 1.0 window style. **Frame** still controls the border. Window 2 inherits these choices and **Module style** while **Match Window 1 settings** is on.
 
@@ -144,7 +150,7 @@ Open **Chat → Native Filters** or **Chat 2 → Native Filters**. Each page sta
 
 **Chat Filters** exposes all 55 entries from the installed client's menu, using its labels and supported choices. **Show** means the native filter is Off; **Hide** means it is On. Channels that support **Hold** retain that native behavior. Tell offers native notification and Hold separately or together. System levels are cumulative, matching the game: hiding a higher level also hides lower levels.
 
-**Log: Window 1 / Window 2** exposes each window's 28 routing categories: chat channels, emotes, NPC messages, self/other recovery and damage, effects, and system messages. Enabled means that type appears in the selected native window. XIUI+'s **Messages** source then follows Window 1, Window 2 or their union.
+**Log: Window 1 / Window 2** exposes each window's 28 routing categories: chat channels, emotes, NPC messages, self/other recovery and damage, effects, and system messages. Enabled means that type appears in the selected native window. XIUI+'s **Messages** source then selects a window, their union or a category within that union.
 
 For missing emotes, set **Chat Filters → Emotes → Show**, then enable **Log: Window 1 → Emotes** (or Window 2 for that destination). Expanded XIUI+ history also has an **Emotes** tab for incoming and outgoing emote text. A motion-only emote has no text to display.
 
@@ -161,3 +167,7 @@ Implementation: [native filter controls](../../src/runtime/chat/native_chat_filt
 [Shared HUD scaling](hud-scaling.md) keeps element coordinates separate from screen input/overlay anchors. Chat reuses its top-right resize handle in edit mode; width and height change the viewport and reflow lines without changing the font. The toolbar/controller Resize action uses the same cancelable gesture. There is no second corner handle. Whole-chat scale remains uniform. Legacy unequal X/Y scales convert to viewport dimensions on load so text returns to normal proportions; preserve independent scale values when changing layouts or inheritance.
 
 [Shared foundations](../foundations.md) · [Check commands](../../tests/README.md)
+
+## Item completion
+
+With XIUI+ chat enabled, Tab can suggest up to 32 recently selected native inventory items and the current character’s owned key items. Key item ownership refreshes on completion, at most once every ten seconds. The native key item cursor is unavailable.

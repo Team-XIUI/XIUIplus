@@ -22,13 +22,13 @@ namespace xiui
         auto ResetDefaults(const ui::theme& theme) -> void override;
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return 9 + text_profile_option_count; }
+        auto ContentOptionCount(void) const -> size_t override { return 10 + text_profile_option_count; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
         auto OnContentOptionChanged(size_t index) -> void override;
         auto HasEditableBounds(void) const -> bool override { return !this->Independent(); }
-        auto PreviewVisible(void) const -> bool override { return this->state_.enabled && !this->Independent() && (this->time_ || this->day_ || this->weather_ || this->date_); }
+        auto PreviewVisible(void) const -> bool override { return this->state_.enabled && !this->Independent() && (this->time_ || this->day_ || this->weather_ || this->date_ || this->moon_); }
         auto ShouldRender(const hud_snapshot&) const -> bool override { return this->PreviewVisible() && this->data_ != nullptr && (this->data_->time_valid || this->data_->weather_valid); }
         auto Render(const hud_snapshot&, const module_render_context& context) -> void override;
         auto ConfigScaleEditable(void) const -> bool override { return true; }
@@ -50,7 +50,7 @@ namespace xiui
         module_state state_{true, {-1, -1, 160, 34}, 120, 16};
         const world_state* data_{};
         std::array<module_text_profile, 3> text_{};
-        bool time_{true}, day_{true}, weather_{true}, date_{};
+        bool time_{true}, day_{true}, weather_{true}, date_{}, moon_{};
         int selected_text_{}, layout_{}, selected_part_{};
         std::array<module_state, 4> parts_{{
             {true, {-1, -1, 60, 16}, 16, 14}, {true, {-1, -1, 100, 16}, 16, 14},

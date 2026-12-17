@@ -119,9 +119,24 @@ namespace xiui
             const auto help = runtime.general_.Option(runtime.general_.FocusStart() + 14);
             if (!Check(help.toggle && runtime.general_.ShowStatusHelp(), "status hints default to visible")) return false;
             *help.toggle = false;
+            const auto chat = runtime.general_.Option(runtime.general_.FocusStart() + 15);
+            const auto settings = runtime.general_.Option(runtime.general_.FocusStart() + 16);
+            if (!Check(chat.toggle && settings.toggle && *chat.toggle && *settings.toggle, "chat and settings navigation default on")) return false;
+            *chat.toggle = *settings.toggle = false;
+            if (!Check(runtime.ControllerCapture() == controller_capture_mode::none &&
+                (runtime.ControllerInputState() & (controller_capture_mask | ControllerEntryBit(action::focus) | ControllerEntryBit(action::cycle_window))) == 0,
+                "opted-out settings release capture and entry actions")) return false;
+            for (const auto backend : {controller_backend::xinput, controller_backend::direct_input})
+                if (!Check(!runtime.HandleController({action::confirm, backend, 0, true, false, false, 100}),
+                    "settings ignore both controller backends after opt-out")) return false;
+            for (const auto surface : runtime.ControllerSurfaces())
+                if (!Check(surface != hud_runtime::controller_surface::chat && surface != hud_runtime::controller_surface::chat2 &&
+                    surface != hud_runtime::controller_surface::config, "opted-out surfaces leave the controller picker")) return false;
             auto focusSettings = settings_store::FromIniText("");
             runtime.general_.Save(focusSettings);
             restored.Load(focusSettings.Preferences(""));
+            *chat.toggle = *settings.toggle = true;
+            if (!Check(!restored.ControllerChatEnabled() && !restored.ControllerSettingsEnabled(), "controller navigation options persist")) return false;
             if (!Check(!restored.ShowStatusHelp() && restored.FocusStyle().thickness == 2.5f && restored.FocusStyle().color == 0x8F80B0FF &&
                 restored.FocusStyle().glow && restored.FocusStyle().shadow && restored.FocusStyle().shadow_y == 1,
                 "focus styling, effects and color alpha survive portable profile settings")) return false;

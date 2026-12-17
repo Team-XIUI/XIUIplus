@@ -42,6 +42,40 @@ namespace xiui
         }
     }
 
+    auto pet_source::ObserveStay(const combat_action& action, const uint64_t now) -> void
+    {
+        const auto& state = this->state_;
+        if (this->rules_ != server_rules::phoenix || action.actor != state.owner || action.category != 6 || !action.target_count) return;
+        auto ability = action.parameter & 0xFFFF;
+        if (ability >= 512 && ability < 1024) ability -= 512;
+        if (ability == 69 || ability == 70 || ability == 71 || ability == 78) this->stay_ = {}; // Fight, Heel, Leave or Reward
+        if (ability != 73 || action.targets[0].message != 100 || action.targets[0].id != state.owner ||
+            (state.kind != pet_kind::charm && state.kind != pet_kind::jug) || !state.pet.id ||
+            !state.pet.hp || state.pet.hp >= 100 || state.bst_level < 15 || state.bst_level > 75) return;
+        // Phoenix useStay sets the interval by BST level. Healing skips its first tick.
+        const uint64_t interval = (10 - (state.bst_level + 19) / 20) * 1000;
+        this->stay_ = {now + 2 * interval, interval, state.pet.hp, state.pet_x, state.pet_y};
+    }
+
+    auto pet_source::UpdateStay(pet_snapshot& sample, const bool same, const uint64_t now) -> void
+    {
+        sample.stay_recovery = 0;
+        auto& stay = this->stay_;
+        if (!stay.next) return;
+        const float x = sample.pet_x - stay.x, y = sample.pet_y - stay.y;
+        if (!same || sample.engaged || sample.bst_level != this->state_.bst_level || sample.pet.hp < this->state_.pet.hp ||
+            !sample.pet.hp || sample.pet.hp >= 100 || !(x * x + y * y < .0625f) || now > stay.next + 2000)
+        { stay = {}; return; }
+        // Never turn an isolated gain into a recurring countdown.
+        if (sample.pet.hp > stay.hp)
+        {
+            if (now + 1500 < stay.next) { stay = {}; return; }
+            stay.hp = sample.pet.hp;
+            stay.next = now + stay.interval;
+        }
+        sample.stay_recovery = stay.next;
+    }
+
     auto pet_source::Publish(pet_snapshot sample, const uint64_t now) -> void
     {
         if ((this->charm_.owner && (sample.owner != this->charm_.owner || sample.zone != this->charm_.zone ||
@@ -53,6 +87,7 @@ namespace xiui
         if (charmed) { sample.kind = pet_kind::charm; sample.mp_known = false; sample.mp_percent = 0; }
         const bool same = sample.owner == this->state_.owner && sample.zone == this->state_.zone && sample.main_job == this->state_.main_job &&
             sample.sub_job == this->state_.sub_job && sample.kind == this->state_.kind && sample.pet.id != 0 && sample.pet.id == this->state_.pet.id && sample.pet.index == this->state_.pet.index;
+        this->UpdateStay(sample, same, now);
         sample.observed_since = same ? this->state_.observed_since : sample.pet.id != 0 ? now : 0;
         sample.estimated_expires = 0;
         if (same) sample.estimated_expires = this->state_.estimated_expires;
@@ -177,6 +212,7 @@ namespace xiui
         if (id != 0x28 || !decoded || !decoded->Action()) return false;
         const auto& action = *decoded->Action();
         if (!owner || action.actor != owner || action.category != 6 || !action.target_count) return false;
+        if (owner == this->state_.owner && zone == this->state_.zone) this->ObserveStay(action, now);
         const auto& target = action.targets[0];
         const auto ability = action.parameter & 0xFFFF;
         // Some addons send Charm without an observable outgoing action. Recover only on confirmed success.
@@ -225,6 +261,13 @@ namespace xiui
         if (sample.pet.id != 0)
         {
             sample.kind = PetKind(sample.main_job, sample.sub_job, entity->GetSpawnFlags(petIndex), sample.pet.name);
+            if (this->rules_ == server_rules::phoenix && (sample.main_job == 9 || sample.sub_job == 9))
+            {
+                sample.bst_level = sample.main_job == 9 ? player->GetMainJobLevel() : player->GetSubJobLevel();
+                sample.pet_x = entity->GetLocalPositionX(petIndex);
+                sample.pet_y = entity->GetLocalPositionY(petIndex);
+                sample.engaged = entity->GetStatus(petIndex) == 1;
+            }
             const auto mp = player->GetPetMPPercent();
             const auto tp = player->GetPetTP();
             sample.mp_known = (sample.kind == pet_kind::avatar || sample.kind == pet_kind::automaton) && mp <= 100;

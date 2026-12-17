@@ -1,5 +1,9 @@
 # Party and Alliance
 
+**Selection X offset** and **Selection Y offset** shift the highlight and arrow independently of the row, hit area and spacing. Party and alliance lists save their own offsets.
+
+When another main-party member or Trust has a confirmed Protect or Shell icon, Party and Target can use a witnessed cast for its estimated deadline. Removal discards the estimate. Unknown starts stay untimed and native deadlines take priority.
+
 Each list has its own **Module style**, **List frame** and **Solid black background** under **Appearance → Window**. For a flat black panel, enable **Solid black background** and set **Opacity** to 100%. **Frameless** removes the border. You can also use **Framed** with the XIV 1.0 list layout. The **XIV 1.0 bar labels** switch controls HP and MP captions separately from the XI layout.
 
 One module family renders Party and both Alliance groups, with resource bars, jobs, casts, status effects and optional world anchors.

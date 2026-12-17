@@ -16,6 +16,30 @@ namespace
         return pair(1, 23) && pair(4, 59) && (text.size() == 7 || (text[6] == ':' && pair(7, 59)));
     }
 
+    auto TrimEmptyEdgeLines(std::vector<xiui::chat_span>& spans) -> void
+    {
+        // Strip line delimiters added around the message. Keep interior paragraphs and indentation.
+        while (!spans.empty())
+        {
+            auto& last = spans.back().text;
+            const auto end = last.find_last_not_of(" \t\n");
+            if (end != std::string::npos)
+            {
+                if (const auto newline = last.find('\n', end + 1); newline != std::string::npos) last.resize(newline);
+                break;
+            }
+            spans.pop_back();
+        }
+        for (auto& span : spans)
+        {
+            const auto text = span.text.find_first_not_of(" \t\n");
+            const auto newline = span.text.rfind('\n', text);
+            if (newline != std::string::npos) span.text.erase(0, newline + 1);
+            if (text != std::string::npos) break;
+        }
+        std::erase_if(spans, [](const auto& span) { return span.text.empty(); });
+    }
+
     auto RemoveAddonTimestamps(std::vector<xiui::chat_span>& spans) -> void
     {
         bool lineStart = true, removeSpace = false;
@@ -140,6 +164,7 @@ namespace xiui
         if (expanded.empty()) return;
         auto spans = ParseChatText(expanded);
         RemoveAddonTimestamps(spans);
+        TrimEmptyEdgeLines(spans);
         EmphasizeChatText(spans, event.mode);
         if (spans.empty()) return;
         if (event.indent) spans.insert(spans.begin(), chat_span{"  ", -1});

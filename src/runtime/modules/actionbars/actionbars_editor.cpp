@@ -131,7 +131,7 @@ namespace xiui
         }
         else if (this->draft_.kind == action_kind::macro || this->draft_.kind == action_kind::command)
         {
-            label({left, layout.commands.y - 24, width - 160, 20}, this->draft_.kind == action_kind::macro ? "Macro Commands" : "Command");
+            label({left, layout.commands.y - 24, width - 160, 20}, this->draft_.kind == action_kind::macro ? "Auto-Translate (Ctrl+Space)" : "Command");
             if (this->draft_.kind == action_kind::macro)
             {
                 const float y = layout.commands.y - 28;

@@ -128,7 +128,7 @@ namespace xiui
         auto ReadRingTargetPosition(std::array<float,3>& position) const -> uint32_t;
         auto DrawWorldOverlay(bool sceneEnd = false) -> void;
         auto IsLoggedIn(void) const -> bool;
-        auto BuildSnapshot(hud_snapshot& snapshot) const -> bool;
+        auto BuildSnapshot(hud_snapshot& snapshot, bool includeFishing) const -> bool;
         auto WriteChat(const char* message) const -> void;
     };
 } // namespace xiui

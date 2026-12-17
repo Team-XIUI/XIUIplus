@@ -21,6 +21,20 @@ namespace xiui
             static_cast<uint32_t>(seconds / 3600 % 24), static_cast<uint32_t>(seconds / 60 % 60)};
     }
 
+    struct vana_moon
+    {
+        unsigned illumination;
+        bool waxing;
+    };
+
+    inline constexpr auto VanaMoon(const vana_time& time) -> vana_moon
+    {
+        const auto days = time.year * 360 + (time.month - 1) * 30 + time.day - 1;
+        const auto cycle = (days + 26) % 84;
+        const auto distance = cycle > 42 ? cycle - 42 : 42 - cycle;
+        return {(distance * 100 + 21) / 42, cycle > 42};
+    }
+
     inline constexpr std::array<const char*, 8> vana_days{"Firesday", "Earthsday", "Watersday", "Windsday", "Iceday", "Lightningday", "Lightsday", "Darksday"};
     inline constexpr std::array<const char*, 20> weather_names{"Clear", "Sunshine", "Clouds", "Fog", "Hot spell", "Heat wave", "Rain", "Squall", "Dust storm", "Sand storm", "Wind", "Gales", "Snow", "Blizzards", "Thunder", "Thunderstorms", "Auroras", "Stellar glare", "Gloom", "Darkness"};
     // Element order matches the weekday and native icon tables.

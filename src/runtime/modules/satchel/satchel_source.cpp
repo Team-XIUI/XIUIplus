@@ -191,6 +191,12 @@ namespace xiui
         {
             const bool accessible = SatchelBagAccessible(bag, this->in_mog_house_);
             next.bags[bag] = ReadBag(inventory, bag, state.bags[bag].ready, accessible);
+            // The first post-zone scan can expose other containers before Inventory is coherent.
+            if (bag == 0 && this->zoning_ && !next.bags[0].ready)
+            {
+                next.ready = false;
+                return;
+            }
             if (next.bags[bag].ready) SatchelApplyNativeOrder(next.bags[bag].items, this->native_order_.Read(bag));
             // A Locker can report capacity even in Mog Houses where the character cannot access it.
             const auto capacity = inventory.GetContainerCountMax(bag);
@@ -198,8 +204,8 @@ namespace xiui
             if (!next.bags[bag].ready && this->snapshot_.character_id == next.character_id)
                 next.bags[bag].items = this->snapshot_.bags[bag].items;
         }
-        const auto* gil = inventory.GetContainerItem(0, 0);
-        const bool gilReady = next.bags[0].ready && gil != nullptr && gil->Id == 0xFFFF;
+        const auto* gil = next.bags[0].ready ? inventory.GetContainerItem(0, 0) : nullptr;
+        const bool gilReady = gil != nullptr && gil->Id == 0xFFFF;
         next.ready = next.ready && gilReady;
         next.gil = gilReady ? gil->Count : this->snapshot_.gil;
     }

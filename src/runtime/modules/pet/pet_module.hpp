@@ -68,7 +68,7 @@ namespace xiui
         {
             bool enabled{true}, hp{true}, mp{true}, tp{true}, distance{true}, icon{true}, recasts{true}, without_pet{}, elapsed{};
             bool background{true};
-            bool portrait{true}, lifetime{true};
+            bool portrait{true}, lifetime{true}, stay_recovery{};
             float spacing{4}, portrait_size{48};
             int portrait_position{};
             portrait_settings portrait_style{};

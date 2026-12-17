@@ -2,6 +2,7 @@
 
 #include "Ashita.h"
 #include "combat/action_packet.hpp"
+#include "combat/combat_source.hpp"
 
 #include <array>
 #include <span>
@@ -35,6 +36,17 @@ namespace xiui
         bool buffs_known{};
         size_t buff_count{};
         party_cast cast{};
+        std::array<combat_status, 2> protection{};
+        std::array<uint64_t, 2> removed_protection{};
+
+        auto UpdateProtection(const combat_actor* actor, uint64_t now) -> void;
+        auto BuffStatus(size_t i) const -> combat_status
+        {
+            const auto effect = buffs[i];
+            if (!preview && !buff_expires[i] && (effect == 40 || effect == 41) && protection[effect - 40].id == effect)
+                return protection[effect - 40];
+            return {effect, 0, 0, buff_expires[i], false};
+        }
     };
 
     auto DecodePartyBuffs(std::span<const uint8_t> icons, uint64_t mask, std::span<uint16_t> output) -> size_t;
@@ -62,7 +74,7 @@ namespace xiui
     {
     public:
         auto Clear(void) -> void;
-        auto Update(IAshitaCore* core, uint64_t now) -> void;
+        auto Update(IAshitaCore* core, uint64_t now, const combat_source* combat = nullptr) -> void;
         auto SetUtc(uint32_t utc, uint64_t sampledAt) -> void { this->utc_ = utc; this->utc_sampled_at_ = sampledAt; }
         auto Resources(void) const -> IResourceManager* { return this->resources_; }
         auto HandlePacket(IAshitaCore* core, uint16_t id, std::span<const uint8_t> data, uint64_t now, const combat_action_packet* decoded = nullptr) -> void;

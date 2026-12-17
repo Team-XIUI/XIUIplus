@@ -309,7 +309,9 @@ namespace xiui
         case 0: return module_option::Toggle("Bookends", "Show end caps for the selected bar style.",
             style.appearance == ui::meter_style::modern ? &style.bookends : &style.themed_bookends, module_option_group::appearance).Ordered(470);
         case 1: return modern(module_option::Slider("Corner radius", "Modern bars: rounding without caps.", &style.corner_radius, 0.0f, 50.0f, 0.5f, module_option_group::appearance).Ordered(460)).VisibleWhen(!style.bookends);
-        case 2: return modern(module_option::Slider("Border width", "Modern bars: outer outline thickness.", &style.border_width, 0.0f, 8.0f, 0.5f, module_option_group::appearance).Ordered(461));
+        case 2: return module_option::Slider("Border width", "Thickness of the outer bar outline. Zero hides it.",
+            style.appearance == ui::meter_style::modern ? &style.border_width : &style.themed_border_width,
+            0.0f, 8.0f, 0.5f, module_option_group::appearance).Ordered(461);
         case 3: return modern(module_option::Slider("Bookend width", "Modern bars: width of each end cap.", &style.bookend_width, 0.0f, 50.0f, 1.0f, module_option_group::appearance).Ordered(462)).VisibleWhen(style.bookends);
         case 4: return module_option::Toggle("Drop shadow", "Offset shadow behind bar.", &style.shadow_enabled, module_option_group::effects).Ordered(600, true);
         case 5: return module_option::Slider("Shadow strength", "Shadow opacity.", &style.shadow_strength, 0.0f, 1.0f, 0.05f, module_option_group::effects).Ordered(602).VisibleWhen(style.shadow_enabled);
@@ -325,7 +327,8 @@ namespace xiui
         case 15: return module_option::Slider("Fill response", "Fill animation speed.", &style.animation_speed, 1.0f, 30.0f, 0.5f, module_option_group::appearance).Ordered(801).VisibleWhen(style.animation_enabled);
         case 16: return modern(module_option::Color("Background top", "Modern bars: upper background gradient.", &style.track_top, module_option_group::colors).Ordered(510, true));
         case 17: return modern(module_option::Color("Background bottom", "Modern bars: lower background gradient.", &style.track_bottom, module_option_group::colors).Ordered(511));
-        case 18: return modern(module_option::Color("Border color", "Modern bars: outer meter outline.", &style.border, module_option_group::colors).Ordered(530)).VisibleWhen(style.border_width > 0);
+        case 18: return module_option::Color("Border color", "Color of the outer bar outline.", &style.border, module_option_group::colors).Ordered(530)
+            .VisibleWhen((style.appearance == ui::meter_style::modern ? style.border_width : style.themed_border_width) > 0);
         case 19: return modern(module_option::Color("Bookend top", "Modern bars: upper cap gradient.", &style.bookend_top, module_option_group::colors).Ordered(520, true)).VisibleWhen(style.bookends);
         case 20: return modern(module_option::Color("Bookend bottom", "Modern bars: lower cap gradient.", &style.bookend_bottom, module_option_group::colors).Ordered(521)).VisibleWhen(style.bookends);
         case 21: return module_option::Color("Shadow color", "Drop shadow tint.", &style.shadow, module_option_group::colors).Ordered(601).VisibleWhen(style.shadow_enabled);
@@ -358,6 +361,8 @@ namespace xiui
         result.glow = settings.ReadArgb(section, "glow", result.glow);
         result.sheen = settings.ReadArgb(section, "sheen", result.sheen);
         result.border_width = std::clamp(settings.ReadFloat(section, "border_width", result.border_width), 0.0f, 8.0f);
+        const auto outline = settings.ReadFloat(section, "themed_border_width", 0);
+        result.themed_border_width = std::isfinite(outline) ? std::clamp(outline, 0.0f, 8.0f) : 0;
         result.corner_radius = std::clamp(settings.ReadFloat(section, "corner_radius", result.corner_radius), 0.0f, 100.0f);
         result.bookend_width = std::clamp(settings.ReadFloat(section, "bookend_width", result.bookend_width), 0.0f, 100.0f);
         result.track_opacity = std::clamp(settings.ReadFloat(section, "track_opacity", result.track_opacity), 0.0f, 1.0f);
@@ -417,6 +422,7 @@ namespace xiui
         settings.WriteArgb(section, "glow", style.glow);
         settings.WriteArgb(section, "sheen", style.sheen);
         settings.WriteFloat(section, "border_width", style.border_width);
+        settings.WriteFloat(section, "themed_border_width", style.themed_border_width);
         settings.WriteFloat(section, "corner_radius", style.corner_radius);
         settings.WriteFloat(section, "bookend_width", style.bookend_width);
         settings.WriteFloat(section, "track_opacity", style.track_opacity);

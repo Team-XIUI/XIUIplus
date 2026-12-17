@@ -45,7 +45,7 @@ namespace xiui::ui
         const float half = std::max(0.0f, std::min(track.width, track.height) * 0.5f);
         const float radius = themed ? (style.themed_bookends ? half : 0.0f) :
             style.bookends ? half : std::clamp(style.corner_radius, 0.0f, half);
-        const float border = themed ? 0.0f : std::clamp(style.border_width, 0.0f, 20.0f);
+        const float border = std::clamp(themed ? style.themed_border_width : style.border_width, 0.0f, 20.0f);
         return {{track.x - border, track.y - border, track.width + 2 * border, track.height + 2 * border},
             radius > 0 ? radius + border : 0.0f, radius, border};
     }

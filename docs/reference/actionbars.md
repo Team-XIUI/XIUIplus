@@ -94,7 +94,9 @@ For delayed macros, the status command also reports current TP, the pending line
 
 Compared with XIUI+ Lua 1.8.5, native supports Global/main-job/main-job+subjob action storage, pet-aware assignments, palettes, ten hotbars, per-slot keybindings, label wrapping, quantity/charges, MP costs, text effects, overlay anchors and expanded/double/shared crossbar banks. **Global action storage** controls assignments; **Global visual settings** controls appearance.
 
-Remaining differences: Lua's selected-bar stack with one group anchor and shared stack spacing is not implemented; native bars move independently. Lua's separate full-stack item count, custom slot-frame image selector, per-bar background themes/scales and separate background/border padding/opacity controls are also not implemented. Native uses the shared game-window theme and container controls. Legacy action imports leave current visuals and Global links intact.
+To move hotbars together, choose the same **Stack group** under **Action Bars → Hotbars → Appearance → Size & Position** on each bar. The lowest visible bar number sits at the bottom. Drag any member or use Movement to move the group. **Stack spacing** sets the gap for that group. Choose **Independent** to return a follower to its saved position. The crossbar stays separate. If the rows cannot fit even with no gap, they fall back to their individual positions.
+
+Lua's separate full-stack item count, custom slot-frame image selector, per-bar background themes/scales and separate background/border padding/opacity controls are not implemented. Native uses the shared game-window theme and container controls. Legacy action imports leave current visuals and Global links intact. Numbered macro lines import in numeric order, even if the source file lists them out of order.
 
 ### Assigning actions
 
@@ -157,6 +159,16 @@ Click the action set caption to choose a set; the bar menu opens management. Cre
 **Pet-aware assignments** selects matching overrides when a pet is present. The editor can save an override for the current pet; the base assignment remains the fallback.
 
 ### Keybinds
+
+**Menu Scale (%)** also sizes the Actions & Macros library, editor, action sets, keybinds, import and controller setup windows. The scale is capped to fit the viewport. Global HUD scale still controls the bars separately.
+
+To keep a crossbar action in the same slot across palettes, jobs and pets, right-click the slot or open its **Actions** menu with a controller. Choose **Share across all sets**. Changes to that slot affect the shared copy in the same trigger bank. **Clear shared slot** leaves the shared position empty. **Restore per-set actions** removes the shared copy and reveals each original assignment.
+
+Under **Content** for an individual hotbar, **Hotbar visibility** can show the bar while holding Ctrl, Alt or either modifier. **Hidden** keeps it out of view during play. Configuration still shows enabled bars for editing. **Keep bindings active when hidden** lets that bar's shortcuts work while its visibility setting hides it. Disabling the bar or hiding it through game context still stops input.
+
+**Prioritize bindings in Full mode** lets a hotbar use bound typing keys before they open chat. Open chat or an editor first to type those characters. Unbound keys still start chat as usual. Each bar has its own preferences, even with Global Settings enabled.
+
+Below slot 12 in **Keybinds**, bind **Previous palette** and **Next palette** to combinations such as Ctrl+Up and Ctrl+Down. They cycle the displayed row's action set, including other hotbars sharing its storage context. The arrows beside the bar number still change just the displayed row. All new bindings start unbound.
 
 Select **Keybinds** in the left sidebar: directly below **Actions** for Hotbars and below **Controller Setup** for Crossbar. The sidebar item opens the list directly. Bar menus, `/xiuiplus keybinds`, `/xiuiplus hotbar keybinds` and `/xiuiplus crossbar keybinds` open the same independent, movable/resizable window. Its Bar dropdown lists all ten hotbars and Crossbar, including empty slots. Each row shows the slot/action and current binding; Clear removes the binding without removing the action.
 
@@ -240,3 +252,7 @@ The interaction model follows Square Enix's [action assignment flow](https://na.
 [Shared foundations](../foundations.md) · [Check commands](../../tests/README.md)
 
 [Shared HUD scaling](hud-scaling.md) keeps element coordinates separate from screen input/overlay anchors. Edit grips use the shared scale gesture; preserve independent scale values when changing layouts or inheritance.
+
+## Writing Auto-Translate phrases
+
+In the macro editor, type the start of a phrase and press Ctrl+Space. Use Ctrl+Space again to cycle or Ctrl+Shift+Space to go back. The editor saves readable `[[AT:…]]` markers. They expand into game tokens when the command runs.

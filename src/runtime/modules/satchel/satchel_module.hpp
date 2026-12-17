@@ -36,6 +36,10 @@ namespace xiui
         auto SetConfigText(const ui::config_text_settings* settings) -> void { this->config_text_ = settings; }
         auto Open(bool opened) -> void;
         auto Opened(void) const -> bool { return this->opened_; }
+        auto Minimized(void) const -> bool { return this->minimized_; }
+        auto Reveal(bool overMenu) -> void;
+        auto VisibleOverMenu(void) const -> bool { return this->reveal_over_menu_; }
+        auto MenuClosed(void) -> void { this->reveal_over_menu_ = false; }
         auto OverridesSatchel(void) const -> bool { return this->state_.enabled && this->override_satchel_; }
         auto SuspendInput(void) -> void;
         auto BeginControllerBrowse(void) -> void;
@@ -101,7 +105,7 @@ namespace xiui
         ui::focus_frame_style focus_style_{};
         std::array<module_text_profile, 4> text_{};
         ui::container_style container_{0.35f, 5, 8, false};
-        bool opened_{}, override_satchel_{}, empty_slots_{true}, all_bags_search_{true}, tooltips_{true}, restricted_{}, autosort_{};
+        bool opened_{}, reveal_over_menu_{}, override_satchel_{}, empty_slots_{true}, all_bags_search_{true}, tooltips_{true}, restricted_{}, autosort_{};
         bool background_{true}, frames_{true}, controller_{}, keyboard_{}, settings_changed_{}, pointer_down_{}, dragging_{}, discard_pointer_release_{};
         wheel_input wheel_{};
         bool help_open_{}, minimized_{}, navigation_focus_{}, position_locked_{};

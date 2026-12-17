@@ -445,7 +445,21 @@ namespace xiui
     auto native_menu_controller::RefreshWindows(const std::array<bool, native_window_count>& drawn, const uintptr_t pending) -> void
     {
         uintptr_t node{};
-        if (!Read(this->manager_, node)) return;
+        if (!Read(this->manager_, node))
+        {
+            // No live list to validate. Only retain restoration data for an exact match on a later scan.
+            for (size_t index = 0; index < this->window_count_; ++index)
+            {
+                const auto& old = this->windows_[index];
+                if (old.moved && old.window < native_window_count) this->pending_restore_[old.window] = old;
+            }
+            this->window_count_ = 0;
+            this->state_.windows = {};
+            this->state_.menu_visible = false;
+            this->chat_shifts_ = {};
+            this->replay_pending_ = false;
+            return;
+        }
         std::array<int16_t, 2> resolution{};
         if (Read(this->manager_ + 0x80, resolution) && resolution[0] >= 320 && resolution[1] >= 240)
         {

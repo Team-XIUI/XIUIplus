@@ -125,6 +125,7 @@ namespace xiui
         this->state_.enabled = store.ReadBool("target", "enabled", true);
         this->settings_.hide_when_empty = store.ReadBool("target", "hide_when_empty", false);
         this->settings_.hide_self = store.ReadBool("target", "hide_self", false);
+        this->settings_.distance_anchor = std::clamp(store.ReadInt("target", "distance_anchor", 0), 0, 2);
         this->settings_.npc_health = store.ReadBool("target", "npc_health", true);
         this->settings_.show_distance = store.ReadBool("target", "show_distance", true);
         this->settings_.show_percent = store.ReadBool("target", "show_percent", true);
@@ -181,6 +182,7 @@ namespace xiui
         store.WriteInt("target", "distance_color_version", 1);
         store.WriteBool("target", "hide_when_empty", this->settings_.hide_when_empty);
         store.WriteBool("target", "hide_self", this->settings_.hide_self);
+        store.WriteInt("target", "distance_anchor", this->settings_.distance_anchor);
         store.WriteBool("target", "npc_health", this->settings_.npc_health);
         store.WriteBool("target", "show_distance", this->settings_.show_distance);
         store.WriteBool("target", "show_percent", this->settings_.show_percent);
@@ -208,7 +210,7 @@ namespace xiui
         store.WriteRect("layout.target", this->state_.bounds);
     }
 
-    auto target_module::ContentOptionCount(void) const -> size_t { return npc_health_option + 1; }
+    auto target_module::ContentOptionCount(void) const -> size_t { return distance_anchor_option + 1; }
 
     auto target_module::OnContentOptionChanged(const size_t index) -> void
     {
@@ -249,7 +251,7 @@ namespace xiui
     auto target_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
-        if (index == hide_self_option || index == npc_health_option) return this->config_view_ == 0 && section == 0;
+        if (index == hide_self_option || index == npc_health_option || index == distance_anchor_option) return this->config_view_ == 0 && section == 0;
         if (index >= ring_options_start + target_ring_settings::option_count) return this->config_view_ == 0 && section == 8;
         if (this->config_view_ == 4) return index >= ring_options_start && section == target_ring_settings::Section(index - ring_options_start);
         if (this->config_view_ == 3) return index >= world_options_start && index < ring_options_start && section == world_target_bar::Section(index - world_options_start);
@@ -273,6 +275,12 @@ namespace xiui
 
     auto target_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == distance_anchor_option)
+        {
+            static constexpr const char* anchors[]{"Theme default", "Outside left", "Outside right"};
+            return module_option::Choice("Distance anchor", "Place distance beside the main HP bar or use the theme position.",
+                &this->settings_.distance_anchor, anchors, 3).VisibleWhen(this->settings_.show_distance);
+        }
         if (index == npc_health_option)
             return module_option::Toggle("NPC HP bar", "Show the HP bar when targeting an NPC, here and on the World Target Bar, Target of Target and Subtarget.", &this->settings_.npc_health);
         if (index == hide_self_option)
@@ -373,13 +381,13 @@ namespace xiui
             view.status_count = std::min(view.statuses.size(), member.buff_count);
             for (size_t i = 0; i < view.status_count; ++i)
             {
-                view.statuses[i] = {member.buffs[i], 0, 0, member.buff_expires[i], false};
+                view.statuses[i] = member.BuffStatus(i);
             }
             break;
         }
     }
 
-    auto target_module::UpdateDetails(IAshitaCore* core, const combat_source& combat, const party_source& party, const uint64_t) -> void
+    auto target_module::UpdateDetails(IAshitaCore* core, const combat_source& combat, const party_source& party, const uint64_t now) -> void
     {
         const auto* memory = core != nullptr ? core->GetMemoryManager() : nullptr;
         const auto target = memory != nullptr ? xiui::ashita::View(memory->GetTarget()) : nullptr;
@@ -387,7 +395,11 @@ namespace xiui
         const auto player = memory != nullptr ? xiui::ashita::View(memory->GetPlayer()) : nullptr;
         this->details_ready_ = target != nullptr && entities != nullptr && xiui::ashita::View(memory->GetParty()) != nullptr && player != nullptr;
         if (!this->details_ready_ || player->GetIsZoning() || player->GetLoginStatus() != static_cast<uint8_t>(Ashita::FFXI::Enums::LoginStatus::LoggedIn))
-        { this->views_ = {}; this->detail_animations_ = {}; this->self_target_ = false; return; }
+        { this->ClearCheckedLevels(); this->views_ = {}; this->detail_animations_ = {}; this->self_target_ = false; return; }
+        const auto group = xiui::ashita::View(memory->GetParty());
+        this->checked_.Update(group->GetMemberServerId(0), group->GetMemberZone(0), now, [&](uint32_t index, uint32_t id) {
+            return index < entities->GetEntityMapSize() && entities->GetServerId(index) == id && entities->GetHPPercent(index) != 0;
+        });
         const auto [main, secondary] = ReadNativeTargetIndices(target);
         const auto update = [&](size_t slot, uint32_t index) {
             const auto previous = this->views_[slot].id;
@@ -422,19 +434,24 @@ namespace xiui
         const bool nameInside = recipient && options.name_placement == 1 && showHealth;
         const bool nameBelow = recipient && options.name_placement == 2;
         const bool nameAbove = showName && !nameInside && !nameBelow;
-        const bool captionDistance = xiv1 && (nameAbove || castHeader);
+        const bool sideDistance = !recipient && this->settings_.distance_anchor != 0;
+        const bool captionDistance = !sideDistance && xiv1 && (nameAbove || castHeader);
         auto profiles = std::array{this->settings_.name_text, this->settings_.distance_text, this->settings_.label_text, this->settings_.value_text};
         if (recipient && !options.follow_text) profiles = options.text;
         auto nameText = valid && (!recipient || options.tint_name) ? TintTextProfile(profiles[0], view.color) : profiles[0];
         if (context.Design().IsXiv1Theme(ui::style_part::text)) nameText.style.font = nameText.style.ThemeFont(ui::xiv1_italic_font);
         std::string level;
         if (valid && (recipient ? options.mob_level : this->settings_.display.mob_level))
-            if (const auto* mob = view.mob; mob != nullptr && mob->minimum_level != 0 && mob->maximum_level != 0)
+        {
+            const auto checked = IsMonster(view.kind) ? this->checked_.Level(view.index, view.id) : 0;
+            if (checked) level = " Lv. " + std::to_string(checked);
+            else if (const auto* mob = view.mob; mob != nullptr && mob->minimum_level != 0 && mob->maximum_level != 0)
                 level = " " + MobLevel(*mob);
+        }
         const auto label = std::string{recipient && !options.prefix ? "" : prefix} + (valid ? view.name : "NO TARGET") + level +
             (!recipient && IsMonster(view.kind) ? TargetIdSuffix(view.id, this->settings_.display.id_format) : "");
         const float nameInset = !subtarget ? 17.0f : xiv1 ? 22.0f : 7.0f;
-        const float nameWidth = std::max(1.0f, showDistance && valid && !captionDistance ? panel.width * 0.6f - nameInset : panel.width - nameInset - 7);
+        const float nameWidth = std::max(1.0f, showDistance && valid && !sideDistance && !captionDistance ? panel.width * 0.6f - nameInset : panel.width - nameInset - 7);
         auto name = label;
         while (name.size() > 3 && context.Design().MeasureText(name.c_str(), nameText.style) > nameWidth)
         {
@@ -556,7 +573,7 @@ namespace xiui
                 if (!recipient)
                     this->settings_.mob_info.DrawHeaderIcons(view.mob, {panel.x + 7, captionBounds.y - 2,
                         captionBounds.x + captionBounds.width - panel.x - 7, 0}, context);
-                if (showDistance && valid)
+                if (showDistance && valid && captionDistance)
                 {
                     distanceText.style.scale *= captionScale;
                     distanceText.style.alignment = ui::text_alignment::left;
@@ -578,7 +595,16 @@ namespace xiui
         }
         if (showDistance && valid)
         {
-            context.DrawText(distance, distanceBounds, captionDistance ? distanceBounds : panel, distanceText);
+            if (sideDistance)
+            {
+                const float width = context.Design().MeasureText(distance, distanceText.style);
+                const float height = context.Design().TextHeight(distanceText.style);
+                const float center = showHealth ? panel.y + header + meterHeight * .5f : nameBounds.y + nameBounds.height * .5f;
+                const float x = this->settings_.distance_anchor == 1 ? panel.x - width - 4 : panel.x + panel.width + 4;
+                distanceBounds = {x, center - height * .5f, width, height};
+                distanceText.placement = 0;
+            }
+            context.DrawText(distance, distanceBounds, captionDistance || sideDistance ? distanceBounds : panel, distanceText);
         }
         return bottom - panel.y;
     }

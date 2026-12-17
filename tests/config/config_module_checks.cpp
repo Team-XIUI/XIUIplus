@@ -920,6 +920,16 @@ namespace xiui
             extendedFrame.x == originalFrame.x - 16 && extendedFrame.y == originalFrame.y - 6 &&
             party.BarWidthLimit() == contentWidth && party.MemberHeight(player) == entryHeight,
             "selection sizing extends both edges without moving party content or changing row spacing")) return false;
+        auto dx = party.Option(party_module::selection_offset_start);
+        auto dy = party.Option(party_module::selection_offset_start + 1);
+        if (!check(dx.slider && dy.slider && party.ConfigSectionContains(party_module::selection_section, party_module::selection_offset_start),
+            "Selection offers independent frame offsets")) return false;
+        *dx.slider = -4; *dy.slider = 3;
+        const auto shifted = party.SelectionBounds(selectionRow);
+        if (!check(shifted.x == extendedFrame.x - 4 && shifted.y == extendedFrame.y + 3 &&
+            party.BarWidthLimit() == contentWidth && party.MemberHeight(player) == entryHeight,
+            "offsets move the selection only")) return false;
+        *dx.slider = 0; *dy.slider = 0;
         alliance.SetCopySources(party, third);
         const auto copyParty = alliance.Option(party_module::copy_options_start), copyOther = alliance.Option(party_module::copy_options_start + 1);
         if (!check(copyParty.available && copyParty.kind == module_option_kind::action && copyParty.confirmation != nullptr &&

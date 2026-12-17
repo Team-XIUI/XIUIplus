@@ -18,8 +18,13 @@ namespace
         mutable std::array<Ashita::FFXI::equipmententry_t, 16> equipment{};
         mutable std::array<std::array<Ashita::FFXI::item_t, 81>, 17> items{};
         uint32_t flags{0x1FFFF};
+        mutable size_t slot_reads{};
         Ashita::FFXI::inventory_t* GetRawStructure() const override { return nullptr; }
-        Ashita::FFXI::item_t* GetContainerItem(uint32_t bag, uint32_t index) const override { return bag < this->items.size() && index < this->items[bag].size() ? &this->items[bag][index] : nullptr; }
+        Ashita::FFXI::item_t* GetContainerItem(uint32_t bag, uint32_t index) const override
+        {
+            ++this->slot_reads;
+            return bag < this->items.size() && index < this->items[bag].size() ? &this->items[bag][index] : nullptr;
+        }
         uint32_t GetContainerCount(uint32_t bag) const override { return this->used[bag]; }
         uint32_t GetContainerCountMax(uint32_t bag) const override { return this->capacity[bag]; }
         Ashita::FFXI::treasureitem_t* GetTreasurePoolItem(uint32_t) const override { return nullptr; }
@@ -148,6 +153,21 @@ namespace xiui
             Check(!source.syncing_, "complete native inventory signal permits the next scan");
             std::array<uint8_t, 0x81> zone{}; zone[0x80] = 1; source.HandlePacket(0xA, zone);
             Check(source.in_mog_house_ && !source.Snapshot().ready, "zone packet establishes Mog context while invalidating old items");
+
+            source.HandlePacket(0x1D, packet);
+            state.available = true;
+            native.flags = 1u << 5;
+            native.slot_reads = 0;
+            satchel_snapshot loading; loading.character_id = 123; loading.zone = 42;
+            source.ReadBags(native, state, loading);
+            source.Publish(loading);
+            Check(source.Zoning() && !source.Snapshot().ready && native.slot_reads == 0,
+                "an early sync acknowledgement cannot read secondary bags or gil while Inventory is unavailable");
+            native.flags |= 1;
+            source.ReadBags(native, state, loading);
+            source.Publish(loading);
+            Check(!source.Zoning() && source.Snapshot().ready && source.Snapshot().bags[5].ready && native.slot_reads > 0,
+                "the first coherent Inventory scan resumes secondary bags and clears zoning");
 
             std::array<uint8_t, 24> extra{};
             for (const auto id : SatchelSlipIds)

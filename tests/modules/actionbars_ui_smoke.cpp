@@ -29,8 +29,87 @@ namespace xiui
 {
     struct actionbars_ui_test
     {
+        static auto MacroPhrases(void) -> void
+        {
+            macro_phrases dict;
+            const auto token = ChatToken(0x0D0A);
+            dict.Load({{"South Gustaberg", token, chat_completion_kind::auto_translate}, {"Other", "text"}});
+            ui::text_input input;
+            input.Open("/p South Gus", 240);
+            Check(input.Complete(dict.Options(), false) && input.Editor().Text() == "/p [[AT:South Gustaberg]]", "complete multiword dictionary entry");
+            auto line = input.Editor().Text();
+            input.CancelCompletion();
+            Check(input.Editor().Text() == "/p South Gus", "cancel restores prior command");
+            Check(dict.Expand(line) && line == "/p " + token, "expand dictionary only after editing");
+            std::string invalid{"/p [[AT:missing]]"};
+            Check(!dict.Expand(invalid), "unknown dictionary tag never sent");
+        }
+
+        static auto StackedHotbars(void) -> void
+        {
+            auto runtime = std::make_unique<hud_runtime>();
+            auto& module = runtime->actionbars_;
+            module.ResetDefaults(ui::theme::CreateDefault());
+            const D3DVIEWPORT8 viewport{0, 0, 1920, 1080, 0, 1};
+            auto& anchor = module.BarState(0);
+            auto& follower = module.BarState(2);
+            anchor.bounds.x = 240; anchor.bounds.y = 620;
+            follower.bounds.x = 90; follower.bounds.y = 300;
+            follower.enabled = true; follower.scale.y = 1.5f;
+            module.SelectConfigView(2);
+            module.bars_[0].stack = module.bars_[1].stack = module.bars_[2].stack = 2;
+            module.stack_gaps_[1] = 9;
+            module.use_global_[2] = true; module.OnOptionChanged(actionbars_module::use_global);
+            Check(module.Option(actionbars_module::stack_group).available && module.Option(actionbars_module::stack_spacing).available,
+                "stack controls stay local when following Global");
+            const auto check = [&] {
+                runtime->ResolveHudTransforms(viewport);
+                const auto bottom = runtime->MovementBounds(module);
+                const auto top = runtime->MovementBounds(runtime->actionbar_children_[1]);
+                Check(top.x == bottom.x && top.y + top.height + 9 == bottom.y && top.y >= 0, "scaled group positions skip disabled bars");
+                Check(runtime->MovementArea(module).y == top.y, "snap bounds include follower");
+                Check(follower.bounds.x == 90 && follower.bounds.y == 300, "stack leaves follower placement intact");
+            };
+            check();
+            auto& moved = runtime->MovementAnchor(runtime->actionbar_children_[1]);
+            Check(&moved == &module && module.StackAnchor(1) == 1, "moving any visible member selects the group anchor");
+            runtime->editing_ = true;
+            runtime->config_.bounds = {1040, 40, 810, 600};
+            const auto top = runtime->MovementBounds(runtime->actionbar_children_[1]);
+            runtime->mouse_x_ = static_cast<int>(top.x + 32);
+            runtime->mouse_y_ = static_cast<int>(top.y + 24);
+            runtime->mouse_down_ = true;
+            runtime->BeginPanelInteraction(viewport);
+            Check(runtime->interaction_module_ == &module, "dragging the follower selects the bottom bar");
+            runtime->mouse_x_ += 80; runtime->mouse_y_ -= 30;
+            runtime->UpdateInteraction(viewport);
+            runtime->mouse_down_ = false; runtime->FinishInteraction();
+            Check(anchor.bounds.x > 300 && anchor.bounds.y < 610, "dragging the follower moves the group");
+            check();
+
+            auto& focus = runtime->config_.focus;
+            focus.viewport = viewport; focus.region = config_controller_region::movement;
+            runtime->ActivateControllerConfigItem({runtime->actionbar_children_[1].Id()}, controller_action::confirm, false);
+            Check(focus.moving && focus.moving_id == module.Id(), "controller selects the same anchor");
+            const auto original = anchor.bounds;
+            focus.fine = true;
+            runtime->HandleControllerMove(controller_action::right, false);
+            Check(anchor.bounds.x == original.x + 1, "controller fine movement moves the group");
+            runtime->HandleControllerMove(controller_action::cancel, false);
+            Check(anchor.bounds.x == original.x, "cancel restores the anchor");
+            moved.State().bounds.y = 0; check();
+            const auto settings = settings_store::FromIniText(""); module.Save(settings);
+            module.ResetDefaults(ui::theme::CreateDefault()); module.Load(settings);
+            Check(module.bars_[2].stack == 2 && module.stack_gaps_[1] == 9, "group and gap survive save and load");
+            module.bars_[2].stack = 0;
+            runtime->ResolveHudTransforms(viewport);
+            Check(module.StackAnchor(2) == 2 && runtime->MovementBounds(runtime->actionbar_children_[1]).x == 90, "detaching restores saved position");
+        }
+
         static auto HotbarAppearance(void) -> void
         {
+            MacroPhrases();
+            StackedHotbars();
             actionbars_module module;
             module.ApplyTextDefaults(ui::theme::CreateDefault());
             module.Load(settings_store::FromIniText("[actionbars]\npresentation_version=1\n[actionbars.hotbar]\nicon_size=46\ncolumns=10\nslots=10\nspacing=2\nbackground=1\nsolid_black=1\n[actionbars.hotbar.slots]\nframe=5\n"));
@@ -1516,6 +1595,27 @@ namespace xiui
             for (int row = 0; row < 11; ++row) module.HandleControllerAction(controller_action::down, false);
             Check(module.focused_control_ == 1211 && module.palette_scroll_ > 0 && control(1211).enabled,
                 "controller navigation scrolls the final slot into view in compact windows");
+            module.HandleControllerAction(controller_action::down, false);
+            module.HandleControllerAction(controller_action::down, false);
+            Check(module.focused_control_ == 1213 && control(1212).enabled && control(1213).enabled,
+                "the two palette shortcuts scroll into view after the ordinary slots");
+            keys[VK_CONTROL] = 0x80; SetKeyboardState(keys);
+            module.ActivateControl(1213);
+            module.HandleKey(VK_DOWN, 0);
+            module.HandleKey(VK_DOWN, 0xC0000000u);
+            module.ActivateControl(1212);
+            module.HandleKey(VK_DOWN, 0);
+            Check(module.binding_capture_ && module.bars_[1].keys[12].key == 0, "palette shortcuts cannot steal an existing binding");
+            module.HandleKey(VK_DOWN, 0xC0000000u);
+            module.HandleKey(VK_UP, 0);
+            module.HandleKey(VK_UP, 0xC0000000u);
+            Check(module.bars_[1].keys[12] == actionbar_binding{VK_UP, 1} && module.bars_[1].keys[13] == actionbar_binding{VK_DOWN, 1},
+                "Ctrl with Up and Down binds palette shortcuts separately");
+            keys[VK_CONTROL] = 0; SetKeyboardState(keys);
+            module.bars_[1].state.enabled = true;
+            module.bars_[1].visibility = 3;
+            module.bars_[1].bindings_when_hidden = true;
+            module.bars_[1].prefer_bindings = true;
             choose(1100, static_cast<int>(action_bar_count));
             Check(module.selected_.surface == action_surface::crossbar && control(623).kind == actionbars_module::control_kind::dropdown,
                 "the bar selector opens controller slot mappings for Crossbar");
@@ -1545,6 +1645,40 @@ namespace xiui
             Check(loaded.bars_[1].keys[4] == actionbar_binding{VK_F9, 5} && loaded.controller_settings_.direct_input.slots[0] == -41 &&
                 loaded.controller_settings_.xinput.slots[0] == -1 && loaded.workspace_bounds_[4].height == 360,
                 "keybinds and the independent workspace persist using existing settings paths");
+            Check(loaded.bars_[1].visibility == 3 && loaded.bars_[1].bindings_when_hidden && loaded.bars_[1].prefer_bindings &&
+                loaded.bars_[1].keys[12] == actionbar_binding{VK_UP, 1} && loaded.bars_[1].keys[13] == actionbar_binding{VK_DOWN, 1},
+                "hotbar visibility, input policy and palette bindings survive reload");
+            loaded.Initialize(nullptr, &store, &executor);
+            const auto firstPalette = store.ActivePalette(action_surface::hotbar, 1)->id;
+            const auto secondPalette = store.Create("Next set", action_surface::hotbar, 1);
+            Check(!loaded.BarVisible(1), "a modifier bar starts hidden");
+            keys[VK_CONTROL] = 0x80; SetKeyboardState(keys);
+            Check(loaded.BarVisible(1) && loaded.HandleKey(VK_DOWN, 0) && loaded.HandleKey(VK_DOWN, 0x40000000u) &&
+                store.ActivePalette(action_surface::hotbar, 1)->id == secondPalette && loaded.HandleKey(VK_DOWN, 0xC0000000u),
+                "Ctrl reveals the bar and one press changes palettes once, including a held repeat");
+            Check(loaded.HandleKey(VK_UP, 0) && store.ActivePalette(action_surface::hotbar, 1)->id == firstPalette &&
+                loaded.HandleKey(VK_UP, 0xC0000000u), "previous palette returns to the original set");
+            keys[VK_CONTROL] = 0; keys[VK_MENU] = 0x80; SetKeyboardState(keys);
+            Check(loaded.BarVisible(1), "Alt also reveals a bar set to either modifier");
+            keys[VK_MENU] = 0; SetKeyboardState(keys);
+            loaded.bars_[1].keys[0] = {'Q', 0};
+            loaded.bars_[1].bindings_when_hidden = false;
+            Check(!loaded.HandleKey('Q', 0), "a hidden hotbar keeps no keys by default");
+            loaded.bars_[1].bindings_when_hidden = true;
+            loaded.bars_[1].prefer_bindings = false;
+            Check(!loaded.HandleKey('Q', 0, false, true), "Full mode keeps typing by default");
+            loaded.bars_[1].prefer_bindings = true;
+            Check(loaded.HandleKey('Q', 0, false, true) && loaded.HandleKey('Q', 0xC0000000u) && !loaded.HandleKey('W', 0, false, true),
+                "only an explicitly bound key can override Full-mode typing");
+            loaded.available_[1] = false;
+            Check(!loaded.HandleKey('Q', 0), "hidden bindings never bypass context visibility");
+            loaded.available_[1] = true; loaded.bars_[1].state.enabled = false;
+            Check(!loaded.HandleKey('Q', 0), "disabled hotbars never own keys");
+            loaded.OpenKeybinds(false, 1);
+            loaded.SetScroll(loaded.Scrollbar().Maximum());
+            loaded.ActivateControl(1313);
+            Check(loaded.bars_[1].keys[13].key == 0 && loaded.bars_[1].keys[12].key == VK_UP,
+                "clearing one palette shortcut preserves the other");
             const auto portable = settings.Preferences("").ToIniText();
             Check(portable.find("controller.crossbar.device") == std::string::npos, "controller mappings remain local in portable profiles");
             module.CloseDialog();
@@ -2299,7 +2433,7 @@ namespace xiui
             Check(cursor(module.WindowTitleBounds()) == shape::move && cursor(module.WindowCloseBounds()) == shape::hand &&
                 cursor(module.WindowResizeBounds()) == shape::resize_diagonal, "popout title, close button and resize grip use their matching cursors");
             module.NewDraft(action_kind::command);
-            Check(cursor(ControlBounds(module, "Choose action...")) == shape::hand, "the action editor shares button hover cursors");
+            Check(cursor(ControlBounds(module, "More options")) == shape::hand, "the action editor shares button hover cursors");
             module.OpenPalettes();
             Check(cursor(ControlBounds(module, "New palette")) == shape::hand, "Action Sets shares button hover cursors");
             module.OpenImport();
@@ -2326,6 +2460,23 @@ namespace xiui
             module.SuspendInput();
             Check(!runtime->ActionBarsPointerOwns(static_cast<float>(runtime->mouse_x_), static_cast<float>(runtime->mouse_y_)),
                 "closing popouts releases their cursor ownership");
+            module.viewport_ = {0, 0, 1920, 1080};
+            module.SetWorkspaceScale(1.5f);
+            module.OpenLibrary();
+            const auto transform = module.DialogTransform();
+            const auto create = transform.Map(ControlBounds(module, "New macro"));
+            const float x = create.x + create.width / 2, y = create.y + create.height / 2;
+            Check(transform.x == 1.5f && module.WindowPointerOwns(x, y) && module.PointerCursor(x, y) == shape::hand,
+                "the enlarged action library owns its scaled button and cursor");
+            Check(module.HandleMouse(WM_LBUTTONDOWN, MK_LBUTTON, x, y, false) && module.HandleMouse(WM_LBUTTONUP, 0, x, y, false) &&
+                module.dialog_ == actionbars_module::dialog::editor, "scaled button clicks open the macro editor");
+            const auto grip = module.DialogTransform().Map(module.WindowResizeBounds());
+            Check(module.PointerCursor(grip.x + grip.width / 2, grip.y + grip.height / 2) == shape::resize_diagonal,
+                "the enlarged editor keeps its resize grip aligned");
+            module.viewport_ = {0, 0, 960, 600};
+            const auto window = module.WindowTransform().Map(module.WindowBounds());
+            Check(window.x + window.width <= 960 && window.y + window.height <= 600,
+                "a smaller viewport caps workspace scale to keep the editor onscreen");
         }
         static auto LibraryBarManagement(void) -> void
         {

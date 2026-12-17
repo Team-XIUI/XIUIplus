@@ -210,8 +210,10 @@ namespace xiui
 
     auto recast_module::ShouldRender(const hud_snapshot&) const -> bool
     {
-        if (!this->state_.enabled || this->source_ == nullptr) return false;
+        if (!this->state_.enabled) return false;
         const auto now = ::GetTickCount64();
+        for (const auto& timer : this->timers_.Entries()) if (timer.expires > now) return true;
+        if (!this->source_) return false;
         const auto entries = this->source_->Entries();
         return std::any_of(entries.begin(), entries.end(), [&](const auto& entry) { return this->Visible(entry, now); });
     }
@@ -222,7 +224,7 @@ namespace xiui
         const bool right = this->anchor_ == 1, bars = this->display_ == 0;
         const auto colors = this->Colors(entry, now);
         ui::rect bar = row;
-        if (bars && this->icons_)
+        if (bars && this->icons_ && entry.kind != recast_kind::timer)
         {
             const float size = std::min(this->icon_size_, row.height), space = size + 6;
             const ui::rect icon{right ? row.x + row.width - size : row.x, row.y + (row.height - size) * 0.5f, size, size};
@@ -267,6 +269,7 @@ namespace xiui
     {
         const auto now = ::GetTickCount64();
         std::vector<const recast_entry*> rows;
+        for (const auto& timer : this->timers_.Entries()) if (timer.expires > now) rows.push_back(&timer);
         if (this->source_ != nullptr)
             for (const auto& entry : this->source_->Entries()) if (this->Visible(entry, now)) rows.push_back(&entry);
         std::array<recast_entry, 4> preview{};

@@ -128,6 +128,7 @@ namespace xiui
     {
         this->SuspendInput();
         this->state_.enabled = store.ReadBool("satchel", "enabled", true);
+        this->reveal_over_menu_ = false;
         this->opened_ = store.ReadBool("session.satchel", "open", false);
         this->minimized_ = store.ReadBool("session.satchel", "minimized", false);
         this->region_ = this->minimized_ ? region::minimize : region::grid;
@@ -261,8 +262,15 @@ namespace xiui
     {
         if (this->opened_ != opened) this->settings_changed_ = true;
         this->opened_ = opened;
-        if (!opened) this->SuspendInput();
+        if (!opened) { this->reveal_over_menu_ = false; this->SuspendInput(); }
         else { this->rebuild_ = true; if (this->sounds_) this->sounds_->MenuOpened(::GetTickCount64()); }
+    }
+
+    auto satchel_module::Reveal(const bool overMenu) -> void
+    {
+        this->reveal_over_menu_ = overMenu;
+        if (this->minimized_) this->ToggleMinimized();
+        this->Open(true);
     }
 
     auto satchel_module::SuspendInput(void) -> void

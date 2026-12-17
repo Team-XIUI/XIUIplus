@@ -163,6 +163,7 @@ namespace xiui
             type.without_pet = store.ReadBool(section.c_str(), "recasts_without_pet", false);
             type.elapsed = store.ReadBool(section.c_str(), "observed_elapsed", false);
             type.portrait = store.ReadBool(section.c_str(), "portrait", true);
+            type.stay_recovery = store.ReadBool(section.c_str(), "stay_recovery", false);
             type.lifetime = store.ReadBool(section.c_str(), "lifetime", true);
             type.split_values = store.ReadBool(section.c_str(), "split_values", false); type.align_bottom = store.ReadBool(section.c_str(), "align_bottom", false);
             const bool charm = index == static_cast<size_t>(pet_kind::charm);
@@ -235,6 +236,7 @@ namespace xiui
             for (auto [key, value] : {std::pair{"enabled", type.enabled}, {"hp", type.hp}, {"mp", type.mp}, {"tp", type.tp}, {"distance", type.distance},
                 {"job_icon", type.icon}, {"recasts", type.recasts}, {"background", type.background}, {"recasts_without_pet", type.without_pet}, {"observed_elapsed", type.elapsed}})
                 store.WriteBool(section.c_str(), key, value);
+            store.WriteBool(section.c_str(), "stay_recovery", type.stay_recovery);
             store.WriteBool(section.c_str(), "portrait", type.portrait); store.WriteBool(section.c_str(), "lifetime", type.lifetime);
             store.WriteFloat(section.c_str(), "portrait_size", type.portrait_size);
             store.WriteInt(section.c_str(), "portrait_position", type.portrait_position);
@@ -275,7 +277,7 @@ namespace xiui
         return this->target_ ? std::span<const char* const>{} : std::span<const char* const>{views};
     }
     auto pet_module::ContentOptionCount(void) const -> size_t
-    { return this->TargetConfig() ? target_base_options + meter_style_option_count + text_profile_option_count + 1 : resource_extra_start + 6; }
+    { return this->TargetConfig() ? target_base_options + meter_style_option_count + text_profile_option_count + 1 : resource_extra_start + 7; }
     auto pet_module::ConfigSections(void) const -> std::span<const module_config_section>
     {
         static const auto sections = [] { std::array<module_config_section, 10> result{}; std::copy(BarConfigSections().begin(), BarConfigSections().end(), result.begin());
@@ -288,7 +290,7 @@ namespace xiui
         if (index >= this->OptionCount() || section >= this->ConfigSections().size()) return false;
         if (index + 1 == this->ContentOptionCount()) return section == 1;
         if (this->TargetConfig()) return this->TargetContains(section, index);
-        if (index >= resource_extra_start) return section == (index == resource_extra_start + 2 || index == resource_extra_start + 3 ? 0 : index == resource_extra_start + 1 ? 6 : 1);
+        if (index >= resource_extra_start) return section == (index == resource_extra_start + 2 || index == resource_extra_start + 3 || index == resource_extra_start + 5 ? 0 : index == resource_extra_start + 1 ? 6 : 1);
         if (index >= recast_start) return section == 9;
         if (index >= status_start) return section == 7;
         if (index >= text_start || index == 17) return section == 6;
@@ -326,6 +328,7 @@ namespace xiui
             case 1: return module_option::Toggle("Independent resource text", "Use separate HP, MP and TP value text profiles.", &type.split_values);
             case 2: return module_option::Toggle("Estimated remaining lifetime", "Show an estimate from jug durations or a successful Charm's checked mob level, charisma and Charm+ gear. Charm automatically checks its target; unknown durations stay unavailable.", &type.estimate_lifetime).VisibleWhen(lifetimeType);
             case 3: return module_option::Slider("Charm bonus charisma", "Additional charisma used by future charm duration estimates.", &type.bonus_charisma, 0, 500, 1).VisibleWhen(this->view_ == static_cast<size_t>(pet_kind::charm));
+            case 5: return module_option::Toggle("Stay recovery estimate", "Estimate the next HP recovery after Stay using Phoenix rules only.", &type.stay_recovery).VisibleWhen(lifetimeType);
             default: return module_option::Toggle("Anchor bottom", "Keep the bottom edge fixed as pet contents change height.", &type.align_bottom);
             }
         }
@@ -333,7 +336,7 @@ namespace xiui
         if (index >= status_start) return type.statuses.Option(index - status_start);
         if (index >= text_start) return TextProfileOption(index - text_start, type.text[type.selected_text]).VisibleWhen(
             type.selected_text == 0 || (type.selected_text == 1 ? type.hp || (mpType && type.mp) || type.tp :
-            type.selected_text == 2 ? type.distance || type.elapsed || (lifetimeType && type.lifetime) :
+            type.selected_text == 2 ? type.distance || type.elapsed || (lifetimeType && (type.lifetime || type.stay_recovery)) :
             type.selected_text == 3 ? type.statuses.enabled : type.selected_text >= 5 && type.selected_text <= 7 ? type.split_values : type.recasts));
         if (index >= meter_start) return MeterStyleOption(index - meter_start, type.meters[type.resource]).VisibleWhen(resourceVisible);
         auto& portraitStyle = this->PortraitStyle(static_cast<pet_kind>(this->view_), ui::avatar_portrait_names[this->selected_avatar_]);
@@ -548,6 +551,9 @@ namespace xiui
                 height += std::max(1.0f, settings.meters[resource].height) + 2 + resourceTextHeight(resource) * .5f + settings.spacing;
         const bool lifetime = settings.lifetime && (kind == pet_kind::jug || kind == pet_kind::charm) && (actual || context.IsEditing());
         if (settings.distance || (settings.elapsed && !lifetime)) height += lineHeight(2) + settings.spacing;
+        const bool stay = settings.stay_recovery && (kind == pet_kind::jug || kind == pet_kind::charm) &&
+            (context.IsEditing() || (actual && snapshot.stay_recovery != 0));
+        if (stay) height += lineHeight(2) + settings.spacing;
         if (lifetime) height += lineHeight(2) + settings.spacing;
         height += ui::StatusStripHeight(statuses.size(), width, settings.statuses);
         const auto& recasts = settings.recast_style;
@@ -618,6 +624,12 @@ namespace xiui
             const auto text = actual && settings.estimate_lifetime && snapshot.estimated_expires ? (snapshot.estimated_expires > now ?
                 i18n::Format("Estimated %s", FormatRecastTime(static_cast<float>(snapshot.estimated_expires - now) / 1000, false).c_str()) :
                 std::string{i18n::Text("Lifetime estimate elapsed")}) : LifetimeLabel(actual ? snapshot.observed_since : 0, now, settings.elapsed);
+            const ui::rect at{x, y, width, lineHeight(2)}; context.DrawText(text.c_str(), at, at, settings.text[2]); y += lineHeight(2) + settings.spacing;
+        }
+        if (stay)
+        {
+            const auto seconds = context.IsEditing() ? 6.0f : snapshot.stay_recovery > now ? static_cast<float>(snapshot.stay_recovery - now) / 1000 : 0.0f;
+            const auto text = i18n::Format("Stay recovery ~%s", FormatRecastTime(seconds, false).c_str());
             const ui::rect at{x, y, width, lineHeight(2)}; context.DrawText(text.c_str(), at, at, settings.text[2]); y += lineHeight(2) + settings.spacing;
         }
         this->status_bounds_ = {x, y, width, 0}; this->drawn_kind_ = kind;

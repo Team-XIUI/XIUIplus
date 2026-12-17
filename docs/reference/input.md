@@ -48,6 +48,9 @@ Ashita keybinds stay suppressed while an XIUI+ surface captures the keyboard, an
 
 ## Controller
 
+**Appearance → Controller Focus** has independent **Controller in chat** and **Controller in settings** preferences. Turning off chat removes both XIUI+ logs from controller window cycling and the focus picker. Keyboard history and mouse interaction remain available. Turning off settings releases controller navigation while the settings window is open. Use the keyboard or mouse to turn it back on. Both choices default to on and leave the first-run setup and other navigation targets available.
+
+
 First-load [Setup](setup.md) shares mouse, keyboard and controller actions. It captures input while visible, keeps held confirmation and pointer releases owned through dismissal, and yields to native text, targeting, events and foreground loss.
 
 `/xiuiplus focus` opens the picker; `/xiuiplus focus <area>` enters a supported surface and `off` releases it. Focus uses stable identities, visible feedback and the same actions as pointer/keyboard controls. Directions repeat; activation and destructive confirmation require a fresh press. Configuration/modals can capture exclusively; ordinary chat-history browsing leaves movement/camera sticks available.

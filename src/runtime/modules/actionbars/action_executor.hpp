@@ -1,6 +1,7 @@
 #pragma once
 
 #include "action_model.hpp"
+#include "chat/macro_phrases.hpp"
 
 #include <functional>
 #include <optional>
@@ -39,6 +40,8 @@ namespace xiui
         auto Timeline(void) const -> std::vector<std::string>;
         auto Clear(void) -> void;
         auto SetNativeRunner(std::function<bool(const native_macro_ref&)> run) -> void { this->native_runner_ = std::move(run); }
+        auto SetPhrases(std::function<const macro_phrases&()> load) -> void { this->phrases_ = std::move(load); }
+        auto Phrases(void) const -> const macro_phrases* { return this->phrases_ ? &this->phrases_() : nullptr; }
         auto SetMacroResolver(std::function<action_slot(const action_slot&)> resolve) -> void { this->macro_resolver_ = std::move(resolve); }
         auto SetUtc(uint32_t utc) -> void { this->utc_ = utc; }
         static auto Commands(const action_slot& slot, const std::string& resourceName) -> std::vector<std::string>;
@@ -59,6 +62,7 @@ namespace xiui
         uint64_t last_dispatch_{};
         size_t last_line_{}, last_total_{};
         std::function<bool(const native_macro_ref&)> native_runner_{};
+        std::function<const macro_phrases&()> phrases_{};
         std::function<action_slot(const action_slot&)> macro_resolver_{};
         struct macro_step { std::string command{}; uint64_t delay{}; bool subtarget{}; int mode{-1}; };
         std::vector<macro_step> pending_{};

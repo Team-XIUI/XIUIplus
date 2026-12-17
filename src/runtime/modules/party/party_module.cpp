@@ -218,6 +218,8 @@ namespace xiui
         this->selection_style_.padding_x = std::clamp(store.ReadFloat(section, "selection_padding_x", 6), 0.0f, 16.0f);
         this->selection_style_.padding_y = std::clamp(store.ReadFloat(section, "selection_padding_y", 4), 0.0f, 12.0f);
         this->selection_style_.arrow = store.ReadBool(section, "selection_arrow", true);
+        this->selection_offset_.x = std::clamp(store.ReadFloat(section, "selection_offset_x", 0), -128.0f, 128.0f);
+        this->selection_offset_.y = std::clamp(store.ReadFloat(section, "selection_offset_y", 0), -64.0f, 64.0f);
         this->selection_width_extension_ = std::clamp(store.ReadFloat(section, "selection_width_extension", 0), -128.0f, 256.0f);
         this->selection_height_extension_ = std::clamp(store.ReadFloat(section, "selection_height_extension", 0), -64.0f, 128.0f);
         this->status_placement_ = std::clamp(store.ReadInt(section, "status_placement", status_left), status_left, status_inline);
@@ -331,6 +333,8 @@ namespace xiui
         store.WriteFloat(section, "selection_padding_x", this->selection_style_.padding_x);
         store.WriteFloat(section, "selection_padding_y", this->selection_style_.padding_y);
         store.WriteBool(section, "selection_arrow", this->selection_style_.arrow);
+        store.WriteFloat(section, "selection_offset_x", this->selection_offset_.x);
+        store.WriteFloat(section, "selection_offset_y", this->selection_offset_.y);
         store.WriteFloat(section, "selection_width_extension", this->selection_width_extension_);
         store.WriteFloat(section, "selection_height_extension", this->selection_height_extension_);
         store.WriteInt(section, "status_placement", this->status_placement_);
@@ -359,6 +363,12 @@ namespace xiui
 
     auto party_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == selection_offset_start)
+            return module_option::Slider("Selection X offset", "Shift the highlight left or right without moving the party row.",
+                &this->selection_offset_.x, -128, 128, 1, module_option_group::appearance).Ordered(412, true).VisibleWhen(this->selection_);
+        if (index == selection_offset_start + 1)
+            return module_option::Slider("Selection Y offset", "Shift the highlight up or down without moving the party row.",
+                &this->selection_offset_.y, -64, 64, 1, module_option_group::appearance).Ordered(413).VisibleWhen(this->selection_);
         if (index >= selection_size_options_start && index < selection_size_options_start + 2)
         {
             const bool width = index == selection_size_options_start;
@@ -611,6 +621,7 @@ namespace xiui
     auto party_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
         if (section >= this->ConfigSections().size() || index >= this->OptionCount() || index == 2) return false;
+        if (index >= selection_offset_start && index < selection_offset_start + 2) return section == selection_section;
         if (index >= selection_size_options_start && index < selection_size_options_start + 2) return section == selection_section;
         if (index == job_theme_option) return section == jobs_section;
         if (index == solid_black_option || index == frame_option) return section == window_section;
@@ -844,7 +855,8 @@ namespace xiui
         const auto padding = this->SelectionPadding();
         const float width = std::max(1.0f, row.width + 2 * padding.x + this->selection_width_extension_);
         const float height = std::max(1.0f, row.height + 2 * padding.y + this->selection_height_extension_);
-        return {row.x + (row.width - width) * 0.5f, row.y + (row.height - height) * 0.5f, width, height};
+        return {row.x + (row.width - width) * 0.5f + this->selection_offset_.x,
+            row.y + (row.height - height) * 0.5f + this->selection_offset_.y, width, height};
     }
 
     auto party_module::BarWidth(const size_t bar, const float available) const -> float
@@ -1134,7 +1146,7 @@ namespace xiui
         for (size_t i = 0; i < std::min(member.buff_count, member.buffs.size()); ++i)
         {
             auto& group = result[ui::IsDebuffStatus(member.buffs[i]) ? 1 : 0];
-            group.effects[group.count++] = {member.buffs[i], 0, 0, member.buff_expires[i], false};
+            group.effects[group.count++] = member.BuffStatus(i);
         }
         return result;
     }
@@ -1218,7 +1230,7 @@ namespace xiui
         }
         std::array<combat_status, 32> ordered{};
         if (this->status_order_ == 0)
-            for (size_t i = 0; i < member.buff_count; ++i) ordered[i] = {member.buffs[i], 0, 0, member.buff_expires[i], false};
+            for (size_t i = 0; i < member.buff_count; ++i) ordered[i] = member.BuffStatus(i);
         else
         {
             const size_t first = this->status_order_ == 1 ? 1 : 0;

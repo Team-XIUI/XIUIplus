@@ -5,6 +5,7 @@
 #include "chat/chat_stack_layout.hpp"
 #include "chat/chat_encoding.hpp"
 #include "chat/chat_token.hpp"
+#include "chat/item_phrase.hpp"
 #include "chat/chat_text.hpp"
 #include "resources/auto_translate.hpp"
 #include "utf8.hpp"
@@ -21,6 +22,9 @@ namespace
 {
     constexpr float dialogue_prompt_padding = 2.0f;
     constexpr uint64_t input_animation_ms = 240;
+    // Keep existing source values 0, 1 and 2 stable. Extra tabs use 0 for Off and 1 for All.
+    constexpr const char* message_sources[]{"Window 1", "Window 2", "All", "Chat", "Party", "Linkshell", "Tell", "Combat", "System"};
+    constexpr const char* tab_choices[]{"Off", "All", "Chat", "Party", "Linkshell", "Tell", "Combat", "System"};
 
     auto InputEase(const float progress) -> float
     { return progress * progress * progress * (progress * (progress * 6 - 15) + 10); }
@@ -214,6 +218,7 @@ namespace xiui
         {
             this->ApplyWindowSettings(this->parent_->CaptureWindowSettings());
             this->visible_tabs_ = this->parent_->visible_tabs_;
+            this->extra_tabs_ = this->parent_->extra_tabs_;
             this->channel_ = this->parent_->channel_;
             this->defaults_initialized_ = true;
         }
@@ -242,7 +247,8 @@ namespace xiui
     {
         return {this->state_.bounds.width, this->state_.bounds.height, this->container_, this->text_, this->chrome_, this->line_spacing_,
             this->message_animation_, this->message_animation_speed_, this->collapse_mode_, this->collapse_delay_, this->collapse_min_lines_,
-            this->collapse_max_lines_, this->height_limits_lines_, this->timestamp_display_, this->timestamp_color_enabled_, this->timestamp_color_, this->background_};
+            this->collapse_max_lines_, this->height_limits_lines_, this->timestamp_display_, this->timestamp_color_enabled_, this->timestamp_color_,
+            this->sender_color_enabled_, this->sender_color_, this->background_};
     }
 
     auto chat_module::ApplyWindowSettings(const window_settings& settings) -> void
@@ -272,6 +278,8 @@ namespace xiui
         this->timestamp_display_ = settings.timestamp_display;
         this->timestamp_color_enabled_ = settings.timestamp_color_enabled;
         this->timestamp_color_ = settings.timestamp_color;
+        this->sender_color_enabled_ = settings.sender_color_enabled;
+        this->sender_color_ = settings.sender_color;
     }
 
     auto chat_module::ApplyTextDefaults(const ui::theme& theme) -> void
@@ -309,10 +317,13 @@ namespace xiui
         this->source_ = this->secondary_ ? 1 : 0;
         this->active_tab_ = static_cast<int>(this->secondary_ ? chat_tab::window2 : chat_tab::window1);
         this->visible_tabs_ = {};
+        this->extra_tabs_ = {};
         this->timestamp_display_ = 0;
         this->input_counter_ = true;
         this->timestamp_color_enabled_ = true;
         this->timestamp_color_ = 0xFFB0B0B0;
+        this->sender_color_enabled_ = false;
+        this->sender_color_ = 0xFFFFDD90;
         this->line_spacing_ = 2.0f;
         if (!this->secondary_) { this->alerts_ = {}; this->colors_ = {}; }
         this->cache_revision_ = UINT64_MAX;
@@ -351,9 +362,12 @@ namespace xiui
         this->timestamp_display_ = std::clamp(store.ReadInt(this->Id(), "timestamp_display", store.ReadBool(this->Id(), "timestamps", false) ? 2 : 0), 0, 3);
         this->timestamp_color_enabled_ = store.ReadInt(this->Id(), "timestamp_color_version", 0) < 1 || store.ReadBool(this->Id(), "timestamp_color_enabled", true);
         this->timestamp_color_ = store.ReadArgb(this->Id(), "timestamp_color", 0xFFB0B0B0);
+        this->sender_color_enabled_ = store.ReadBool(this->Id(), "sender_color_enabled", false);
+        this->sender_color_ = store.ReadArgb(this->Id(), "sender_color", 0xFFFFDD90);
         const bool legacy = store.ReadInt(this->Id(), "layout_version", 0) < 3;
-        this->source_ = legacy ? (this->secondary_ ? 1 : 0) : std::clamp(store.ReadInt(this->Id(), "source", this->secondary_ ? 1 : 0), 0, 2);
-        this->active_tab_ = static_cast<int>(this->source_ == 0 ? chat_tab::window1 : this->source_ == 1 ? chat_tab::window2 : chat_tab::all);
+        this->SelectSource(legacy ? (this->secondary_ ? 1 : 0) : store.ReadInt(this->Id(), "source", this->secondary_ ? 1 : 0));
+        this->extra_tabs_[0] = std::clamp(store.ReadInt(this->Id(), "extra_tab_1", 0), 0, static_cast<int>(std::size(tab_choices)) - 1);
+        this->extra_tabs_[1] = std::clamp(store.ReadInt(this->Id(), "extra_tab_2", 0), 0, static_cast<int>(std::size(tab_choices)) - 1);
         this->visible_tabs_[0] = !legacy && store.ReadBool(this->Id(), "tab_window1", false);
         this->visible_tabs_[1] = !legacy && store.ReadBool(this->Id(), "tab_window2", false);
         this->channel_ = std::clamp(store.ReadInt(this->Id(), "channel", game_channel), 0, static_cast<int>(std::size(channels)) - 1);
@@ -440,11 +454,15 @@ namespace xiui
         store.WriteBool(this->Id(), "timestamp_color_enabled", window.timestamp_color_enabled);
         store.WriteInt(this->Id(), "timestamp_color_version", 1);
         store.WriteArgb(this->Id(), "timestamp_color", window.timestamp_color);
+        store.WriteBool(this->Id(), "sender_color_enabled", window.sender_color_enabled);
+        store.WriteArgb(this->Id(), "sender_color", window.sender_color);
         store.WriteBool(this->Id(), "timestamps", window.timestamp_display >= 2);
         store.WriteInt(this->Id(), "active_tab", this->active_tab_);
         store.WriteInt(this->Id(), "source", this->source_);
         store.WriteBool(this->Id(), "tab_window1", this->visible_tabs_[0]);
         store.WriteBool(this->Id(), "tab_window2", this->visible_tabs_[1]);
+        store.WriteInt(this->Id(), "extra_tab_1", this->extra_tabs_[0]);
+        store.WriteInt(this->Id(), "extra_tab_2", this->extra_tabs_[1]);
         store.WriteInt(this->Id(), "layout_version", 4);
         if (this->secondary_) store.WriteBool(this->Id(), "defaults_initialized", this->defaults_initialized_);
         store.WriteInt(this->Id(), "channel", this->channel_);
@@ -471,6 +489,7 @@ namespace xiui
     auto chat_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
+        if (index >= this->ExtraTabsStart()) return section == 1;
         if (index >= this->ContainerOptionStart()) return section == 3;
         if (this->secondary_ && index == this->MatchWindow1Option()) return section == 0;
         if (index >= this->CollapseOptionStart()) return section == 2;
@@ -507,12 +526,16 @@ namespace xiui
 
     auto chat_module::InheritedWindowOption(const size_t index) const -> bool
     {
-        return index < this->ContentOptionCount() && index != 0 && index != this->MatchWindow1Option() && !(index >= 7 && index <= 9) &&
+        return index < this->ExtraTabsStart() && index != 0 && index != this->MatchWindow1Option() && !(index >= 7 && index <= 9) &&
             !(index >= this->NativeFiltersStart() && index < this->AnimationOptionStart());
     }
 
     auto chat_module::WindowOption(const size_t index) -> module_option
     {
+        if (index >= this->ExtraTabsStart() && index < this->ContentOptionCount())
+            return module_option::Dropdown(index == this->ExtraTabsStart() ? "Extra tab 1" : "Extra tab 2",
+                "Add a filtered tab using messages from both game windows. Each tab remembers its scroll position.",
+                &this->extra_tabs_[index - this->ExtraTabsStart()], tab_choices, std::size(tab_choices));
         if (index == this->ContainerOptionStart())
             return module_option::Toggle("Background", "Show a background behind normal and expanded chat.",
                 &this->background_, module_option_group::appearance).Ordered(440);
@@ -557,6 +580,10 @@ namespace xiui
         }
         if (index >= this->NativeFiltersStart() && this->native_filters_ != nullptr)
             return this->native_filters_->Option(index - this->NativeFiltersStart(), this->secondary_);
+        if (index == this->SenderColorOptionStart())
+            return module_option::Toggle("Separate sender color", "Give chat names their own color while keeping messages in their channel colors.", &this->sender_color_enabled_, module_option_group::colors);
+        if (index == this->SenderColorOptionStart() + 1)
+            return module_option::Color("Sender color", "Name color in this window and its expanded history.", &this->sender_color_, module_option_group::colors).VisibleWhen(this->sender_color_enabled_);
         if (index == this->TimestampColorOptionStart())
             return module_option::Toggle("Separate timestamp color", "Use an independent timestamp color in this window; messages retain their channel colors.", &this->timestamp_color_enabled_, module_option_group::colors).VisibleWhen(this->timestamp_display_ != 1);
         if (index == this->TimestampColorOptionStart() + 1)
@@ -599,11 +626,10 @@ namespace xiui
         }
         if (!this->secondary_ && index == 7)
             return module_option::Choice("Send channel", "Game follows the native chat menu's selected channel. Other choices override it for ordinary messages; typed /commands always take priority.", &this->channel_, channels, std::size(channels));
-        constexpr static const char* sources[]{"Window 1", "Window 2", "All"};
         const size_t first = this->secondary_ ? 7 : 8;
         switch (index - first)
         {
-        case 0: return module_option::Choice("Messages", "Follow the game's Window 1, Window 2, or their union.", &this->source_, sources, 3);
+        case 0: return module_option::Choice("Messages", "Show one game window, all received lines or a specific message category.", &this->source_, message_sources, std::size(message_sources));
         case 1: return module_option::Toggle("Window 1 tab", "Optional tab above this window. Hidden by default.", &this->visible_tabs_[0]);
         case 2: return module_option::Toggle("Window 2 tab", "Optional tab above this window. Hidden by default.", &this->visible_tabs_[1]);
         case 3:
@@ -616,6 +642,16 @@ namespace xiui
             break;
         }
         return TextProfileOption(index - (this->secondary_ ? 10 : 12), this->text_);
+    }
+
+    auto chat_module::SelectSource(const int source) -> void
+    {
+        this->source_ = std::clamp(source, 0, static_cast<int>(std::size(message_sources)) - 1);
+        this->active_tab_ = this->source_ < 2 ? static_cast<int>(chat_tab::window1) + this->source_ : this->source_ - 2;
+        auto& tab = this->tabs_[this->active_tab_];
+        if (tab.scroll == 0) tab.unread = 0;
+        this->message_entrances_.clear();
+        this->ResetCollapse();
     }
 
     auto chat_module::OnContentOptionChanged(const size_t index) -> void
@@ -643,8 +679,7 @@ namespace xiui
         if (index == this->SoundsOptionStart()) this->Alerts().UpdateKeywords();
         if (!this->secondary_ && index == 11 && this->second_window_ != nullptr && this->second_window_->state_.enabled)
             this->second_window_->EnsureWindowDefaults();
-        if (index == (this->secondary_ ? 7u : 8u))
-            this->active_tab_ = static_cast<int>(this->source_ == 0 ? chat_tab::window1 : this->source_ == 1 ? chat_tab::window2 : chat_tab::all);
+        if (index == (this->secondary_ ? 7u : 8u)) this->SelectSource(this->source_);
         if (!this->state_.enabled) this->Focus(false);
         if (this->second_window_ != nullptr && this->second_window_->MatchingWindow1()) this->second_window_->EnsureWindowDefaults();
     }
@@ -998,12 +1033,20 @@ namespace xiui
         layout result{};
         const auto frame = this->FrameBounds(design);
         result.content = ui::container_renderer::ContentBounds(frame, this->container_);
-        float x = result.content.x;
+        std::array<size_t, 4> visible{};
+        size_t count{};
         for (size_t window = 0; window < this->visible_tabs_.size(); ++window)
+            if (this->visible_tabs_[window]) visible[count++] = static_cast<size_t>(chat_tab::window1) + window;
+        for (size_t i = 0; i < this->extra_tabs_.size(); ++i)
+            if (this->extra_tabs_[i] > 0 && (i == 0 || this->extra_tabs_[i] != this->extra_tabs_[0]))
+                visible[count++] = static_cast<size_t>(this->extra_tabs_[i] - 1);
+        float x = result.content.x;
+        for (size_t i = 0; i < count; ++i)
         {
-            if (!this->visible_tabs_[window]) continue;
-            const size_t tab = static_cast<size_t>(chat_tab::window1) + window;
-            const float width = design.MeasureText(chat_tab_names[tab], ChatThemeStyle(design, this->chrome_.style, true)) + 22.0f;
+            const auto tab = visible[i];
+            const float maximum = std::max(1.0f, (result.content.width + 2) / static_cast<float>(count) - 2);
+            const auto title = i18n::Text(chat_tab_names[tab]);
+            const float width = std::min(maximum, design.MeasureText(title, ChatThemeStyle(design, this->chrome_.style, true)) + 22.0f);
             result.tabs[tab] = {x, frame.y - 28, width, 24};
             x += width + 2;
         }
@@ -1167,9 +1210,8 @@ namespace xiui
         for (size_t index = 0; index < layout.tabs.size(); ++index)
             if (Contains(layout.tabs[index], x, y))
             {
-                this->active_tab_ = static_cast<int>(index);
-                this->source_ = index == static_cast<size_t>(chat_tab::window1) ? 0 : 1;
-                if (this->tabs_[index].scroll == 0) this->tabs_[index].unread = 0;
+                const auto window1 = static_cast<size_t>(chat_tab::window1);
+                this->SelectSource(static_cast<int>(index >= window1 ? index - window1 : index + 2));
                 save = true;
                 return true;
             }
@@ -1194,6 +1236,32 @@ namespace xiui
         return true;
     }
 
+    auto chat_module::ObserveSelectedItem(IAshitaCore* core, uint64_t now) -> void
+    {
+        if (now < this->next_item_sample_) return;
+        this->next_item_sample_ = now + 100;
+        const auto* memory = core != nullptr ? core->GetMemoryManager() : nullptr;
+        const auto player = memory != nullptr ? xiui::ashita::View(memory->GetPlayer()) : nullptr;
+        const auto party = memory != nullptr ? xiui::ashita::View(memory->GetParty()) : nullptr;
+        if (!player || !party || player->GetIsZoning() || !party->GetMemberIsActive(0)) return;
+        const auto owner = party->GetMemberServerId(0);
+        if (!owner) return;
+        if (owner != this->item_owner_)
+        {
+            this->item_owner_ = owner;
+            this->recent_items_.clear();
+            this->owned_keys_.clear();
+            this->next_key_refresh_ = 0;
+        }
+        const auto* inventory = memory->GetInventory();
+        if (!inventory) return;
+        const auto id = inventory->GetSelectedItemId();
+        if (!id || id > 0xFFFD || (!this->recent_items_.empty() && this->recent_items_.front() == id)) return;
+        std::erase(this->recent_items_, id);
+        this->recent_items_.insert(this->recent_items_.begin(), id);
+        if (this->recent_items_.size() > 32) this->recent_items_.pop_back();
+    }
+
     auto chat_module::Candidates(IAshitaCore* core) -> std::vector<chat_completion>
     {
         constexpr const char* builtin[]{
@@ -1212,6 +1280,34 @@ namespace xiui
                 if (const auto* name = entity->GetName(index); name != nullptr && name[0] != '\0')
                 { auto text = FromGameText(name); values.push_back({text, text, chat_completion_kind::player}); }
         this->LoadCompletions(core);
+        const auto player = memory != nullptr ? xiui::ashita::View(memory->GetPlayer()) : nullptr;
+        const auto party = memory != nullptr ? xiui::ashita::View(memory->GetParty()) : nullptr;
+        auto* resources = this->completion_resources_;
+        if (resources && player && party && !player->GetIsZoning() && party->GetMemberIsActive(0) &&
+            this->item_owner_ && this->item_owner_ == party->GetMemberServerId(0))
+        {
+            const auto append = [&](uint16_t id, bool key, const char* name) {
+                if (!name || !*name || *name == '.') return;
+                auto label = FromGameText(name);
+                auto token = ItemPhraseToken(id, key, this->phrase_language_);
+                if (label.empty() || token.empty()) return;
+                this->auto_translate_labels_.try_emplace(token, label);
+                values.push_back({std::move(label), std::move(token), chat_completion_kind::auto_translate});
+            };
+            for (const auto id : this->recent_items_)
+                if (const auto* item = resources->GetItemById(id); item != nullptr)
+                    append(id, false, item->Name[this->phrase_language_] ? item->Name[this->phrase_language_] : item->Name[0]);
+            // Ashita exposes ownership but no cursor for the native Key Items menu.
+            const auto now = ::GetTickCount64();
+            if (now >= this->next_key_refresh_)
+            {
+                this->owned_keys_.clear();
+                for (uint16_t id = 0; id < 4096; ++id)
+                    if (player->HasKeyItem(id)) this->owned_keys_.push_back(id);
+                this->next_key_refresh_ = now + 10000;
+            }
+            for (const auto id : this->owned_keys_) append(id, true, resources->GetString("keyitems.names", id));
+        }
         values.insert(values.end(), this->resource_completions_.begin(), this->resource_completions_.end());
         return values;
     }
@@ -1221,6 +1317,7 @@ namespace xiui
         auto* resources = core != nullptr ? core->GetResourceManager() : nullptr;
         if (resources == this->completion_resources_) return;
         this->completion_resources_ = resources;
+        this->macro_phrases_.reset();
         this->resource_completions_.clear();
         this->auto_translate_labels_.clear();
         if (resources == nullptr) return;
@@ -1233,6 +1330,7 @@ namespace xiui
         const auto* current = resources->GetString("jobs.names", 1u);
         const auto* japanese = resources->GetString("jobs.names", 1u, 1u);
         const bool jp = current != nullptr && japanese != nullptr && std::strcmp(current, japanese) == 0;
+        this->phrase_language_ = jp ? 1 : 2;
         char path[2048]{};
         resources->GetFilePath(jp ? 55545 : 55665, path, sizeof(path));
         std::ifstream file{path, std::ios::binary | std::ios::ate};
@@ -1286,17 +1384,28 @@ namespace xiui
         editor.Set(std::string{prefix});
         editor.CompleteCandidates(this->Candidates(core), false);
         size_t verified{}, count{};
-        std::string names;
+        std::string names, example;
         for (const auto& match : editor.Completions())
         {
             if (match.kind != chat_completion_kind::auto_translate) continue;
             std::array<char, 512> expanded{};
-            if (core != nullptr && core->GetChatManager() != nullptr && core->GetChatManager()->ParseAutoTranslate(match.value.c_str(), expanded.data(), expanded.size(), false) > 0 &&
-                FromGameText(expanded.data()) == match.label) ++verified;
+            if (core != nullptr && core->GetChatManager() != nullptr)
+            {
+                const auto length = core->GetChatManager()->ParseAutoTranslate(match.value.c_str(), expanded.data(), expanded.size(), false);
+                const auto text = length > 0 ? FromGameText(expanded.data()) : std::string{};
+                // The game capitalizes the first word of key items such as "map of ...".
+                if (!text.empty() && ::_stricmp(text.c_str(), match.label.c_str()) == 0) ++verified;
+                else if (example.empty())
+                {
+                    const bool unchanged = std::string_view{expanded.data()} == match.value;
+                    const auto result = unchanged ? "unchanged" : text.empty() ? "no expansion" : text;
+                    example = " [first difference: " + match.label + " -> " + result + "]";
+                }
+            }
             if (count++ < 16) { if (!names.empty()) names += ", "; names += match.label; }
         }
         const auto report = "[XIUI+] Auto-translate: " + std::to_string(this->auto_translate_labels_.size()) + " cached; " + std::to_string(count) + " matches (" +
-            std::to_string(verified) + " native token round-trips): " + names;
+            std::to_string(verified) + " native token round-trips)" + example + ": " + names;
         std::string encoded;
         return ToGameText(report, encoded) ? encoded : report;
     }
@@ -1728,9 +1837,10 @@ namespace xiui
                 if (used > 0.0f && used + tokenWidth > width)
                 {
                     if (token.find_first_not_of(' ') == std::string::npos) return;
-                    finish();
+                    // Split a long first word rather than leaving the timestamp alone on a row.
+                    if (row.spans.empty() || !row.spans.back().timestamp) finish();
                 }
-                if (tokenWidth <= width)
+                if (used + tokenWidth <= width)
                 {
                     if (!row.spans.empty() && row.spans.back().color == color && row.spans.back().timestamp == timestamp && row.spans.back().dialogue_prompt == prompt && row.spans.back().emphasis == emphasis && row.spans.back().name == name) { row.spans.back().text += token; row.spans.back().width += tokenWidth; }
                     else row.spans.push_back({token, color, tokenWidth, timestamp, prompt, emphasis, name});
@@ -1828,6 +1938,7 @@ namespace xiui
     auto chat_module::SpanColor(const rendered_row& row, const rendered_span& span, const chat_palette& palette, const bool xiv1) const -> D3DCOLOR
     {
         if (span.timestamp && this->timestamp_color_enabled_) return this->timestamp_color_;
+        if (span.name && this->sender_color_enabled_ && ChatTabMatches(chat_tab::chat, row.mode, 1)) return this->sender_color_;
         const auto configured = palette.modes[row.mode & 0xFF];
         const auto base = configured != 0 ? configured : row.color;
         const auto inlineColor = span.color >= 0 && static_cast<size_t>(span.color) < palette.colors.size() ? palette.colors[span.color] : 0;
@@ -1953,7 +2064,8 @@ namespace xiui
             if (layout.tabs[index].height <= 0) continue;
             auto profile = ChatThemeProfile(context.Design(), this->chrome_);
             profile.style.alignment = ui::text_alignment::center;
-            DrawChatTab(context, layout.tabs[index], chat_tab_names[index], static_cast<int>(index) == this->active_tab_, profile);
+            const auto title = ui::FitText(context.Design(), i18n::Text(chat_tab_names[index]), layout.tabs[index].width - 10, profile.style);
+            DrawChatTab(context, layout.tabs[index], title.c_str(), static_cast<int>(index) == this->active_tab_, profile);
             const ui::rect label{layout.tabs[index].x + 5.0f, layout.tabs[index].y, layout.tabs[index].width - 10.0f, layout.tabs[index].height};
             if (this->tabs_[index].unread > 0) context.Design().FillRect({label.x + label.width - 1.0f, label.y + 3.0f, 3.0f, 3.0f}, theme.colors.accent);
         }

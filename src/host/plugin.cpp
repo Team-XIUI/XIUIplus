@@ -515,7 +515,7 @@ namespace xiui
         snapshot.chat_colors = this->chat_colors_;
         snapshot.chat_capture_available = this->native_chat_.IsAvailable();
         snapshot.native_ui = this->native_hud_.UiState();
-        if (this->BuildSnapshot(snapshot) && !this->runtime_.Render(snapshot) && this->runtime_.HasFaulted() && !this->runtime_fault_reported_)
+        if (this->BuildSnapshot(snapshot, true) && !this->runtime_.Render(snapshot) && this->runtime_.HasFaulted() && !this->runtime_fault_reported_)
         {
             this->runtime_fault_reported_ = true;
             this->WriteChat("[XIUI+] Runtime faulted and was quarantined; publish a new runtime generation to recover.");
@@ -896,7 +896,7 @@ namespace xiui
         this->world_overlay_at_end_=sceneEnd;
         if (!this->IsLoggedIn()) return;
         hud_snapshot snapshot{}; snapshot.native_ui=this->native_hud_.UiState();
-        if (this->BuildSnapshot(snapshot)) this->runtime_.RenderWorld(snapshot);
+        if (this->BuildSnapshot(snapshot, false)) this->runtime_.RenderWorld(snapshot);
     }
 
     auto plugin::IsLoggedIn(void) const -> bool
@@ -908,7 +908,7 @@ namespace xiui
         return player != nullptr && player->GetLoginStatus() == static_cast<uint8_t>(Ashita::FFXI::Enums::LoginStatus::LoggedIn);
     }
 
-    auto plugin::BuildSnapshot(hud_snapshot& snapshot) const -> bool
+    auto plugin::BuildSnapshot(hud_snapshot& snapshot, bool includeFishing) const -> bool
     {
         snapshot.camera_valid = this->scene_camera_valid_;
         snapshot.scene_view = this->scene_view_;
@@ -962,7 +962,7 @@ namespace xiui
                 anchor.valid = ProjectWorldPoint(ground, this->scene_view_, this->scene_projection_, hudViewport, anchor.x, anchor.y);
             }
         snapshot.native_hud_available_mask = this->native_hud_.AvailableMask();
-        if (party->GetMemberIsActive(0) && !player->GetIsZoning())
+        if (includeFishing && party->GetMemberIsActive(0) && !player->GetIsZoning())
             snapshot.fishing_stamina_percent = this->native_hud_.FishingStaminaPercent();
         snapshot.exp_current = player->GetExpCurrent();
         snapshot.exp_needed = std::max<uint32_t>(1, player->GetExpNeeded());

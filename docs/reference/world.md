@@ -11,3 +11,7 @@ All eight weekdays, the twenty weather types and the unavailable label follow th
 **Focused check:** `xiui_world_smoke`.
 
 [Shared foundations](../foundations.md) · [Check commands](../../tests/README.md)
+
+## Moon phase
+
+Moon phase shows illumination and whether the moon is waxing or waning. It can stay visible with the date turned off.

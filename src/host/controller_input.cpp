@@ -55,6 +55,9 @@ namespace xiui
         this->core_ = core;
         this->runtime_ = &runtime;
         this->ResolveConfiguration();
+        this->mapping_retries_ = this->status_.bindings_known ||
+            (this->status_.configuration_known && !this->status_.gamepad_enabled) ? 0 : 4;
+        this->next_mapping_retry_ = ::GetTickCount64() + 2000;
         this->Tick();
     }
 
@@ -74,13 +77,15 @@ namespace xiui
         this->crossbar_backend_ = controller_backend::none;
         this->crossbar_revision_ = 0;
         this->native_mapping_.clear();
+        this->mapping_retries_ = 0;
+        this->next_mapping_retry_ = 0;
         this->crossbar_configured_ = false;
         this->direct_device_ = nullptr;
         this->last_state_at_ = this->next_status_at_ = 0;
         this->was_suspended_ = false;
     }
 
-    auto controller_input::ResolveConfiguration(void) -> void
+    auto controller_input::ResolveConfiguration(const bool retry) -> void
     {
         // These reads stay in-process so Ashita's registry virtualization applies.
         constexpr const char* paths[]{
@@ -90,20 +95,38 @@ namespace xiui
         const char* registryPath = nullptr;
         for (const auto* path : paths)
             if (registry_value(path, "padmode000")) { registryPath = path; break; }
+        auto resolved = this->status_;
         std::vector<int32_t> mode;
         if (const auto value = effective_values(this->core_, "padmode000", registryPath);
             value && ParseControllerValues(*value, mode) && mode.size() >= 6 &&
             (mode[0] == 0 || mode[0] == 1) && (mode[5] == 0 || mode[5] == 1))
         {
-            this->status_.configuration_known = true;
-            this->status_.gamepad_enabled = mode[0] != 0;
-            this->status_.backend = mode[5] != 0 ? controller_backend::xinput : controller_backend::direct_input;
+            resolved.configuration_known = true;
+            resolved.gamepad_enabled = mode[0] != 0;
+            resolved.backend = mode[5] != 0 ? controller_backend::xinput : controller_backend::direct_input;
         }
+        else if (retry) return;
         std::vector<int32_t> mapping;
         if (const auto value = effective_values(this->core_, "padsin000", registryPath);
             value && ParseControllerValues(*value, mapping))
-            this->status_.bindings_known = this->status_.configuration_known && mapping.size() >= 27;
+            resolved.bindings_known = resolved.configuration_known && mapping.size() >= 27;
         else mapping.clear();
+        if (retry)
+        {
+            if (!resolved.bindings_known || !resolved.gamepad_enabled ||
+                (this->status_.backend != controller_backend::none && resolved.backend != this->status_.backend)) return;
+            auto& navigation = resolved.backend == controller_backend::xinput ? this->xinput_ : this->direct_;
+            if (!navigation.TryLateMapping(mapping)) return;
+            this->status_ = resolved;
+            this->native_mapping_ = std::move(mapping);
+            this->crossbar_configured_ = false;
+            this->RefreshCrossbar();
+            this->crossbar_direct_.ForgetRest();
+            this->crossbar_xinput_.ForgetRest();
+            this->mapping_retries_ = 0;
+            return;
+        }
+        this->status_ = resolved;
         this->native_mapping_ = mapping;
         this->direct_.Configure(controller_backend::direct_input,
             this->status_.backend == controller_backend::direct_input ? mapping : std::vector<int32_t>{});
@@ -217,6 +240,21 @@ namespace xiui
         const auto now = ::GetTickCount64();
         const auto* input = this->core_ != nullptr ? this->core_->GetInputManager() : nullptr;
         this->status_.enumeration_disabled = input != nullptr && input->GetDisableGamepad();
+        // Boot overrides may be unavailable during initialization. Retry only after login, at rest.
+        if (this->mapping_retries_ && now >= this->next_mapping_retry_)
+        {
+            this->next_mapping_retry_ = now + 3000;
+            const auto* memory = this->core_ != nullptr ? this->core_->GetMemoryManager() : nullptr;
+            const auto player = memory != nullptr ? xiui::ashita::View(memory->GetPlayer()) : nullptr;
+            if (player != nullptr && player->GetLoginStatus() == static_cast<uint8_t>(Ashita::FFXI::Enums::LoginStatus::LoggedIn) &&
+                !player->GetIsZoning() && !this->status_.enumeration_disabled && this->Foreground() &&
+                this->crossbar_direct_.Bank() == crossbar_bank::none && this->crossbar_xinput_.Bank() == crossbar_bank::none &&
+                this->runtime_->ControllerCapture() == controller_capture_mode::none)
+            {
+                --this->mapping_retries_;
+                this->ResolveConfiguration(true);
+            }
+        }
         const bool stale = this->last_state_at_ != 0 && now - this->last_state_at_ > 3000;
         this->status_.suspended = runtimeReplaced || !this->Foreground() || this->status_.enumeration_disabled ||
             (this->status_.configuration_known && !this->status_.gamepad_enabled) || stale;

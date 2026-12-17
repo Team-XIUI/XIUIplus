@@ -1,6 +1,6 @@
 # Settings inventory
 
-Generated 2026-12-16. Source: runtime option metadata and shared layout.
+Generated 2026-12-17. Source: runtime option metadata and shared layout.
 Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [empty] preserves paired controls.
 
 ## Player Bar
@@ -19,10 +19,14 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Scale (%) | Lock proportions
 - Reset scale | [empty]
 - Width | Bar height
+- Stack resources | Resource gap
+- HP width | MP width
+- TP width
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -81,6 +85,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Auto attack timer | Mini bar height
 - Attack placement | [empty]
 - Timer X offset | Timer Y offset
+- Attack timer width | [empty]
+- Attack X offset | Attack Y offset
 - Mini bar gap | Timer direction
 - Almost ready seconds | Attack timer color
 - Almost ready color | Mini bar text
@@ -88,10 +94,11 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 ### Recovery
 
 - Resting timer | Mini bar height
-- Resting placement | Mini bar gap
-- Hide when full | Full recovery sound
-- Tick highlight | Recovery timer color
-- Mini bar text
+- Resting placement | Resting timer width
+- Resting X offset | Resting Y offset
+- Mini bar gap | Hide when full
+- Full recovery sound | Tick highlight
+- Recovery timer color | Mini bar text
 
 ## Cast Bar
 
@@ -110,7 +117,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -159,7 +167,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -210,7 +219,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -268,7 +278,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -318,6 +329,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Lock highlight | Enemy ID
 - Player HP percent | Monster HP percent
 - Hide when targeting yourself | NPC HP bar
+- Distance anchor
 
 ### Appearance / Size & Position
 
@@ -327,7 +339,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -524,7 +537,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 ### Appearance / Bar Style
 
 - Follow target style | Bar style
-- Automatic bar height | Bookends
+- Automatic bar height | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -619,7 +633,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -763,7 +778,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 ### Appearance / Bar Style
 
 - Follow target style | Bar style
-- Automatic bar height | Bookends
+- Automatic bar height | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -949,7 +965,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -1039,7 +1056,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Portrait
 
@@ -1130,7 +1148,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - TP | Distance
 - Ability recasts | Recasts without pet
 - Observed elapsed time | Lifetime information
-- Estimated remaining lifetime
+- Estimated remaining lifetime | Stay recovery estimate
 
 ### Appearance / Size & Position
 
@@ -1152,7 +1170,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Bar Style / MP
 
@@ -1256,6 +1275,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Ability recasts | Recasts without pet
 - Observed elapsed time | Lifetime information
 - Estimated remaining lifetime | Charm bonus charisma
+- Stay recovery estimate
 
 ### Appearance / Size & Position
 
@@ -1277,7 +1297,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Bar Style / MP
 
@@ -1401,7 +1422,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Bar Style / MP
 
@@ -1516,7 +1538,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Portrait
 
@@ -1619,7 +1642,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -1686,7 +1710,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -1779,8 +1804,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
-- Bar labels | XIV 1.0 bar labels
+- Bar style | Border width
+- Bookends | Bar labels
+- XIV 1.0 bar labels
 
 ### Appearance / Colors
 
@@ -1888,6 +1914,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Selection | [empty]
 - Horizontal padding | Vertical padding
 - Width adjustment | Height adjustment
+- Selection X offset | Selection Y offset
 - Background tint | Target color
 - Subtarget color | Selection arrow
 
@@ -1954,8 +1981,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
-- Bar labels | XIV 1.0 bar labels
+- Bar style | Border width
+- Bookends | Bar labels
+- XIV 1.0 bar labels
 
 ### Appearance / Colors
 
@@ -2061,6 +2089,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Selection | [empty]
 - Horizontal padding | Vertical padding
 - Width adjustment | Height adjustment
+- Selection X offset | Selection Y offset
 - Background tint | Target color
 - Subtarget color | Selection arrow
 
@@ -2127,8 +2156,9 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
-- Bar labels | XIV 1.0 bar labels
+- Bar style | Border width
+- Bookends | Bar labels
+- XIV 1.0 bar labels
 
 ### Appearance / Colors
 
@@ -2234,6 +2264,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Selection | [empty]
 - Horizontal padding | Vertical padding
 - Width adjustment | Height adjustment
+- Selection X offset | Selection Y offset
 - Background tint | Target color
 - Subtarget color | Selection arrow
 
@@ -2284,7 +2315,8 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 ### Appearance / Bar Style
 
 - Module style | Bar style
-- Background opacity | Bookends
+- Background opacity | Border width
+- Bookends | [empty]
 - Fill top | Fill bottom
 - Shadow color | Sheen color
 
@@ -2647,6 +2679,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Content
 
+- Hotbar visibility | Prioritize bindings in Full mode
 - Action set caption | Action labels
 - Empty slots | Tooltips
 - Bar number | Lock icon
@@ -2656,7 +2689,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Scale (%) | Lock proportions
 - Reset scale | Use Global Settings
-- Bar shape | [empty]
+- Stack group | Bar shape
 - Slot size | Spacing
 - Vertical spacing
 
@@ -2724,6 +2757,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Content
 
+- Hotbar visibility | Prioritize bindings in Full mode
 - Action set caption | Action labels
 - Empty slots | Tooltips
 - Bar number | Lock icon
@@ -2733,7 +2767,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Scale (%) | Lock proportions
 - Reset scale | Use Global Settings
-- Bar shape | [empty]
+- Stack group | Bar shape
 - Slot size | Spacing
 - Vertical spacing
 
@@ -2801,6 +2835,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Content
 
+- Hotbar visibility | Prioritize bindings in Full mode
 - Action set caption | Action labels
 - Empty slots | Tooltips
 - Bar number | Lock icon
@@ -2810,7 +2845,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Scale (%) | Lock proportions
 - Reset scale | Use Global Settings
-- Bar shape | [empty]
+- Stack group | Bar shape
 - Slot size | Spacing
 - Vertical spacing
 
@@ -2878,6 +2913,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Content
 
+- Hotbar visibility | Prioritize bindings in Full mode
 - Action set caption | Action labels
 - Empty slots | Tooltips
 - Bar number | Lock icon
@@ -2887,7 +2923,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Scale (%) | Lock proportions
 - Reset scale | Use Global Settings
-- Bar shape | [empty]
+- Stack group | Bar shape
 - Slot size | Spacing
 - Vertical spacing
 
@@ -2955,6 +2991,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Content
 
+- Hotbar visibility | Prioritize bindings in Full mode
 - Action set caption | Action labels
 - Empty slots | Tooltips
 - Bar number | Lock icon
@@ -2964,7 +3001,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Scale (%) | Lock proportions
 - Reset scale | Use Global Settings
-- Bar shape | [empty]
+- Stack group | Bar shape
 - Slot size | Spacing
 - Vertical spacing
 
@@ -3032,6 +3069,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Content
 
+- Hotbar visibility | Prioritize bindings in Full mode
 - Action set caption | Action labels
 - Empty slots | Tooltips
 - Bar number | Lock icon
@@ -3041,7 +3079,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Scale (%) | Lock proportions
 - Reset scale | Use Global Settings
-- Bar shape | [empty]
+- Stack group | Bar shape
 - Slot size | Spacing
 - Vertical spacing
 
@@ -3109,6 +3147,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Content
 
+- Hotbar visibility | Prioritize bindings in Full mode
 - Action set caption | Action labels
 - Empty slots | Tooltips
 - Bar number | Lock icon
@@ -3118,7 +3157,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Scale (%) | Lock proportions
 - Reset scale | Use Global Settings
-- Bar shape | [empty]
+- Stack group | Bar shape
 - Slot size | Spacing
 - Vertical spacing
 
@@ -3186,6 +3225,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Content
 
+- Hotbar visibility | Prioritize bindings in Full mode
 - Action set caption | Action labels
 - Empty slots | Tooltips
 - Bar number | Lock icon
@@ -3195,7 +3235,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Scale (%) | Lock proportions
 - Reset scale | Use Global Settings
-- Bar shape | [empty]
+- Stack group | Bar shape
 - Slot size | Spacing
 - Vertical spacing
 
@@ -3263,6 +3303,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Content
 
+- Hotbar visibility | Prioritize bindings in Full mode
 - Action set caption | Action labels
 - Empty slots | Tooltips
 - Bar number | Lock icon
@@ -3272,7 +3313,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Scale (%) | Lock proportions
 - Reset scale | Use Global Settings
-- Bar shape | [empty]
+- Stack group | Bar shape
 - Slot size | Spacing
 - Vertical spacing
 
@@ -3340,6 +3381,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Content
 
+- Hotbar visibility | Prioritize bindings in Full mode
 - Action set caption | Action labels
 - Empty slots | Tooltips
 - Bar number | Lock icon
@@ -3349,7 +3391,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Scale (%) | Lock proportions
 - Reset scale | Use Global Settings
-- Bar shape | [empty]
+- Stack group | Bar shape
 - Slot size | Spacing
 - Vertical spacing
 
@@ -4040,11 +4082,13 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Width | Bar height
 - Roll layout | Content scale
 - Container | Container opacity
-- Container padding | Solid black background
+- Container padding | Compact rolls
+- Solid black background
 
 ### Appearance / Bar Style
 
-- Bar style | Bookends
+- Bar style | Border width
+- Bookends
 
 ### Appearance / Colors
 
@@ -4236,6 +4280,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ### Controller Focus
 
+- Controller in chat | Controller in settings
 - Status effect controls | Border padding
 - Corner radius | Border thickness
 - Border color | [empty]
@@ -4311,7 +4356,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 ### Visibility
 
 - Apply visibility choices | Hide native UI
-- Restore native UI | Corner radius
+- Restore native UI | Glow
 - Player Bars | Party List
 - Alliance 1 | Alliance 2
 - Target Box | Cast Bar
@@ -4361,7 +4406,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Unity | Emotes
 - Other chat | Combat
 - System | Separate timestamp color
-- Timestamp color
+- Timestamp color | Separate sender color
 
 ### Appearance / Animation
 
@@ -4383,6 +4428,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Timestamps | Messages
 - Window 1 tab | Window 2 tab
+- Extra tab 1 | Extra tab 2
 
 ### Sounds
 
@@ -4472,7 +4518,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Unity | Emotes
 - Other chat | Combat
 - System | Separate timestamp color
-- Timestamp color
+- Timestamp color | Separate sender color
 
 ### Appearance / Animation
 
@@ -4494,6 +4540,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 - Timestamps | Messages
 - Window 1 tab | Window 2 tab
+- Extra tab 1 | Extra tab 2
 
 ### Sounds
 
@@ -4562,6 +4609,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Scale (%) | Lock proportions
 - Reset scale | Enabled
 - Range | Duration
+- Hide my bubbles | Pin NPC dialogue
 
 ### Appearance
 
@@ -4616,6 +4664,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Reset scale | Enabled
 - Coordinate edges | Shape
 - Map artwork | Zoom
+- Hide without a map | Coordinate strip thickness
 
 ### Appearance
 
@@ -4658,6 +4707,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Alliance | Pet
 - Target | North indicator
 - NPCs | Distant party markers
+- Nearby players | Marker names
 
 ## World Info
 
@@ -4666,6 +4716,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Module style | Enabled
 - Time | Weekday
 - Weather | Date
+- Moon phase
 
 ### Appearance
 
@@ -4692,6 +4743,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Module style | Enabled
 - Time | Weekday
 - Weather | Date
+- Moon phase
 
 ### Appearance
 
@@ -4718,6 +4770,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Module style | Enabled
 - Time | Weekday
 - Weather | Date
+- Moon phase
 
 ### Appearance
 
@@ -4744,6 +4797,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Module style | Enabled
 - Time | Weekday
 - Weather | Date
+- Moon phase
 
 ### Appearance
 
@@ -4770,6 +4824,7 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Module style | Enabled
 - Time | Weekday
 - Weather | Date
+- Moon phase
 
 ### Appearance
 
@@ -5095,4 +5150,4 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ## Coverage
 
-378 registered modules, 626 distinct pages, 5350 controls across those pages, and 2379 selector/view combinations.
+378 registered modules, 626 distinct pages, 5442 controls across those pages, and 2379 selector/view combinations.

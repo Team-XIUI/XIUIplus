@@ -11,3 +11,7 @@ Tracks observed rolls and Double-Up state, displaying configured rules, values a
 **Focused check:** `./scripts/check.ps1 -Name new-features` (roll cases are in `tests/modules/phantom_roll_checks.cpp`).
 
 [Shared foundations](../foundations.md) · [Check commands](../../tests/README.md)
+
+## Compact view
+
+Enable Compact for a shorter roll display. The normal view remains available.

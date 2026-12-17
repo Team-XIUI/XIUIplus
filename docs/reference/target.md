@@ -1,5 +1,7 @@
 # Target and child windows
 
+**Distance anchor** in Target → General moves distance outside either end of the main HP bar. **Theme default** keeps existing placement. With mob levels enabled, a successful /check temporarily replaces the range for that exact monster. It expires after 30 seconds or on death, replacement, character or zone change. This listens for results independently of Charm and does not issue checks or hide replies.
+
 Main Target owns mob information, cast presentation, the world HP bar and target rings. Subtarget and Target of Target have independent saved display settings.
 
 During native subtarget selection, the main window and target ring stay on the original target (Ashita slot 1). The Subtarget window and Cure preview follow the cursor (slot 0). Returning to the original target hides the duplicate Subtarget window.

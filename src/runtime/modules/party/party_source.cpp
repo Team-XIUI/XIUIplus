@@ -149,7 +149,35 @@ namespace xiui
         }
     }
 
-    auto party_source::Update(IAshitaCore* core, const uint64_t now) -> void
+    auto party_member::UpdateProtection(const combat_actor* actor, const uint64_t now) -> void
+    {
+        // Party icons confirm presence. Only reuse a witnessed Protect or Shell cast for timing.
+        for (size_t i = 0; i < protection.size(); ++i)
+        {
+            auto& timer = protection[i];
+            const auto effect = static_cast<uint16_t>(40 + i);
+            const auto end = buffs.begin() + buff_count;
+            if (!in_zone || !hp || (buffs_known && std::find(buffs.begin(), end, effect) == end))
+            {
+                if (timer.id) removed_protection[i] = timer.observed;
+                timer = {};
+                continue;
+            }
+            if (timer.expires <= now) timer = {};
+            if (!buffs_known || !actor || actor->id != id || !slot || slot >= 6) continue;
+            for (const auto& status : actor->statuses)
+            {
+                if (status.id != effect || !status.estimated || status.unconfirmed || status.uncertain ||
+                    status.observed <= removed_protection[i] || status.observed > now || status.expires <= now) continue;
+                const auto spell = status.spell;
+                const auto first = i == 0 ? 43 : 48;
+                if ((spell >= first && spell < first + 5) || (spell >= first + 82 && spell < first + 87))
+                    timer = status;
+            }
+        }
+    }
+
+    auto party_source::Update(IAshitaCore* core, const uint64_t now, const combat_source* combat) -> void
     {
         this->resources_ = core != nullptr ? core->GetResourceManager() : nullptr;
         auto* memory = core != nullptr ? core->GetMemoryManager() : nullptr;
@@ -221,6 +249,7 @@ namespace xiui
                 member.hp_percent = member.mp_percent = 0;
                 member.main_job = member.main_level = member.sub_job = member.sub_level = member.master_level = 0;
                 member.sync = member.hp_max_exact = member.mp_max_exact = false;
+                member.UpdateProtection(nullptr, now);
                 member.cast = {};
                 continue;
             }
@@ -276,6 +305,7 @@ namespace xiui
                         break;
                     }
             }
+            if (slot > 0 && slot < 6) member.UpdateProtection(combat ? combat->Find(id) : nullptr, now);
             if (!member.cast.Active(now) || member.hp == 0) member.cast = {};
         }
         updateSelection();

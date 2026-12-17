@@ -307,6 +307,20 @@ namespace xiui
             const auto equipmentPrimitive = reinterpret_cast<uintptr_t>(command.primitive.data());
             controller.BeforeDraw(equipmentPrimitive);
             if (!check(controller.ShouldHide(equipmentPrimitive), "active equipment respects its visibility setting")) return false;
+            const auto beforeManagerLoss = calls;
+            controller.manager_ = 0;
+            auto staleLayout = equipmentLayout;
+            staleLayout.windows[equipment].x = 380;
+            controller.Update(staleLayout);
+            controller.BeforeDraw(equipmentPrimitive);
+            if (!check(calls == beforeManagerLoss && !controller.ShouldHide(equipmentPrimitive) &&
+                !controller.State().windows[equipment].live && !controller.State().windows[inventory].live,
+                "a missing menu manager invalidates both panels before a draw callback can reuse them")) return false;
+            controller.manager_ = reinterpret_cast<uintptr_t>(manager.data());
+            controller.Update({});
+            if (!check(command.Coordinates() == std::array<int16_t, 2>{130, 48},
+                "restoring the original panel after a failed scan retains its native position")) return false;
+            controller.Update(equipmentLayout);
             uintptr_t equipmentOwner = reinterpret_cast<uintptr_t>(command.owner.data());
             controller.dialog_slots_[NativeMenuWindowIndex("equip   ")] = reinterpret_cast<uintptr_t>(&equipmentOwner);
             command.node[0x14] = 1;

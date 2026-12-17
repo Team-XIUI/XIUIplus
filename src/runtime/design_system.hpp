@@ -197,6 +197,7 @@ namespace xiui::ui
         bool fill_glow_enabled{};
         bool sheen_enabled{true};
         bool animation_enabled{true};
+        float themed_border_width{};
     };
 
     struct theme

@@ -9,3 +9,7 @@ Displays native spell/ability cooldowns and shared ability-charge metadata as ba
 **Focused check:** `xiui_casting_smoke`.
 
 [Shared foundations](../foundations.md) · [Check commands](../../tests/README.md)
+
+## Named timers
+
+Use `/xiuiplus timer 120 Song rotation` to start a two-minute reminder. Repeat the command to restart it, use `/xiuiplus timer stop Song rotation` to remove it or `/xiuiplus timer clear` to remove all manual timers. Enable Recast to see the countdown. These reminders do not detect songs or execute actions.

@@ -100,9 +100,10 @@ namespace xiui
         const auto hidden = this->game_hud_.HiddenMask();
         const bool keyboard = this->keyboard_window_focus_;
         bool adopted{};
-        if (focused == native_window_focus::chat && (hidden & NativeHudBit(native_hud_element::chat1)) != 0)
+        const bool browseChat = keyboard || this->general_.ControllerChatEnabled();
+        if (browseChat && focused == native_window_focus::chat && (hidden & NativeHudBit(native_hud_element::chat1)) != 0)
             adopted = this->BeginControllerFocus(controller_surface::chat, false);
-        else if (focused == native_window_focus::chat2 && (hidden & NativeHudBit(native_hud_element::chat2)) != 0)
+        else if (browseChat && focused == native_window_focus::chat2 && (hidden & NativeHudBit(native_hud_element::chat2)) != 0)
             adopted = this->BeginControllerFocus(controller_surface::chat2, false);
         else if (focused == native_window_focus::statuses && (hidden & NativeHudBit(native_hud_element::status)) != 0)
         {
@@ -136,10 +137,16 @@ namespace xiui
         return this->native_ui_.menu_visible || (target != nullptr && target->GetIsMenuOpen() != 0);
     }
 
+    auto hud_runtime::ControllerNavigationDisabled(void) const -> bool
+    {
+        return this->editing_ ? !this->general_.ControllerSettingsEnabled() :
+            !this->general_.ControllerChatEnabled() && this->ChatFocused();
+    }
+
     auto hud_runtime::ControllerCapture(void) const -> controller_capture_mode
     {
         if (this->SetupVisible()) return controller_capture_mode::exclusive;
-        if (!this->visible_ || !this->ControllerSurfaceVisible() || this->ControllerNativeBusy()) return controller_capture_mode::none;
+        if (!this->visible_ || this->ControllerNavigationDisabled() || !this->ControllerSurfaceVisible() || this->ControllerNativeBusy()) return controller_capture_mode::none;
         if (this->editing_) return controller_capture_mode::exclusive;
         if (this->ControllerNativeMenuOpen())
         {
@@ -158,14 +165,14 @@ namespace xiui
     {
         const uint32_t revision = (this->controller_input_revision_ << 16) & controller_revision_mask;
         if (this->SetupVisible()) return revision | static_cast<uint32_t>(controller_capture_mode::exclusive);
-        if (!this->visible_ || this->ControllerNativeBusy()) return revision;
+        if (!this->visible_ || this->ControllerNavigationDisabled() || this->ControllerNativeBusy()) return revision;
         uint32_t state = revision | static_cast<uint32_t>(this->ControllerCapture());
         if (this->ControllerNativeCycle()) state |= controller_native_cycle;
         if (this->native_window_cycle_ && this->NativeWindowCancel()) state |= controller_native_cancel;
         if ((this->controller_surface_ == controller_surface::party || this->controller_surface_ == controller_surface::satchel || this->controller_surface_ == controller_surface::treasure) && this->ControllerSurfaceVisible()) state |= controller_party_input;
-        state |= ControllerEntryBit(controller_action::focus);
-        if ((this->ContextVisible(this->chat_) && this->chat_.WindowVisible()) ||
-            (this->ContextVisible(this->chat_second_) && this->chat_second_.WindowVisible()) ||
+        if (this->general_.ControllerSettingsEnabled() || !this->ControllerSurfaces().empty()) state |= ControllerEntryBit(controller_action::focus);
+        if ((this->general_.ControllerChatEnabled() && ((this->ContextVisible(this->chat_) && this->chat_.WindowVisible()) ||
+            (this->ContextVisible(this->chat_second_) && this->chat_second_.WindowVisible()))) ||
             (this->ContextVisible(this->buffs_) && this->buffs_.ShouldRender({})) ||
             (this->ContextVisible(this->debuffs_) && this->debuffs_.ShouldRender({}))) state |= ControllerEntryBit(controller_action::cycle_window);
         return state;
@@ -232,12 +239,15 @@ namespace xiui
         this->config_.header_menu_open = false;
     }
 
-    auto hud_runtime::ControllerSurfaces(void) const -> std::vector<controller_surface>
+    auto hud_runtime::ControllerSurfaces(const bool keyboard) const -> std::vector<controller_surface>
     {
         std::vector<controller_surface> result;
         if (this->ContextVisible(this->notifications_) && this->notifications_.FirstDetail() != 0) result.push_back(controller_surface::notifications);
-        if (this->ContextVisible(this->chat_) && this->chat_.WindowVisible()) result.push_back(controller_surface::chat);
-        if (this->ContextVisible(this->chat_second_) && this->chat_second_.WindowVisible()) result.push_back(controller_surface::chat2);
+        if (keyboard || this->general_.ControllerChatEnabled())
+        {
+            if (this->ContextVisible(this->chat_) && this->chat_.WindowVisible()) result.push_back(controller_surface::chat);
+            if (this->ContextVisible(this->chat_second_) && this->chat_second_.WindowVisible()) result.push_back(controller_surface::chat2);
+        }
         if (this->ControllerPartyVisible(0) || this->ControllerPartyVisible(1) || this->ControllerPartyVisible(2)) result.push_back(controller_surface::party);
         if (this->ContextVisible(this->enemy_list_) && this->enemy_list_.ShouldRender({})) result.push_back(controller_surface::enemies);
         if (this->ContextVisible(this->ready_check_) && this->ready_check_.ControllerButtonCount() != 0) result.push_back(controller_surface::ready_check);
@@ -250,7 +260,7 @@ namespace xiui
         if (this->ContextVisible(this->buffs_) && this->buffs_.ShouldRender({})) result.push_back(controller_surface::buffs);
         if (this->ContextVisible(this->debuffs_) && this->debuffs_.ShouldRender({})) result.push_back(controller_surface::debuffs);
         if (this->ContextVisible(this->pet_) && this->pet_.ShouldRender({}) && this->pet_.HasStatusDetails()) result.push_back(controller_surface::pet_status);
-        result.push_back(controller_surface::config);
+        if (this->general_.ControllerSettingsEnabled()) result.push_back(controller_surface::config);
         return result;
     }
 
@@ -282,8 +292,9 @@ namespace xiui
     {
         this->UpdateVisibilityContext();
         if (!this->visible_ || this->ControllerNativeBusy()) return false;
-        const auto surfaces = this->ControllerSurfaces();
-        if (surface != controller_surface::picker && std::find(surfaces.begin(), surfaces.end(), surface) == surfaces.end()) return false;
+        const bool keyboardChat = this->keyboard_window_focus_ && (surface == controller_surface::chat || surface == controller_surface::chat2);
+        const auto surfaces = this->ControllerSurfaces(keyboardChat);
+        if (surface == controller_surface::picker ? surfaces.empty() : std::find(surfaces.begin(), surfaces.end(), surface) == surfaces.end()) return false;
         if (!this->FinishConfigInput(true)) return false;
         if (surface != controller_surface::config && this->editing_ && !this->SetEditing(false)) return false;
         if (surface != controller_surface::satchel) this->SuspendSatchelInput();
@@ -377,6 +388,9 @@ namespace xiui
         if (this->controller_surface_ == controller_surface::debuffs) this->debuffs_.RefreshControllerBrowse();
         if (!this->visible_ || !this->ControllerSurfaceVisible() || this->ControllerNativeBusy()) { this->ReleaseControllerFocus(!this->GameWindowFocused()); return; }
         if (this->controller_surface_ == controller_surface::config && !this->editing_) this->ReleaseControllerFocus();
+        if (!this->general_.ControllerChatEnabled() && !this->keyboard_window_focus_ &&
+            (this->controller_surface_ == controller_surface::chat || this->controller_surface_ == controller_surface::chat2) &&
+            !this->chat_.Focused()) this->ReleaseControllerFocus();
         if (this->controller_surface_ == controller_surface::party)
         {
             const std::array<party_module*, 3> groups{&this->party_, &this->alliance_first_, &this->alliance_second_};
@@ -416,6 +430,7 @@ namespace xiui
         }
         if (!this->GameWindowFocused() || this->window_input_suspended_) return false;
         if (!this->visible_ || this->ControllerNativeBusy()) { this->ReleaseControllerFocus(); return false; }
+        if (this->ControllerNavigationDisabled()) return false;
         if (!event.pressed || event.action == controller_action::none) return captured;
         if (event.action == controller_action::cycle_window && this->ControllerNativeCycle()) return false;
         if (event.action == controller_action::cancel && this->native_window_cycle_ && this->NativeWindowCancel()) return false;
@@ -446,6 +461,7 @@ namespace xiui
         if (this->controller_surface_ == controller_surface::picker)
         {
             const auto surfaces = this->ControllerSurfaces();
+            if (surfaces.empty()) { this->ReleaseControllerFocus(); return true; }
             this->controller_picker_index_ = std::min(this->controller_picker_index_, surfaces.size() - 1);
             if (event.action == controller_action::cancel) this->ReleaseControllerFocus();
             else if (event.action == controller_action::confirm) this->BeginControllerFocus(surfaces[this->controller_picker_index_]);
@@ -573,7 +589,7 @@ namespace xiui
         }
         if (command == "controller" || command == "input")
         {
-            if (!this->BeginControllerFocus(controller_surface::config)) return true;
+            if (this->general_.ControllerSettingsEnabled() ? !this->BeginControllerFocus(controller_surface::config) : !this->SetEditing(true)) return true;
             this->SelectConfigModule(&this->general_);
             this->config_.section = general_module::input_section;
             return true;
@@ -678,6 +694,7 @@ namespace xiui
             auto style = theme.body_text; style.scale = 0.78f;
             this->config_controls_.Text(i18n::Text("XIUI+ focus"), {bounds.x + 14, bounds.y + 8, bounds.width - 28, 28}, style);
             const auto surfaces = this->ControllerSurfaces();
+            if (surfaces.empty()) { this->ReleaseControllerFocus(); return; }
             this->controller_picker_index_ = std::min(this->controller_picker_index_, surfaces.size() - 1);
             for (size_t i = 0; i < surfaces.size(); ++i)
                 this->config_controls_.NavigationItem({bounds.x + 12, bounds.y + 42 + i * 32, bounds.width - 24, 30},

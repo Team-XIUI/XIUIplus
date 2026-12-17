@@ -43,9 +43,11 @@ namespace xiui
         std::array<axis_range, 8> direct_ranges_{};
         uint64_t last_state_at_{};
         uint64_t next_status_at_{};
+        uint64_t next_mapping_retry_{};
+        unsigned mapping_retries_{};
         bool was_suspended_{};
 
-        auto ResolveConfiguration(void) -> void;
+        auto ResolveConfiguration(bool retry = false) -> void;
         auto RefreshCrossbar(void) -> void;
         auto CrossbarEligible(controller_backend backend) -> bool;
         auto Foreground(void) const -> bool;

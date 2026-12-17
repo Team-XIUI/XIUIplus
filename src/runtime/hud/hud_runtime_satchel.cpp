@@ -42,8 +42,12 @@ namespace xiui
 
     auto hud_runtime::HandleSatchelCommand(std::string_view command) -> bool
     {
-        std::string normalized{command};
-        std::transform(normalized.begin(), normalized.end(), normalized.begin(), [](const unsigned char value) { return static_cast<char>(std::tolower(value)); });
+        const auto last = command.find_last_not_of(" \t\r\n");
+        if (last == std::string_view::npos) return false;
+        std::string normalized{command.substr(0, last + 1)};
+        std::transform(normalized.begin(), normalized.end(), normalized.begin(), [](const unsigned char value) {
+            return std::isspace(value) ? ' ' : static_cast<char>(std::tolower(value));
+        });
         command = normalized;
         if (command == "/satchel" || command.starts_with("/satchel ") || command == "/satch" || command.starts_with("/satch "))
         {
@@ -54,6 +58,14 @@ namespace xiui
             command = normalized;
         }
         if (command != "satchel" && !command.starts_with("satchel ")) return false;
+        const auto hiddenReason = [&]() -> const char* {
+            if (this->satchel_source_.Zoning()) return "waiting for zone inventory";
+            if (!this->visible_) return "HUD hidden";
+            if (this->editing_) return "settings open";
+            if (!this->ContextVisible(this->satchel_)) return "hidden by visibility settings";
+            if (this->satchel_.Minimized()) return "minimized";
+            return nullptr;
+        };
         if (command == "satchel config" || command == "satchel settings")
         {
             this->SetVisible(true);
@@ -63,18 +75,22 @@ namespace xiui
         else if (command == "satchel status")
         {
             const auto& snapshot = this->satchel_source_.Snapshot();
+            const auto* reason = hiddenReason();
             size_t items{}, bags{};
             for (const auto& bag : snapshot.bags) { items += bag.items.size(); bags += bag.ready && bag.capacity != 0; }
             if (this->core_ != nullptr && this->core_->GetChatManager() != nullptr)
                 this->core_->GetChatManager()->Writef(1, false,
-                    "[XIUI+] Satchel: %s; %zu loaded bags, %zu items; %zu cached characters; identity %s; window %s. %s",
+                    "[XIUI+] Satchel: %s; %zu loaded bags, %zu items; %zu cached characters; override %s; window %s; Inventory %s. %s",
                     snapshot.ready ? "settled" : "loading", bags, items, this->satchel_cache_.Characters().size(),
-                    snapshot.identity.empty() ? "unavailable" : snapshot.identity.c_str(), this->satchel_.Opened() ? "open" : "closed", this->satchel_actions_.Status().c_str());
+                    !this->satchel_.State().enabled ? "disabled with module" : this->satchel_.OverridesSatchel() ? "on" : "off",
+                    !this->satchel_.Opened() ? "closed" : reason ? reason : "open",
+                    snapshot.bags[0].ready ? "ready" : "pending", this->satchel_actions_.Status().c_str());
         }
         else if (command == "satchel" || command == "satchel toggle" || command == "satchel open" || command == "satchel show" || command == "satchel close" || command == "satchel hide")
         {
+            const bool shown = this->satchel_.Opened() && this->satchel_.State().enabled && hiddenReason() == nullptr;
             const bool open = command == "satchel open" || command == "satchel show" ||
-                ((command == "satchel" || command == "satchel toggle") && !this->satchel_.Opened());
+                ((command == "satchel" || command == "satchel toggle") && !shown);
             if (open)
             {
                 this->SetVisible(true);
@@ -82,9 +98,15 @@ namespace xiui
                 this->ReleaseControllerFocus();
                 this->ReleaseChatInput();
                 this->satchel_.State().enabled = true;
+                this->satchel_.Reveal(this->visibility_context_.menu_open);
+                if (const auto* reason = hiddenReason(); reason && this->core_ && this->core_->GetChatManager())
+                    this->core_->GetChatManager()->Writef(1, false, "[XIUI+] Satchel: %s.", reason);
             }
-            else this->SuspendSatchelInput();
-            this->satchel_.Open(open);
+            else
+            {
+                this->SuspendSatchelInput();
+                this->satchel_.Open(false);
+            }
         }
         else if (this->core_ != nullptr && this->core_->GetChatManager() != nullptr)
             this->core_->GetChatManager()->Write(1, false, "[XIUI+] /xiuiplus satchel [open|close|config|status]; /xiuiplus focus satchel for controller browsing.");

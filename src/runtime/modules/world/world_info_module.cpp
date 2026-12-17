@@ -35,6 +35,11 @@ namespace xiui
         this->parent_.text_[profile] = source.parent_.text_[profile];
         auto& enabled = this->index_ == 0 ? this->parent_.time_ : this->index_ == 1 ? this->parent_.day_ : this->index_ == 2 ? this->parent_.weather_ : this->parent_.date_;
         enabled = source.parent_.PartEnabled(source.index_);
+        if (this->index_ == 3)
+        {
+            this->parent_.date_ = source.parent_.date_;
+            this->parent_.moon_ = source.parent_.moon_;
+        }
     }
 
     auto world_info_module::ApplyTextDefaults(const ui::theme& theme) -> void
@@ -60,6 +65,7 @@ namespace xiui
         this->time_ = store.ReadBool("world", "time", true);
         this->day_ = store.ReadBool("world", "day", true);
         this->weather_ = store.ReadBool("world", "weather", true);
+        this->moon_ = store.ReadBool("world", "moon", false);
         this->date_ = store.ReadBool("world", "date", false);
         this->selected_text_ = std::clamp(store.ReadInt("world", "selected_text", 0), 0, 2);
         this->layout_ = std::clamp(store.ReadInt("world", "arrangement", 0), 0, 2);
@@ -88,6 +94,7 @@ namespace xiui
         store.WriteBool("world", "time", this->time_);
         store.WriteBool("world", "day", this->day_);
         store.WriteBool("world", "weather", this->weather_);
+        store.WriteBool("world", "moon", this->moon_);
         store.WriteBool("world", "date", this->date_);
         store.WriteBool("world", "background", false);
         store.WriteInt("world", "layout_version", 2);
@@ -111,7 +118,7 @@ namespace xiui
     auto world_info_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
-        if (index == 5 || index >= 9) return section == 2;
+        if (index == 5 || index >= 10) return section == 2;
         if (index == 1 || index == 6 || index == 7) return section == 1;
         return section == 0;
     }
@@ -141,8 +148,9 @@ namespace xiui
             return option.VisibleWhen(this->Independent());
         }
         case 8: return module_option::Toggle("Time", "Show the Vana'diel clock.", &this->time_).Ordered(90);
-        default: return TextProfileOption(index - 9, this->text_[this->selected_text_]).VisibleWhen(
-            this->selected_text_ == 0 ? this->time_ : this->selected_text_ == 1 ? this->day_ || this->date_ : this->weather_);
+        case 9: return module_option::Toggle("Moon phase", "Show illumination and direction alongside the date, even when the date is hidden.", &this->moon_);
+        default: return TextProfileOption(index - 10, this->text_[this->selected_text_]).VisibleWhen(
+            this->selected_text_ == 0 ? this->time_ : this->selected_text_ == 1 ? this->day_ || this->date_ || this->moon_ : this->weather_);
         }
     }
 
@@ -170,7 +178,7 @@ namespace xiui
 
     auto world_info_module::PartEnabled(const size_t index) const -> bool
     {
-        const std::array flags{this->time_, this->day_, this->weather_, this->date_};
+        const std::array flags{this->time_, this->day_, this->weather_, this->date_ || this->moon_};
         return this->state_.enabled && flags[index];
     }
 
@@ -188,7 +196,17 @@ namespace xiui
             std::snprintf(parts[0].text.data(), parts[0].text.size(), "%02u:%02u", data.time.hour, data.time.minute);
             parts[1].element = static_cast<int>(data.time.weekday % 8);
             std::snprintf(parts[1].text.data(), parts[1].text.size(), "%s", WorldWeekdayLabel(data.time.weekday));
-            std::snprintf(parts[3].text.data(), parts[3].text.size(), "%04u/%02u/%02u", data.time.year, data.time.month, data.time.day);
+            auto& calendar = parts[3].text;
+            if (this->date_)
+                std::snprintf(calendar.data(), calendar.size(), "%04u/%02u/%02u", data.time.year, data.time.month, data.time.day);
+            if (this->moon_)
+            {
+                const auto moon = VanaMoon(data.time);
+                const auto* label = moon.illumination == 0 ? i18n::Text("New moon") : moon.illumination == 100 ? i18n::Text("Full moon") :
+                    moon.waxing ? i18n::Text("Waxing") : i18n::Text("Waning");
+                const auto used = std::char_traits<char>::length(calendar.data());
+                std::snprintf(calendar.data() + used, calendar.size() - used, "%s%s %u%%", used ? "  " : "", label, moon.illumination);
+            }
         }
         else
         {

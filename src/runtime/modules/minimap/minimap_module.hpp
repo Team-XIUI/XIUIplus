@@ -3,6 +3,7 @@
 #include "modules/module.hpp"
 #include "minimap_maps.hpp"
 #include "minimap_model.hpp"
+#include <map>
 
 namespace xiui
 {
@@ -38,7 +39,9 @@ namespace xiui
         auto ResetDefaults(const ui::theme& theme) -> void override;
         auto Load(const settings_store& store) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return black_option + 1; }
+        auto ContentOptionCount(void) const -> size_t override { return nickname_option + 1; }
+        auto PlayersEnabled(void) const -> bool { return this->players_; }
+        auto MarkerNames(void) const -> bool { return this->marker_names_; }
         auto NpcsEnabled(void) const -> bool { return this->npcs_; }
         auto EnemiesEnabled(void) const -> bool { return this->enemies_; }
         auto DistantPartyEnabled(void) const -> bool { return this->distant_party_; }
@@ -70,6 +73,9 @@ namespace xiui
         module_text_profile text_{}, zoom_text_{};
         auto UpdateZoomZone(void) -> void;
         static constexpr size_t black_option = option_count;
-        bool solid_black_{};
+        enum extra_option : size_t { players_option = black_option + 1, marker_names_option, hide_empty_option, band_option, nickname_option };
+        bool solid_black_{}, players_{}, marker_names_{}, hide_empty_{};
+        float edge_thickness_{};
+        std::map<std::pair<uint16_t, int>, std::string> nicknames_{};
     };
 }

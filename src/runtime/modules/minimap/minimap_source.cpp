@@ -1,4 +1,5 @@
 #include "minimap_source.hpp"
+#include "chat/chat_encoding.hpp"
 #include "ashita_compat.hpp"
 
 #include "Memory.h"
@@ -117,7 +118,7 @@ namespace xiui
         return this->map_;
     }
 
-    auto minimap_source::Update(IAshitaCore* core, const uint64_t now, const bool npcs, const bool distantParty, const bool enemies) -> void
+    auto minimap_source::Update(IAshitaCore* core, const uint64_t now, const bool npcs, const bool distantParty, const bool enemies, const bool players, const bool names) -> void
     {
         const auto* memory = core != nullptr ? core->GetMemoryManager() : nullptr;
         auto party = memory != nullptr ? xiui::ashita::View(memory->GetParty()) : nullptr;
@@ -154,28 +155,36 @@ namespace xiui
             if (!std::isfinite(mx) || !std::isfinite(my) || !std::isfinite(mh)) return false;
             const auto* other = singleMap ? map : FindMinimapRecord(this->zone_records_, zone, this->Floor(mx, mh, my));
             if (other == nullptr || other->floor != map->floor) return false;
-            this->state_.markers.push_back({MinimapUV(*map, mx, my), color, kind});
+            auto& marker = this->state_.markers.emplace_back(minimap_marker{MinimapUV(*map, mx, my), color, kind});
+            if (names)
+                if (const auto* name = entity->GetName(target)) marker.name = FromGameText(std::string_view{name, strnlen(name, 28)});
             return true;
         };
         const auto pet = entity->GetPetTargetIndex(index);
-        if (npcs || enemies)
+        if (npcs || enemies || players)
         {
             std::array<uint32_t, 18> group{};
-            if (enemies)
+            if (enemies || players)
                 for (uint32_t member = 0; member < group.size(); ++member)
                     if (member == 0 || party->GetMemberIsActive(member)) group[member] = party->GetMemberServerId(member);
-            size_t npcCount{}, enemyCount{};
+            size_t npcCount{}, enemyCount{}, playerCount{};
             const auto limit = std::min(entity->GetEntityMapSize(), 4096u);
-            for (uint32_t candidate = 1; candidate < limit && ((npcs && npcCount < 128) || (enemies && enemyCount < 256)); ++candidate)
+            for (uint32_t candidate = 1; candidate < limit && ((npcs && npcCount < 128) || (enemies && enemyCount < 256) || (players && playerCount < 96)); ++candidate)
             {
                 if (candidate == pet || candidate == index || entity->GetServerId(candidate) == 0) continue;
                 const auto flags = entity->GetSpawnFlags(candidate), render = entity->GetRenderFlags0(candidate);
                 const bool npc = npcs && npcCount < 128 && IsMinimapNpc(flags, render);
                 const bool enemy = enemies && enemyCount < 256 && IsMinimapEnemy(flags, render, entity->GetHPPercent(candidate));
-                if (!npc && !enemy) continue;
+                const bool player = players && playerCount < 96 && IsMinimapPlayer(flags, render) &&
+                    std::find(group.begin(), group.end(), entity->GetServerId(candidate)) == group.end();
+                if (!npc && !enemy && !player) continue;
                 const float dx = entity->GetLocalPositionX(candidate) - x, dy = entity->GetLocalPositionY(candidate) - y;
                 if (!std::isfinite(dx) || !std::isfinite(dy) || dx * dx + dy * dy > 120 * 120) continue;
-                if (npc)
+                if (player)
+                {
+                    if (add(candidate, 0xFF77AAFF, minimap_marker_kind::player)) ++playerCount;
+                }
+                else if (npc)
                 {
                     if (add(candidate, minimap_npc_color, minimap_marker_kind::npc)) ++npcCount;
                 }

@@ -58,10 +58,10 @@ namespace xiui
     enum class minimap_coordinate_edge : uint8_t { left, top, right, bottom };
     struct minimap_coordinate_strip { ui::rect bounds{}, uv{}; };
 
-    inline auto MinimapCoordinateStrip(const ui::rect& view, const ui::rect& map, const minimap_coordinate_edge edge) -> minimap_coordinate_strip
+    inline auto MinimapCoordinateStrip(const ui::rect& view, const ui::rect& map, const minimap_coordinate_edge edge, const float fixed = 0) -> minimap_coordinate_strip
     {
         if (map.width <= 0 || view.width <= 0 || view.height <= 0) return {};
-        const float size = map.width, thickness = size * minimap_coordinate_band;
+        const float size = map.width, thickness = fixed > 0 ? fixed : size * minimap_coordinate_band;
         const bool horizontal = edge == minimap_coordinate_edge::top || edge == minimap_coordinate_edge::bottom;
         if (horizontal)
         {
@@ -114,6 +114,12 @@ namespace xiui
             (renderFlags & 0x200) != 0 && (renderFlags & 0x4000) == 0;
     }
 
+    inline auto IsMinimapPlayer(const uint32_t spawnFlags, const uint32_t renderFlags) -> bool
+    {
+        return ClassifyEntity(spawnFlags, 0, false, false) == entity_class::player && (spawnFlags & 0x1800) == 0 &&
+            (renderFlags & 0x200) != 0 && (renderFlags & 0x4000) == 0;
+    }
+
     inline auto IsMinimapEnemy(const uint32_t spawnFlags, const uint32_t renderFlags, const uint32_t hpPercent) -> bool
     {
         return IsMonster(ClassifyEntity(spawnFlags, 0, false, false)) && (spawnFlags & 0x1800) == 0 &&
@@ -126,8 +132,8 @@ namespace xiui
     {
         return (claim & 0xFFFF) != 0 && !groupClaim ? other_claim_name_color : minimap_enemy_color;
     }
-    enum class minimap_marker_kind : uint8_t { party, alliance, pet, target, npc, enemy };
-    struct minimap_marker { ui::point uv{}; uint32_t color{0xFFFFFFFF}; minimap_marker_kind kind{}; };
+    enum class minimap_marker_kind : uint8_t { party, alliance, pet, target, npc, enemy, player };
+    struct minimap_marker { ui::point uv{}; uint32_t color{0xFFFFFFFF}; minimap_marker_kind kind{}; std::string name{}; };
     struct minimap_state
     {
         bool available{};

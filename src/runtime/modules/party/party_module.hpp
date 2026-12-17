@@ -42,7 +42,7 @@ namespace xiui
         auto PreviewVisible(void) const -> bool override { return this->ModuleEnabled() && this->state_.enabled && (this->group_ == 0 || !this->hide_preview_); }
         auto Load(const settings_store& settings) -> void override;
         auto Save(const settings_store& settings) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return xiv1_labels_option + 1; }
+        auto ContentOptionCount(void) const -> size_t override { return selection_offset_start + 2; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
@@ -102,6 +102,7 @@ namespace xiui
         static constexpr size_t solid_black_option = status_opacity_option + 1;
         static constexpr size_t frame_option = solid_black_option + 1;
         static constexpr size_t xiv1_labels_option = frame_option + 1;
+        static constexpr size_t selection_offset_start = xiv1_labels_option + 1;
         std::array<party_module*, 2> preset_alliances_{};
         std::array<const party_module*, 2> copy_sources_{};
         static constexpr size_t heading_text = 6;
@@ -164,6 +165,7 @@ namespace xiui
         bool tp_{true}, flash_tp_{true}, always_mp_{false}, buffs_{true}, casts_{true}, selection_{true};
         ui::selection_style selection_style_{};
         float selection_width_extension_{}, selection_height_extension_{};
+        ui::point selection_offset_{};
         int frame_{};
         bool labels_{}, xiv1_labels_{true};
         auto ResourceLabels(void) const -> bool { return this->xiv1_theme_ ? this->xiv1_labels_ : this->labels_; }

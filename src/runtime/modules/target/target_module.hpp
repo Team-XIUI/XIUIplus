@@ -9,6 +9,7 @@
 #include "ui/combat_timing_display.hpp"
 #include "target_of_target_settings.hpp"
 #include "target_display_settings.hpp"
+#include "checked_levels.hpp"
 #include "target_mob_info.hpp"
 #include "world_target_bar.hpp"
 #include "target_rings.hpp"
@@ -26,6 +27,7 @@ namespace xiui
             bool hide_self{false};
             bool npc_health{true};
             bool show_distance{true};
+            int distance_anchor{};
             bool show_percent{true};
             bool show_label{true};
             D3DCOLOR hp_color{D3DCOLOR_XRGB(251, 148, 148)};
@@ -79,6 +81,11 @@ namespace xiui
         auto OnContentOptionChanged(size_t index) -> void override;
         auto ShouldRender(const hud_snapshot& snapshot) const -> bool override;
         auto Update(IAshitaCore* core) -> void;
+        auto ClearCheckedLevels() -> void { this->checked_ = {}; }
+        auto ObserveCheck(std::span<const uint8_t> data, uint64_t now) -> void
+        {
+            if (const auto reply = ReadMobCheck(data)) this->checked_.Observe(*reply, now);
+        }
         auto UpdateDetails(IAshitaCore* core, const combat_source& combat, const party_source& party, uint64_t now) -> void;
         auto Render(const hud_snapshot& snapshot, const module_render_context& context) -> void override;
         auto SetMobInfoDisplayAllowed(bool allowed) -> void { this->mob_info_display_allowed_ = allowed; }
@@ -122,6 +129,7 @@ namespace xiui
         };
         module_state state_{true, {24.0f, 128.0f, 440.0f, 82.0f}, 300.0f, 70.0f};
         settings settings_{};
+        checked_levels checked_{};
         module_state subtarget_state_{true, {24, 218, 440, 82}, 100, 30};
         module_state recipient_state_{true, {528, 128, 160, 72}, 100, 30};
         module_state cast_state_{true, {31, 178, 426, 10}, 60, 4};
@@ -145,6 +153,7 @@ namespace xiui
         static constexpr size_t ring_options_start = world_options_start + world_target_bar::option_count;
         static constexpr size_t hide_self_option = ring_options_start + target_ring_settings::option_count + 6;
         static constexpr size_t npc_health_option = hide_self_option + 1;
+        static constexpr size_t distance_anchor_option = npc_health_option + 1;
         meter_animation_state hp_animation_{};
         D3DCOLOR name_color_{unclaimed_name_color};
         bool has_health_{true};

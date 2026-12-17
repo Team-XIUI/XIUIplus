@@ -197,6 +197,10 @@ auto RunMinimapChecks(void) -> bool
                 for (const auto edge : {minimap_coordinate_edge::left, minimap_coordinate_edge::top, minimap_coordinate_edge::right, minimap_coordinate_edge::bottom})
                 {
                     const auto strip = MinimapCoordinateStrip(viewport, map, edge);
+                    const auto fixed = MinimapCoordinateStrip(viewport, map, edge, 14);
+                    const bool sideways = edge == minimap_coordinate_edge::top || edge == minimap_coordinate_edge::bottom;
+                    Check(Near(sideways ? fixed.bounds.height : fixed.bounds.width, 14) &&
+                        Near(fixed.uv.width, strip.uv.width) && Near(fixed.uv.height, strip.uv.height), "fixed strips keep map UVs at every zoom");
                     const bool horizontal = edge == minimap_coordinate_edge::top || edge == minimap_coordinate_edge::bottom;
                     Check(Near(horizontal ? strip.bounds.height : strip.bounds.width, size * minimap_coordinate_band),
                         "coordinate strips magnify at the map's scale in every shape");

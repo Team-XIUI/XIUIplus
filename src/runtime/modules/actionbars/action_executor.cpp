@@ -503,6 +503,15 @@ namespace xiui
             }
             if (step.delay == UINT64_MAX) { this->status_ = "Waits must be between 0 and 3600 seconds."; return {}; }
             std::string encoded;
+            if (slot.kind == action_kind::macro && step.command.find("[[AT:") != std::string::npos)
+            {
+                const auto* dictionary = this->Phrases();
+                if (!dictionary || !dictionary->Expand(step.command))
+                {
+                    this->status_ = "Unknown Auto-Translate phrase. Select it again with Ctrl+Space.";
+                    return {};
+                }
+            }
             if (!step.command.empty() && (!ToGameText(step.command, encoded) || encoded.size() > 240)) { this->status_ = "A command exceeds the game's input limit or cannot be encoded."; return {}; }
             step.command = std::move(encoded);
             step.mode = slot.kind == action_kind::macro ? 2 : QueueMode(step.command);

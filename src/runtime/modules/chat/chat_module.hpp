@@ -2,6 +2,7 @@
 
 #include "modules/module.hpp"
 #include "chat/chat_editor.hpp"
+#include "chat/macro_phrases.hpp"
 #include "chat/chat_model.hpp"
 #include "chat/chat_history.hpp"
 #include "chat/chat_alerts.hpp"
@@ -41,7 +42,7 @@ namespace xiui
         { const auto scope = design.Transform(this->state_.transform); return this->state_.transform.Map(this->Grip(design)); }
         auto OnBoundsResized(const ui::rect& original) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return this->ContainerOptionStart() + 3; }
+        auto ContentOptionCount(void) const -> size_t override { return this->ExtraTabsStart() + this->extra_tabs_.size(); }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
@@ -69,7 +70,14 @@ namespace xiui
         auto OpenTell(std::string_view recipient) -> bool;
         auto AdoptDraft(chat_draft draft) -> bool;
         auto AdoptTell(chat_draft draft, std::string_view recipient = {}) -> bool;
+        auto ObserveSelectedItem(IAshitaCore* core, uint64_t now) -> void;
         auto LoadCompletions(IAshitaCore* core) -> void;
+        auto MacroPhrases(IAshitaCore* core) -> const macro_phrases&
+        {
+            this->LoadCompletions(core);
+            if (!this->macro_phrases_) this->macro_phrases_.emplace().Load(this->resource_completions_);
+            return *this->macro_phrases_;
+        }
         auto DescribeCompletions(IAshitaCore* core, std::string_view prefix) -> std::string;
         auto DescribeColors(const chat_palette& palette) const -> std::string;
         auto LayoutHandleMouse(uint32_t message, WPARAM wParam, float x, float y, bool editing, const ui::design_system& design, const ui::rect& viewport, bool& save, IChatManager* chat) -> bool;
@@ -96,7 +104,7 @@ namespace xiui
         auto SetWindowLayout(chat_window_layout layout, std::optional<unsigned> nativeCount) -> void;
         auto EnsureWindowDefaults(void) -> void;
         auto ViewName(void) const -> const char* { return chat_tab_names[this->active_tab_]; }
-        auto TabsVisible(void) const -> bool { return this->visible_tabs_[0] || this->visible_tabs_[1]; }
+        auto TabsVisible(void) const -> bool { return this->visible_tabs_[0] || this->visible_tabs_[1] || this->extra_tabs_[0] || this->extra_tabs_[1]; }
         auto Clear(void) -> void;
         auto Grip(const ui::design_system& design) const -> ui::rect;
         auto CompactBounds(const ui::design_system& design) const -> ui::rect;
@@ -175,6 +183,8 @@ namespace xiui
             int timestamp_display{};
             bool timestamp_color_enabled{};
             D3DCOLOR timestamp_color{};
+            bool sender_color_enabled{};
+            D3DCOLOR sender_color{};
             bool background{true};
         };
         module_state state_{true, {18.0f, -1.0f, 560.0f, 260.0f}, 380.0f, 64.0f};
@@ -197,6 +207,7 @@ namespace xiui
         int active_tab_{static_cast<int>(chat_tab::window1)};
         int source_{};
         std::array<bool, 2> visible_tabs_{};
+        std::array<int, 2> extra_tabs_{};
         bool secondary_{};
         chat_module* second_window_{};
         const chat_model* shared_model_{};
@@ -244,6 +255,8 @@ namespace xiui
         int timestamp_display_{};
         bool timestamp_color_enabled_{true};
         D3DCOLOR timestamp_color_{0xFFB0B0B0};
+        bool sender_color_enabled_{};
+        D3DCOLOR sender_color_{0xFFFFDD90};
         uint8_t native_timestamp_mode_{};
         chat_history_view history_view_{};
         bool controller_history_{};
@@ -266,16 +279,24 @@ namespace xiui
         uint64_t cache_last_sequence_{};
         size_t input_start_{};
         std::string error_{};
+        std::optional<macro_phrases> macro_phrases_{};
+        uint32_t item_owner_{};
+        uint64_t next_item_sample_{}, next_key_refresh_{};
+        std::vector<uint16_t> recent_items_{}, owned_keys_{};
+        uint8_t phrase_language_{2};
         std::vector<chat_completion> resource_completions_{};
         std::unordered_map<std::string, std::string> auto_translate_labels_{};
         IResourceManager* completion_resources_{};
         auto SoundsOptionStart(void) const -> size_t { return (this->secondary_ ? 10 : 12) + text_profile_option_count; }
         auto ColorsOptionStart(void) const -> size_t { return this->SoundsOptionStart() + 2 + std::size(chat_types); }
         auto TimestampColorOptionStart(void) const -> size_t { return this->ColorsOptionStart() + std::size(chat_types); }
-        auto NativeFiltersStart(void) const -> size_t { return this->TimestampColorOptionStart() + 2; }
+        auto SenderColorOptionStart(void) const -> size_t { return this->TimestampColorOptionStart() + 2; }
+        auto NativeFiltersStart(void) const -> size_t { return this->SenderColorOptionStart() + 2; }
         auto AnimationOptionStart(void) const -> size_t { return this->NativeFiltersStart() + (this->native_filters_ != nullptr ? native_chat_filters::option_count : 0); }
         auto CollapseOptionStart(void) const -> size_t { return this->AnimationOptionStart() + 3; }
         auto ContainerOptionStart(void) const -> size_t { return this->CollapseOptionStart() + 6; }
+        auto ExtraTabsStart(void) const -> size_t { return this->ContainerOptionStart() + 3; }
+        auto SelectSource(int source) -> void;
         auto MatchWindow1Option(void) const -> size_t { return this->CollapseOptionStart() + 5; }
         auto MatchingWindow1(void) const -> bool { return this->secondary_ && this->match_window1_ && this->parent_ != nullptr; }
         auto InheritedWindowOption(size_t index) const -> bool;

@@ -354,6 +354,7 @@ namespace xiui
         this->satchel_.Initialize(core, &this->satchel_source_, &this->satchel_cache_, &this->satchel_actions_);
         this->satchel_.SetSounds(&this->ui_sounds_);
         this->actionbars_.Initialize(core, &this->action_store_, &this->action_executor_);
+        this->action_executor_.SetPhrases([this]() -> const macro_phrases& { return this->chat_.MacroPhrases(this->core_); });
         this->action_executor_.SetMacroResolver([this](const action_slot& slot) { return this->action_store_.ExpandMacro(slot); });
         this->actionbars_.SetSounds(&this->ui_sounds_);
         this->native_macros_.Initialize();
@@ -1269,7 +1270,7 @@ namespace xiui
 
     auto hud_runtime::CycleWindowFocus(const bool controller) -> bool
     {
-        const auto available = this->ControllerSurfaces();
+        const auto available = this->ControllerSurfaces(!controller);
         const auto chat = std::find(available.begin(), available.end(), controller_surface::chat) != available.end() ? controller_surface::chat : controller_surface::chat2;
         const std::array windows{chat, controller_surface::buffs, controller_surface::debuffs};
         const auto current = this->chat_.HistoryFocused() || this->chat_second_.HistoryFocused() ||
@@ -1316,12 +1317,14 @@ namespace xiui
             this->SuspendSatchelInput();
             this->ReleaseControllerFocus();
             this->treasure_.Close();
+            this->target_.ClearCheckedLevels();
             this->minimap_source_.Clear();
             this->party_timing_source_.Clear();
         }
         if (data != nullptr)
         {
             const combat_action_packet actionPacket{{data, size}};
+            if (id == 0x29) this->target_.ObserveCheck({data, size}, now);
             if (id == 0xA0) this->minimap_source_.HandlePartyPosition({data, size}, now);
             this->treasure_source_.HandlePacket(id, {data, size}, now);
             this->chat_.ObserveTellPacket(id, {data, size});
@@ -1369,6 +1372,18 @@ namespace xiui
         if (command != nullptr && this->HandleSatchelCommand(command)) return true;
         if (command == nullptr)
             return false;
+        if (::_stricmp(command, "timer") == 0 || ::_strnicmp(command, "timer ", 6) == 0)
+        {
+            const auto ok = this->recast_.TimerCommand(FromGameText(command + 5), ::GetTickCount64());
+            const auto* notice = !ok ? i18n::Text("[XIUI+] Use /xiuiplus timer <seconds> <name>, timer stop <name> or timer clear.") :
+                !this->recast_.State().enabled ? i18n::Text("[XIUI+] Enable Recast to see custom timers.") : nullptr;
+            if (notice && this->core_ && this->core_->GetChatManager())
+            {
+                std::string encoded;
+                this->core_->GetChatManager()->Write(1, false, ToGameText(notice, encoded) ? encoded.c_str() : notice);
+            }
+            return true;
+        }
         if (::_stricmp(command, "mouse clear") == 0)
         {
             this->mouse_trace_.Clear();
@@ -2902,11 +2917,13 @@ namespace xiui
                     if (this->general_.FollowMovedModuleSettings()) this->FocusModuleConfig(*module);
                     this->ui_sounds_.Select(::GetTickCount64());
                 }
+                if (module) module = &this->MovementAnchor(*module);
                 this->interaction_module_ = module;
                 this->interaction_ = module != nullptr ? interaction::drag_module : interaction::drag_config;
-                this->drag_offset_x_ = x - bounds.x;
-                this->drag_offset_y_ = y - bounds.y;
-                this->drag_origin_ = {bounds.x, bounds.y};
+                const auto origin = module && &module->StyleOwner() == &this->actionbars_ ? this->MovementBounds(*module) : bounds;
+                this->drag_offset_x_ = x - origin.x;
+                this->drag_offset_y_ = y - origin.y;
+                this->drag_origin_ = {origin.x, origin.y};
                 this->drag_moved_ = false;
                 this->layout_snap_ = {};
                 return true;
@@ -3076,7 +3093,7 @@ namespace xiui
         this->enemy_list_.Update(this->core_, now);
         this->experience_.Update(this->core_, now);
         this->party_source_.SetUtc(this->experience_.Utc(), now);
-        this->party_source_.Update(this->core_, now);
+        this->party_source_.Update(this->core_, now, &this->combat_source_);
         this->blue_magic_.Update(now, this->ConfigPreview(this->blue_magic_));
         this->phantom_roll_.Update(now, this->ConfigPreview(this->phantom_roll_));
         this->zone_name_.Update(now, this->ConfigPreview(this->zone_name_));
@@ -3093,6 +3110,9 @@ namespace xiui
         this->pet_source_.Update(this->core_, this->combat_source_, now);
         this->ready_check_.Update(this->core_, now);
         this->inventory_source_.Update(this->core_, now);
+        const auto& inventoryState = this->inventory_source_.State();
+        if (this->chat_.State().enabled && inventoryState.available && inventoryState.bags[0].ready)
+            this->chat_.ObserveSelectedItem(this->core_, now);
         this->UpdateSatchel(now);
         this->UpdateActionBars(now);
         this->gil_source_.Update(this->core_, now);
@@ -3102,7 +3122,7 @@ namespace xiui
         if (this->experience_.NeedsSave(now) || (this->deferred_save_ != 0 && now >= this->deferred_save_)) this->SaveSettings();
         this->world_source_.Update(this->core_, now);
         if (this->minimap_.State().enabled && this->device_ != nullptr && this->ContextVisible(this->minimap_))
-            this->minimap_source_.Update(this->core_, now, this->minimap_.NpcsEnabled(), this->minimap_.DistantPartyEnabled() && this->ContextVisible(this->minimap_) && this->GameWindowFocused() && !this->editing_, this->minimap_.EnemiesEnabled());
+            this->minimap_source_.Update(this->core_, now, this->minimap_.NpcsEnabled(), this->minimap_.DistantPartyEnabled() && this->ContextVisible(this->minimap_) && this->GameWindowFocused() && !this->editing_, this->minimap_.EnemiesEnabled(), this->minimap_.PlayersEnabled(), this->minimap_.MarkerNames());
         else this->minimap_source_.Clear();
         this->notifications_.Expire(now);
         if (!this->target_mismatch_reported_ && this->core_ != nullptr && this->core_->GetChatManager() != nullptr)

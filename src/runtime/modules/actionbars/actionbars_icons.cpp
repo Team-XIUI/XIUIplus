@@ -277,11 +277,12 @@ namespace xiui
             else if (catalog.error == resources::custom_icon_scan_error::limit) text = i18n::Text("Custom icon limit reached. Keep up to 4096 image files.");
         }
         const auto controls = this->IconControls();
+        const auto hover = this->DialogHover();
         const auto focus = std::find_if(controls.begin(), controls.end(), [&](const auto& control) {
             if (control.kind != control_kind::icon) return false;
             return this->navigation_focus_ ? control.id == this->focused_control_ :
-                this->hover_x_ >= control.bounds.x && this->hover_x_ < control.bounds.x + control.bounds.width &&
-                this->hover_y_ >= control.bounds.y && this->hover_y_ < control.bounds.y + control.bounds.height;
+                hover.x >= control.bounds.x && hover.x < control.bounds.x + control.bounds.width &&
+                hover.y >= control.bounds.y && hover.y < control.bounds.y + control.bounds.height;
         });
         if (focus != controls.end()) text = focus->hint;
         ui::config_controls renderer{context.Design()};

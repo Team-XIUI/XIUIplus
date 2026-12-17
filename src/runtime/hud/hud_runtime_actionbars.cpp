@@ -166,6 +166,8 @@ namespace xiui
         for (size_t i = 0; i < this->actionbar_children_.size(); ++i)
             available[i + 1] = this->ContextVisible(this->actionbar_children_[i]);
         this->actionbars_.SetSurfaceAvailability(available);
+        this->actionbars_.SetHotbarPreview(this->editing_);
+        this->actionbars_.SetWorkspaceScale(this->ConfigScale());
         this->actionbars_.SetPreview(this->ConfigPreview(this->actionbar_children_.back()));
         this->actionbars_.SetFocusStyle(this->general_.FocusStyle());
         this->actionbars_.SetConfigText(&this->general_.ConfigText());
@@ -443,9 +445,11 @@ namespace xiui
         if (!this->actionbars_.InputFocused() && this->controller_surface_ != controller_surface::none &&
             this->controller_surface_ != controller_surface::hotbar && this->controller_surface_ != controller_surface::crossbar) return false;
         const bool owned = key < this->actionbar_key_release_.size() && this->actionbar_key_release_[key];
-        if (!owned && !this->actionbars_.InputFocused() && !KeyboardAllowsGlobalBinding(this->window_config_.FullKeyboard(), key, flags)) return false;
+        const auto full = this->window_config_.FullKeyboard();
+        const bool typingKey = !owned && !this->actionbars_.InputFocused() && !KeyboardAllowsGlobalBinding(full, key, flags);
+        if (typingKey && (full != true || !KeyboardStartsChat(full, key, flags))) return false;
         this->PrepareActionBarsExecutor(replacement);
-        const bool consumed = this->actionbars_.HandleKey(key, flags, blocked);
+        const bool consumed = this->actionbars_.HandleKey(key, flags, blocked, typingKey);
         if (consumed && replacement) this->actionbars_.ObserveNativeMacroKey(key, flags, true);
         if (consumed && key < this->actionbar_key_release_.size()) this->actionbar_key_release_[key] = true;
         if (consumed && !this->actionbars_.InputFocused())

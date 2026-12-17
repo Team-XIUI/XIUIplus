@@ -99,6 +99,7 @@ namespace xiui
         this->state_.bounds = settings.ReadRect("layout.phantomroll", this->state_.bounds);
         if (this->combat_settings_ == nullptr)
             this->local_combat_settings_.SetRules(ServerRulesFromIndex(settings.ReadInt("phantomroll", "rules", 0)));
+        this->compact_ = settings.ReadBool("phantomroll", "compact", false);
         this->layout_ = std::clamp(settings.ReadInt("phantomroll", "layout", 0), 0, 1);
         this->selected_text_ = std::clamp(settings.ReadInt("phantomroll", "selected_text", 0), 0, 4);
         this->state_.enabled = settings.ReadBool("phantomroll", "enabled", false);
@@ -124,6 +125,7 @@ namespace xiui
         settings.WriteRect("layout.phantomroll", this->state_.bounds);
         if (this->combat_settings_ == nullptr)
             settings.WriteInt("phantomroll", "rules", ServerRulesIndex(this->Rules()));
+        settings.WriteBool("phantomroll", "compact", this->compact_);
         settings.WriteInt("phantomroll", "layout", this->layout_);
         settings.WriteInt("phantomroll", "selected_text", this->selected_text_);
         for (const auto& [key, value] : {std::pair{"enabled", this->state_.enabled}, {"container", this->container_}, {"potency", this->potency_}, {"double_up", this->double_up_}, {"party", this->party_}})
@@ -146,7 +148,7 @@ namespace xiui
         const auto topic = static_cast<bar_config_section>(section);
         if (index >= base_options && index < base_options + meter_style_option_count) return topic == MeterConfigSection(index - base_options);
         if (index >= base_options + meter_style_option_count || index == selected_text) return topic == bar_config_section::text;
-        if (index >= layout && index <= padding) return topic == bar_config_section::layout;
+        if (index == compact || (index >= layout && index <= padding)) return topic == bar_config_section::layout;
         if (index >= lucky_color && index <= fill_bottom) return topic == bar_config_section::colors;
         return topic == bar_config_section::general;
     }
@@ -161,6 +163,7 @@ namespace xiui
         case enabled: return module_option::Toggle("Enabled", "Show your two roll effects and your party's other rolls; tracking continues while hidden.", &this->state_.enabled).Ordered(-50);
         case rules: return module_option::Choice("Rules", "Shared with Action Bars / Skillchains. Base potency includes party job bonuses (none on Horizon); equipment and special ability modifiers remain unknown.", this->CombatSettings().RulesChoice(), server_rule_names, 3);
         case preview: return module_option::Action("Preview rolls", "Show separate samples until configuration closes; never changes live rolls.", "Preview");
+        case compact: return module_option::Toggle("Compact rolls", "Use smaller dice, tighter rows and short lucky and unlucky labels.", &this->compact_);
         case layout: return module_option::Choice("Roll layout", "Arrange the two seats horizontally or vertically.", &this->layout_, layouts, 2);
         case width: return ModuleWidthOption(this->state_);
         case scale: return module_option::Slider("Content scale", "Scale dice, text, bars and spacing together.", &this->scale_, 0.6f, 1.8f, 0.05f);
@@ -250,7 +253,9 @@ namespace xiui
         for (auto& profile : text) profile.style.scale *= this->scale_;
         const auto& design = context.Design();
         const auto rowHeight = [&](const size_t index) { return std::max(16.0f * this->scale_, design.TextHeight(text[index].style) + 2 * this->scale_); };
-        const auto gap = 8 * this->scale_, dieSize = 48 * this->scale_;
+        const float gap = (this->compact_ ? 4 : 8) * this->scale_;
+        const float dieSize = (this->compact_ ? 28 : 48) * this->scale_;
+        if (this->compact_) text[3].style.scale = std::min(text[3].style.scale, text[1].style.scale);
         auto meter = this->meter_; meter.height *= this->scale_;
         const auto meterHeight = std::max(meter.height, rowHeight(3)) + 4 * this->scale_;
         const auto seatHeight = rowHeight(0) + 4 * this->scale_ + std::max(dieSize, rowHeight(1) * 2) +
@@ -297,8 +302,13 @@ namespace xiui
             drawLine(seat.busted ? "B" : seat.total == 0 ? "?" : std::to_string(seat.total), die, 4, &color);
             const auto state = seat.busted ? "Bust" : seat.total == 0 ? "Total unknown" : seat.total == 11 ? "Eleven" : lucky ? "Lucky" : unlucky ? "Unlucky" : "Normal";
             drawLine(state, {x + dieSize + gap, y, columnWidth - dieSize - gap, rowHeight(1)}, 1, &color);
-            if (roll != nullptr) drawLine("Lucky " + std::to_string(roll->lucky) + " / Unlucky " + std::to_string(roll->unlucky),
-                {x + dieSize + gap, y + rowHeight(1), columnWidth - dieSize - gap, rowHeight(1)}, 1);
+            if (roll != nullptr)
+            {
+                const auto* format = this->compact_ ? i18n::Text("L %d / U %d") : i18n::Text("Lucky %d / Unlucky %d");
+                char hint[96]{};
+                std::snprintf(hint, sizeof(hint), format, roll->lucky, roll->unlucky);
+                drawLine(hint, {x + dieSize + gap, y + rowHeight(1), columnWidth - dieSize - gap, rowHeight(1)}, 1);
+            }
             y += std::max(dieSize, rowHeight(1) * 2) + 4 * this->scale_;
             if (this->potency_)
             {

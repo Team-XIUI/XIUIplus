@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <sstream>
+#include <iomanip>
 
 namespace xiui
 {
@@ -51,6 +52,15 @@ namespace xiui
         this->selected_text_ = std::clamp(store.ReadInt("minimap", "selected_text", 0), 0, 1);
         this->north_ = store.ReadBool("minimap", "north", true);
         this->vision_cone_ = store.ReadBool("minimap", "vision_cone", false);
+        this->players_ = store.ReadBool("minimap", "players", false);
+        this->marker_names_ = store.ReadBool("minimap", "marker_names", false);
+        this->hide_empty_ = store.ReadBool("minimap", "hide_empty", false);
+        this->edge_thickness_ = std::clamp(store.ReadFloat("minimap", "edge_thickness", 0), 0.0f, 32.0f);
+        this->nicknames_.clear();
+        std::istringstream labels{store.ReadString("minimap", "nicknames")};
+        uint16_t zone{}; int floor{}; std::string label;
+        while (labels >> zone >> floor >> std::quoted(label))
+            if (zone && !label.empty() && label.size() <= 128) this->nicknames_[{zone, floor}] = label;
         this->npcs_ = store.ReadBool("minimap", "npcs", true);
         this->enemies_ = store.ReadBool("minimap", "enemies", true);
         this->player_icon_ = std::clamp(store.ReadInt("minimap", "player_icon", 0), 0, 1);
@@ -98,6 +108,14 @@ namespace xiui
     {
         store.WriteBool(this->Id(), "solid_black", this->solid_black_);
         store.WriteBool("minimap", "enabled", this->state_.enabled); store.WriteRect("layout.minimap", this->state_.bounds);
+        store.WriteBool("minimap", "players", this->players_);
+        store.WriteBool("minimap", "marker_names", this->marker_names_);
+        store.WriteBool("minimap", "hide_empty", this->hide_empty_);
+        store.WriteFloat("minimap", "edge_thickness", this->edge_thickness_);
+        std::ostringstream labels;
+        for (const auto& [map, name] : this->nicknames_)
+            if (!name.empty()) labels << map.first << ' ' << map.second << ' ' << std::quoted(name) << ' ';
+        store.WriteString("minimap", "nicknames", labels.str());
         store.WriteBool("minimap", "distant_party", this->distant_party_);
         static constexpr const char* edgeKeys[]{"coordinate_edge_left", "coordinate_edge_top", "coordinate_edge_right", "coordinate_edge_bottom"};
         for (size_t i = 0; i < this->coordinate_edges_.size(); ++i)
@@ -162,6 +180,8 @@ namespace xiui
     {
         const float x = this->State().transform.InverseX(screenX), y = this->State().transform.InverseY(screenY);
         if (!this->state_.enabled) return false;
+        if (this->hide_empty_ && (!this->data_ || !this->data_->available || !this->maps_ ||
+            !this->maps_->Acquire(this->data_->zone, this->data_->floor, this->artwork_ == 1, this->data_->native_map).texture)) return false;
         const int shape = this->xiv1_theme_ ? 1 : this->shape_;
         const ui::rect view{this->state_.bounds.x, this->state_.bounds.y, this->state_.bounds.width, MinimapHeight(this->state_.bounds.width, shape)};
         if (!MinimapContains(view, shape, {x, y}, this->xiv1_theme_ ? view.width * .04f : 0, this->edge_style_ == 1 ? this->corner_radius_ : 0)) return false;
@@ -204,7 +224,8 @@ namespace xiui
         if (index == black_option) return this->ContentConfigSectionContains(section, background_option);
         if (index >= this->OptionCount()) return false;
         if (index == theme_option) return section == 1;
-        if (index == coordinate_edges_option) return section == 0;
+        if (index == coordinate_edges_option || index == band_option || index == hide_empty_option) return section == 0;
+        if (index == players_option || index == marker_names_option) return section == 2;
         if (index == distant_party_option || index == enemies_option || index == player_icon_option) return section == 2;
         if (index >= map_number_option || index == zone_name_option || index == coordinates_option) return section == 3;
         if (index >= edge_style_option) return section == 1;
@@ -257,6 +278,19 @@ namespace xiui
             option.display_scale = 100; return option.VisibleWhen(this->vision_cone_);
         }
         case cone_opacity_option: return module_option::Slider("Cone opacity", "Strength of the cone, fading toward its outer edge.", &this->cone_opacity_, 0, 1, 0.05f).Ordered(130).VisibleWhen(this->vision_cone_);
+        case players_option: return module_option::Toggle("Nearby players", "Show other visible players outside your party and alliance as blue dots.", &this->players_);
+        case marker_names_option: return module_option::Toggle("Marker names", "Label nearby dots where names fit without overlapping.", &this->marker_names_);
+        case hide_empty_option: return module_option::Toggle("Hide without a map", "Hide the minimap when artwork is unavailable.", &this->hide_empty_);
+        case band_option:
+            return module_option::Slider("Coordinate strip thickness", "Set a fixed thickness in pixels. Zero scales the strips with zoom.", &this->edge_thickness_, 0, 32, 1)
+                .VisibleWhen(!burnt && this->theme_ != 2);
+        case nickname_option:
+        {
+            const bool ready = this->data_ && this->data_->available;
+            auto* label = ready ? &this->nicknames_[{this->data_->zone, this->data_->floor}] : nullptr;
+            return module_option::Text("Map nickname", "Replace the zone name on this floor. Clear to use the original name.", label, 32)
+                .VisibleWhen(ready && this->selected_text_ == 0 && this->zone_name_);
+        }
         case npcs_option: return module_option::Toggle("NPCs", "Show nearby visible NPCs as green dots on your current map and floor.", &this->npcs_);
         case enemies_option: return module_option::Toggle("Enemies", "Show nearby living enemies as red dots. Enemies claimed outside your party/alliance are purple.", &this->enemies_).Ordered(static_cast<int>(npcs_option) + 1);
         case player_icon_option:
@@ -319,6 +353,7 @@ namespace xiui
         const int floor = live ? this->data_->floor : 0;
         const auto image = this->maps_ != nullptr && (live || context.IsEditing()) ?
             this->maps_->Acquire(zone, floor, this->artwork_ == 1, live ? std::string_view{this->data_->native_map} : std::string_view{}) : minimap_image{};
+        if (this->hide_empty_ && !context.IsEditing() && (!live || !image.texture)) return;
         const bool burntStyle = !xiv1 && this->edge_style_ == 2 && shape != 1;
         const bool burnt = burntStyle && image.texture != nullptr && image.outline != nullptr;
         const auto coordinateEdges = xiv1 || burntStyle ? std::array<bool, 4>{} : this->coordinate_edges_;
@@ -342,7 +377,8 @@ namespace xiui
         const auto player = live ? this->data_->player : ui::point{0.5f, 0.5f};
         const float size = std::min(width, height) * this->zoom_;
         const ui::rect mapBounds{center.x - player.x * size, center.y - player.y * size, size, size};
-        const float edgeInset = size * minimap_coordinate_band + (drawFrame ? 4 : 0);
+        const float band = this->edge_thickness_ > 0 ? std::min(this->edge_thickness_, height * .35f) : size * minimap_coordinate_band;
+        const float edgeInset = band + (drawFrame ? 4 : 0);
         const ui::rect mapContent{view.x + (coordinateEdges[0] ? edgeInset : 0), view.y + (coordinateEdges[1] ? edgeInset : 0),
             width - (coordinateEdges[0] + coordinateEdges[2]) * edgeInset,
             height - (coordinateEdges[1] + coordinateEdges[3]) * edgeInset};
@@ -368,10 +404,10 @@ namespace xiui
             if (image.texture != nullptr)
             {
                 const auto clipView = design.Clip(view);
-                const float band = size * minimap_coordinate_band;
+                const float artworkBand = size * minimap_coordinate_band;
                 const auto crop = xiv1 || burntStyle ? std::array<bool, 4>{true, true, true, true} : coordinateEdges;
-                const ui::rect artworkBounds{mapBounds.x + (crop[0] ? band : 0), mapBounds.y + (crop[1] ? band : 0),
-                    size - (crop[0] + crop[2]) * band, size - (crop[1] + crop[3]) * band};
+                const ui::rect artworkBounds{mapBounds.x + (crop[0] ? artworkBand : 0), mapBounds.y + (crop[1] ? artworkBand : 0),
+                    size - (crop[0] + crop[2]) * artworkBand, size - (crop[1] + crop[3]) * artworkBand};
                 const auto clipImage = design.Clip(artworkBounds);
                 const ui::rect uv{(view.x - mapBounds.x) / size, (view.y - mapBounds.y) / size, width / size, height / size};
                 drawMap(view, uv, cornerRadius);
@@ -402,7 +438,12 @@ namespace xiui
             if (image.texture != nullptr && live && this->marker_opacity_ > 0)
             {
                 std::array<ui::circle_fill, 64> dots;
-                size_t dotCount{};
+                size_t dotCount{}, nameCount{};
+                std::array<ui::rect, 12> labels;
+                auto label = this->text_;
+                label.style.alignment = ui::text_alignment::center;
+                label.style.scale = std::min(label.style.scale, .75f);
+                label.offset_x = label.offset_y = 0; label.placement = 0;
                 const auto flushDots = [&] {
                     design.FillCircles(std::span{dots}.first(dotCount)); dotCount = 0;
                 };
@@ -410,6 +451,7 @@ namespace xiui
                 {
                     if (marker.kind == minimap_marker_kind::party && !this->party_ || marker.kind == minimap_marker_kind::alliance && !this->alliance_ ||
                         marker.kind == minimap_marker_kind::pet && !this->pet_ || marker.kind == minimap_marker_kind::target && !this->target_ ||
+                        marker.kind == minimap_marker_kind::player && !this->players_ ||
                         marker.kind == minimap_marker_kind::npc && !this->npcs_ || marker.kind == minimap_marker_kind::enemy && !this->enemies_) continue;
                     const ui::point point{mapBounds.x + marker.uv.x * size, mapBounds.y + marker.uv.y * size};
                     const float radius = this->marker_size_ * (marker.kind == minimap_marker_kind::target ? 1.25f : 1);
@@ -426,6 +468,20 @@ namespace xiui
                     dots[dotCount++] = {point, radius, alpha(xiv1 ? 0xFF755632 : 0xFF000000, markerOpacity)};
                     dots[dotCount++] = {point, radius - 1, alpha(marker.color, markerOpacity)};
                     if (dotCount == dots.size()) flushDots();
+                    if (!this->marker_names_ || marker.name.empty() || nameCount >= labels.size() || markerOpacity < .15f) continue;
+                    const float w = design.MeasureText(marker.name.c_str(), label.style) + 4;
+                    const float h = design.TextHeight(label.style) + 2;
+                    const ui::rect box{point.x - w / 2, point.y - radius - h - 2, w, h};
+                    const auto inside = [&](const ui::point p) {
+                        return MinimapContains(view, shape, p, 2, cornerRadius) && (!burnt || ui::ContourContains(view, *image.outline, p, 2));
+                    };
+                    if (!inside({box.x, box.y}) || !inside({box.x + w, box.y}) ||
+                        !inside({box.x, box.y + h}) || !inside({box.x + w, box.y + h})) continue;
+                    if (std::any_of(labels.begin(), labels.begin() + nameCount, [&](const ui::rect& other) {
+                        return box.x < other.x + other.width && other.x < box.x + w && box.y < other.y + other.height && other.y < box.y + h;
+                    })) continue;
+                    labels[nameCount++] = box;
+                    context.DrawText(marker.name.c_str(), box, box, TintTextProfile(label, alpha(0xFFFFFFFF, markerOpacity)));
                 }
                 flushDots();
             }
@@ -452,7 +508,6 @@ namespace xiui
         {
             const float inset = drawFrame ? 4.0f : 0.0f;
             const ui::rect edgeView{view.x + inset, view.y + inset, width - inset * 2, height - inset * 2};
-            const float band = size * minimap_coordinate_band;
             // Horizontal strips own the corners so adjacent coordinate labels never overlap.
             for (const size_t edge : {size_t{1}, size_t{3}, size_t{0}, size_t{2}})
             {
@@ -463,11 +518,12 @@ namespace xiui
                     stripView.y += coordinateEdges[1] ? band : 0;
                     stripView.height -= (coordinateEdges[1] + coordinateEdges[3]) * band;
                 }
-                const auto strip = MinimapCoordinateStrip(stripView, mapBounds, static_cast<minimap_coordinate_edge>(edge));
+                const auto strip = MinimapCoordinateStrip(stripView, mapBounds, static_cast<minimap_coordinate_edge>(edge), band);
                 if (strip.bounds.width <= 0 || strip.bounds.height <= 0) continue;
                 const auto clip = design.Clip(strip.bounds);
-                const ui::rect uv{strip.uv.x - (strip.bounds.x - edgeView.x) / size, strip.uv.y - (strip.bounds.y - edgeView.y) / size,
-                    edgeView.width / size, edgeView.height / size};
+                const float du = strip.uv.width / strip.bounds.width, dv = strip.uv.height / strip.bounds.height;
+                const ui::rect uv{strip.uv.x - (strip.bounds.x - edgeView.x) * du, strip.uv.y - (strip.bounds.y - edgeView.y) * dv,
+                    edgeView.width * du, edgeView.height * dv};
                 drawMap(edgeView, uv, std::max(0.0f, cornerRadius - inset));
             }
         }
@@ -523,6 +579,9 @@ namespace xiui
         if (this->zone_name_ || this->coordinates_ || this->map_number_)
         {
             std::string caption = this->zone_name_ ? (live ? this->data_->name : "Minimap") : "";
+            if (this->zone_name_ && live)
+                if (const auto nickname = this->nicknames_.find({zone, floor}); nickname != this->nicknames_.end() && !nickname->second.empty())
+                    caption = nickname->second;
             if (this->coordinates_ && live)
             {
                 const int column = static_cast<int>(std::floor((player.x * 256 - 8) / 16)), row = static_cast<int>(std::floor((player.y * 256 - 8) / 16));

@@ -21,6 +21,9 @@ int main(const int argc, char** argv)
     try
     {
         using namespace xiui;
+        // Year 896 begins at a multiple of 84 days.
+        Check(VanaMoon({896, 1, 17}).illumination == 0 && VanaMoon({896, 2, 29}).illumination == 100, "new and full moon");
+        Check(!VanaMoon({896, 1, 16}).waxing && VanaMoon({896, 2, 8}).waxing && VanaMoon({896, 2, 8}).illumination == 50, "waning and waxing");
         Check(CompassRadarColor(1, 0, false, false) == 0xFF0040F0 && CompassRadarColor(0x101, 0, false, false) == 0xFF0040F0,
             "ordinary players retain blue radar dots without an enemy-radar job");
         Check(CompassRadarColor(0x100, 0, false, false) == 0xFF30D000 && CompassRadarColor(2, 0, false, false) == 0xFF00B040,

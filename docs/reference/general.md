@@ -49,3 +49,7 @@ Portable sharing exports self-contained `.xiuiplus` files and accepts older `.xi
 `settings/profile_share.*` and `profile_share_delta.*` retain XIUI1/XIUI2 compatibility through **Paste old key**; new exports never generate keys. Keep the XIUI2 preset immutable. Focused check: `profile-sharing`, including current defaults, large file round trips, failed writes, damaged files, Unicode paths, legacy keys and shared controller navigation. Native file pickers require Windows pointer/keyboard interaction; opening them from controller focus does not establish controller-only file selection.
 
 [Detailed guide](configuration.md) · [Shared foundations](../foundations.md) · [Check commands](../../tests/README.md)
+
+## Themed bar outlines
+
+Themed bars can use a custom border color and width. A zero custom width keeps the theme’s default frame. This setting is independent of the window background.

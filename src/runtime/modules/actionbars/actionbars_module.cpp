@@ -26,6 +26,12 @@ namespace xiui
         constexpr const char* bar_names[]{"Hotbar 1", "Hotbar 2", "Hotbar 3", "Hotbar 4", "Hotbar 5", "Hotbar 6", "Hotbar 7", "Hotbar 8", "Hotbar 9", "Hotbar 10", "Crossbar"};
         constexpr const char* config_views[]{"Hotbar 1", "Hotbar 2", "Hotbar 3", "Hotbar 4", "Hotbar 5", "Hotbar 6", "Hotbar 7", "Hotbar 8", "Hotbar 9", "Hotbar 10", "Crossbar", "Actions & Macros", "Action Sets", "Import", "Global"};
         constexpr const char* bar_ids[]{"hotbar", "hotbar2", "hotbar3", "hotbar4", "hotbar5", "hotbar6", "hotbar7", "hotbar8", "hotbar9", "hotbar10", "crossbar", "global"};
+        auto BindingKey(const size_t slot) -> std::string
+        {
+            if (slot == actionbar_presentation::previous_palette) return "palette_previous";
+            if (slot == actionbar_presentation::next_palette) return "palette_next";
+            return "slot" + std::to_string(slot + 1);
+        }
         constexpr const char* bank_names[]{"Left trigger", "Right trigger", "Left then right", "Right then left", "Double left", "Double right", "Shared expanded"};
         constexpr std::array<size_t, 11> crossbar_sections{0, 6, 9, 1, 2, 3, 4, 5, 7, 8, 10};
         constexpr std::array<size_t, 10> hotbar_sections{0, 9, 1, 2, 3, 4, 5, 7, 8, 10};
@@ -76,10 +82,63 @@ namespace xiui
         const auto state = destination.state;
         const auto keys = destination.keys;
         const auto locked = destination.locked;
+        const auto stack = destination.stack;
+        const auto visibility = destination.visibility;
+        const auto hiddenBindings = destination.bindings_when_hidden;
+        const auto preferBindings = destination.prefer_bindings;
         const auto columns = destination.columns, slots = destination.slots;
         destination = source;
-        destination.state = state; destination.keys = keys; destination.locked = locked;
+        destination.state = state; destination.keys = keys; destination.locked = locked; destination.stack = stack;
+        destination.visibility = visibility; destination.bindings_when_hidden = hiddenBindings;
+        destination.prefer_bindings = preferBindings;
         destination.columns = columns; destination.slots = slots;
+    }
+
+    auto actionbars_module::ResolveStacks(const float width, const float height, const float scale) -> void
+    {
+        // Change only the transform so detaching a bar restores its saved position.
+        struct stack_layout { size_t anchor{}, count{}; float width{}, height{}, left{}, bottom{}, gap{}; };
+        std::array<stack_layout, stack_count> stacks{};
+        for (size_t i = 0; i < action_bar_count; ++i)
+        {
+            this->stack_anchors_[i] = i;
+            const auto& bar = this->bars_[i];
+            if (!bar.stack || !bar.state.enabled || !this->available_[i]) continue;
+            auto& stack = stacks[bar.stack - 1];
+            const auto visual = bar.state.transform.Map(bar.state.bounds);
+            if (stack.count == 0)
+            {
+                stack.anchor = i;
+                stack.left = visual.x;
+                stack.bottom = visual.y + visual.height;
+            }
+            ++stack.count;
+            stack.width = std::max(stack.width, visual.width);
+            stack.height += visual.height;
+        }
+        for (size_t i = 0; i < stacks.size(); ++i)
+        {
+            auto& stack = stacks[i];
+            if (stack.count < 2 || stack.height > height) continue;
+            const auto gaps = static_cast<float>(stack.count - 1);
+            stack.gap = std::min(this->stack_gaps_[i] * scale, (height - stack.height) / gaps);
+            stack.left = std::clamp(stack.left, 0.0f, std::max(0.0f, width - stack.width));
+            stack.bottom = std::min(height, std::max(stack.bottom, stack.height + stack.gap * gaps));
+        }
+        for (size_t i = 0; i < action_bar_count; ++i)
+        {
+            auto& bar = this->bars_[i];
+            if (!bar.stack || !bar.state.enabled || !this->available_[i]) continue;
+            auto& stack = stacks[bar.stack - 1];
+            if (stack.count < 2 || stack.height > height) continue;
+            this->stack_anchors_[i] = stack.anchor;
+            auto& transform = bar.state.transform;
+            const auto visual = transform.Map(bar.state.bounds);
+            stack.bottom -= visual.height;
+            transform.offset_x += stack.left - visual.x;
+            transform.offset_y += stack.bottom - visual.y;
+            stack.bottom -= stack.gap;
+        }
     }
 
     auto actionbars_module::ApplyGlobalVisuals(void) -> void
@@ -137,7 +196,7 @@ namespace xiui
             this->bars_[index] = {};
             this->bars_[index].state.bounds.x = position.x; this->bars_[index].state.bounds.y = position.y;
         }
-        this->global_ = {}; this->global_.custom_text = true; this->use_global_.fill(false);
+        this->global_ = {}; this->global_.custom_text = true; this->use_global_.fill(false); this->stack_gaps_.fill(4);
         this->bars_[action_bar_count].size = 32; this->bars_[action_bar_count].slots = this->bars_[action_bar_count].columns = 8;
         this->bars_[0].state.enabled = true;
         this->inactive_ = this->prompts_ = this->crossbar_animations_ = true;
@@ -229,9 +288,9 @@ namespace xiui
                 style.frame = actionbar_slot_style::window_frame;
                 this->settings_changed_ = true;
             }
-            for (size_t slot = 0; slot < bar.keys.size(); ++slot)
+            for (size_t slot = 0; slot < (index < action_bar_count ? bar.keys.size() : action_bar_slots); ++slot)
             {
-                const auto key = "slot" + std::to_string(slot + 1);
+                const auto key = BindingKey(slot);
                 bar.keys[slot].key = static_cast<uint16_t>(std::clamp(settings.ReadInt((section + ".keys").c_str(), key.c_str(), 0), 0, 255));
                 bar.keys[slot].modifiers = static_cast<uint8_t>(std::clamp(settings.ReadInt((section + ".modifiers").c_str(), key.c_str(), 0), 0, 7));
             }
@@ -316,11 +375,21 @@ namespace xiui
             mapping.palette_modifier = static_cast<int16_t>(std::clamp(settings.ReadInt(section, "palette_modifier", mapping.palette_modifier), minimum, maximum));
             for (size_t slot = 0; slot < 8; ++slot) mapping.slots[slot] = static_cast<int16_t>(std::clamp(settings.ReadInt(section, ("slot" + std::to_string(slot + 1)).c_str(), mapping.slots[slot]), minimum, maximum));
         }
+        for (size_t i = 0; i < this->stack_gaps_.size(); ++i)
+        {
+            const auto gap = settings.ReadFloat("actionbars", ("stack_gap_" + std::to_string(i + 1)).c_str(), 4);
+            this->stack_gaps_[i] = std::isfinite(gap) ? std::clamp(gap, 0.0f, 32.0f) : 4;
+        }
         this->global_.custom_text = true;
         for (size_t index = 0; index < action_bar_count; ++index)
         {
             this->local_visuals_[index] = this->bars_[index];
-            this->use_global_[index] = settings.ReadBool((std::string{"actionbars."} + bar_ids[index]).c_str(), "use_global", false);
+            const auto section = std::string{"actionbars."} + bar_ids[index];
+            this->use_global_[index] = settings.ReadBool(section.c_str(), "use_global", false);
+            this->bars_[index].stack = std::clamp(settings.ReadInt(section.c_str(), "stack_group", 0), 0, static_cast<int>(stack_count));
+            this->bars_[index].visibility = std::clamp(settings.ReadInt(section.c_str(), "visibility", 0), 0, 4);
+            this->bars_[index].bindings_when_hidden = settings.ReadBool(section.c_str(), "bindings_when_hidden", false);
+            this->bars_[index].prefer_bindings = settings.ReadBool(section.c_str(), "prefer_bindings", false);
         }
         this->ApplyGlobalVisuals();
         this->SyncStorage();
@@ -354,15 +423,24 @@ namespace xiui
                 settings.WriteBool(slotSection.c_str(), key, value);
             for (auto [key, value] : {std::pair{"fill", style.fill}, {"empty_fill", style.empty_fill}, {"border", style.border}, {"icon_tint", style.icon_tint}, {"unavailable_tint", style.unavailable_tint}, {"inactive_tint", style.inactive_tint}, {"hover_color", style.hover_color}, {"pressed_color", style.pressed_color}, {"cooldown_color", style.cooldown_color}})
                 settings.WriteArgb(slotSection.c_str(), key, value);
-            for (size_t slot = 0; slot < bar.keys.size(); ++slot)
+            for (size_t slot = 0; slot < (index < action_bar_count ? bar.keys.size() : action_bar_slots); ++slot)
             {
-                const auto key = "slot" + std::to_string(slot + 1);
+                const auto key = BindingKey(slot);
                 settings.WriteInt((section + ".keys").c_str(), key.c_str(), bar.keys[slot].key);
                 settings.WriteInt((section + ".modifiers").c_str(), key.c_str(), bar.keys[slot].modifiers);
             }
         }
         for (size_t index = 0; index < action_bar_count; ++index)
-            settings.WriteBool((std::string{"actionbars."} + bar_ids[index]).c_str(), "use_global", this->use_global_[index]);
+        {
+            const auto section = std::string{"actionbars."} + bar_ids[index];
+            settings.WriteBool(section.c_str(), "use_global", this->use_global_[index]);
+            settings.WriteInt(section.c_str(), "stack_group", this->bars_[index].stack);
+            settings.WriteInt(section.c_str(), "visibility", this->bars_[index].visibility);
+            settings.WriteBool(section.c_str(), "bindings_when_hidden", this->bars_[index].bindings_when_hidden);
+            settings.WriteBool(section.c_str(), "prefer_bindings", this->bars_[index].prefer_bindings);
+        }
+        for (size_t i = 0; i < this->stack_gaps_.size(); ++i)
+            settings.WriteFloat("actionbars", ("stack_gap_" + std::to_string(i + 1)).c_str(), this->stack_gaps_[i]);
         settings.WriteBool("actionbars", "shared_expanded", this->shared_expanded_);
         settings.WriteInt("actionbars", "crossbar_visibility", this->crossbar_visibility_);
         settings.WriteFloat("actionbars", "crossbar_release_delay", this->crossbar_delay_); settings.WriteFloat("actionbars", "crossbar_fade", this->crossbar_fade_);
@@ -443,7 +521,8 @@ namespace xiui
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
         const auto topic = this->ConfigSections()[section].Id();
         if (this->view_ == global_view && !VisualOption(index)) return false;
-        if (index == use_global) return this->view_ < action_bar_count && topic == "layout";
+        if (index == use_global || index == stack_group || index == stack_spacing) return this->view_ < action_bar_count && topic == "layout";
+        if (index == hotbar_visibility || index == bindings_when_hidden || index == prefer_bindings) return this->view_ < action_bar_count && topic == "display";
         if (index == keybinds) return topic == "keybinds";
         if (index == native_keys) return false;
         if (index == edit || index == palettes || index == import) return false;
@@ -492,6 +571,27 @@ namespace xiui
         const auto customSlot = [&](module_option option) { return option.VisibleWhen(bar.style.frame < actionbar_slot_style::window_frame); };
         switch (index)
         {
+        case hotbar_visibility:
+        {
+            static constexpr const char* modes[]{"Normal", "Ctrl held", "Alt held", "Ctrl or Alt held", "Hidden"};
+            return module_option::Choice("Hotbar visibility", "Show this bar normally, while holding a modifier, or only while editing.", &bar.visibility, modes, 5)
+                .Ordered(-90).VisibleWhen(this->view_ < action_bar_count);
+        }
+        case bindings_when_hidden:
+            return module_option::Toggle("Keep bindings active when hidden", "Allow slot and palette shortcuts when hidden by Hotbar visibility. Disabled bars stay inactive.", &bar.bindings_when_hidden)
+                .Ordered(-80).VisibleWhen(this->view_ < action_bar_count && bar.visibility != 0);
+        case prefer_bindings:
+            return module_option::Toggle("Prioritize bindings in Full mode", "Use bound keys on this bar before starting chat. Open chat or a text field first to type normally.", &bar.prefer_bindings)
+                .Ordered(-70).VisibleWhen(this->view_ < action_bar_count);
+        case stack_group:
+        {
+            static constexpr const char* groups[]{"Independent", "Group 1", "Group 2", "Group 3", "Group 4", "Group 5"};
+            return module_option::Choice("Stack group", "Bars in the same group move together and stack above the lowest bar number.", &bar.stack, groups, stack_count + 1)
+                .Ordered(-90).VisibleWhen(this->view_ < action_bar_count);
+        }
+        case stack_spacing:
+            return module_option::Slider("Stack spacing", "Space between hotbars in this group.", &this->stack_gaps_[std::max(0, bar.stack - 1)], 0, 32, 1)
+                .Ordered(-80).VisibleWhen(this->view_ < action_bar_count && bar.stack != 0);
         case use_global: return module_option::Toggle("Use Global Settings", "Follow Global size, spacing, display, slot effects and text. Turn off to restore independent visuals. Shapes, positions, actions and keys stay independent.", this->view_ < action_bar_count ? &this->use_global_[this->view_] : nullptr).Ordered(-100).VisibleWhen(this->view_ < action_bar_count);
         case shared_expanded: return controllerOnly(module_option::Toggle("Shared expanded bank", "Both trigger orders use a separate Shared bank. Ordered-bank assignments are retained.", &this->shared_expanded_));
         case vertical_gap: return module_option::Slider("Vertical spacing", "Row spacing; -1 follows horizontal spacing.", &bar.gap_y, -1, 32, 1).Ordered(122);
@@ -719,7 +819,7 @@ namespace xiui
     auto actionbars_module::PointerOwns(const float x, const float y) const -> bool
     {
         if (this->pointer_down_) return true;
-        if (this->setup_choice_input_.Opened() && Contains(this->setup_choice_input_.Bounds(this->SetupViewport()), x, y)) return true;
+        if (this->setup_choice_input_.Opened() && Contains(this->DialogTransform().Map(this->setup_choice_input_.Bounds(this->SetupViewport())), x, y)) return true;
         if (this->IsWindowDialog(this->dialog_)) return this->WindowPointerOwns(x, y) || (this->BarPointerAvailable(x, y) && this->HitTest(x, y).has_value());
         return this->dialog_ != dialog::none || this->HitTest(x, y).has_value();
     }
@@ -1107,6 +1207,14 @@ namespace xiui
         case command_clear:
             if (this->store_) { this->store_->Assign(this->selected_.surface, this->ActionRow(this->selected_), this->selected_.slot, {}, this->draft_pet_); this->CloseDialog(); }
             break;
+        case command_share_slot:
+            if (this->store_ && this->selected_.surface == action_surface::crossbar)
+            {
+                const auto& at = this->selected_;
+                this->store_->SetCrossbarSlotShared(at.bar, at.slot, !this->store_->CrossbarSlotShared(at.bar, at.slot));
+                this->CloseDialog();
+            }
+            break;
         case command_binding: this->binding_capture_ = true; this->Notice("Press a key combination. Escape cancels."); break;
         case command_unbind: this->Presentation(this->selected_).keys[this->selected_.slot] = {}; this->settings_changed_ = true; break;
         case command_new:
@@ -1217,7 +1325,7 @@ namespace xiui
 {
     auto actionbars_module::DialogBounds(void) const -> ui::rect
     {
-        const auto viewport = this->viewport_.width > 0 ? this->viewport_ : ui::rect{0, 0, 1280, 720};
+        const auto viewport = this->DialogTransform().Inverse(this->viewport_.width > 0 ? this->viewport_ : ui::rect{0, 0, 1280, 720});
         if (this->dialog_ == dialog::palette_dropdown || this->dialog_ == dialog::slot_menu || this->dialog_ == dialog::bar_menu)
         {
             const auto index = this->selected_.surface == action_surface::crossbar ? action_bar_count : this->selected_.bar;
@@ -1230,7 +1338,7 @@ namespace xiui
             }
             const auto count = this->store_ ? this->store_->Palettes(this->selected_.surface, this->ActionRow(this->selected_)).size() : 0;
             const bool popup = this->dialog_ != dialog::palette_dropdown;
-            const auto rows = index == action_bar_count ? (this->dialog_ == dialog::bar_menu ? 5 : 4) : (this->CanPage(index) ? 8 : 6);
+            const auto rows = index == action_bar_count ? 5 : (this->CanPage(index) ? 8 : 6);
             const float width = std::min(256.0f, viewport.width - 16), height = 16 + static_cast<float>(popup ? rows : std::min(count, visible_results) + 1) * 30;
             float y = bounds.y + bounds.height + 6;
             if (y + height > viewport.y + viewport.height - 8) y = bounds.y - height - 6;
@@ -1285,7 +1393,11 @@ namespace xiui
                     entry(command_binding, this->binding_capture_ ? "Press a key..." : i18n::Format("Key: %s", this->BindingLabel(this->Binding(this->selected_)).c_str()));
                     entry(command_unbind, "Remove key binding", this->Binding(this->selected_).key != 0);
                 }
-                entry(command_clear, "Clear slot", true, true);
+                const bool shared = this->selected_.surface == action_surface::crossbar && this->store_ &&
+                    this->store_->CrossbarSlotShared(this->selected_.bar, this->selected_.slot);
+                if (this->selected_.surface == action_surface::crossbar)
+                    entry(command_share_slot, shared ? "Restore per-set actions" : "Share across all sets", this->store_ != nullptr);
+                entry(command_clear, shared ? "Clear shared slot" : "Clear slot", true, true);
             }
             else
             {
@@ -1406,7 +1518,7 @@ namespace xiui
         {
             const bool crossbar = this->selected_.surface == action_surface::crossbar;
             return {{bounds.x + bounds.width - 20, bounds.y + (crossbar ? 150 : 116), 8, static_cast<float>(this->KeybindRows()) * 32 - 4},
-                static_cast<int>(crossbar ? action_crossbar_slots : action_bar_slots), static_cast<int>(this->KeybindRows()), static_cast<int>(this->palette_scroll_)};
+                static_cast<int>(crossbar ? action_crossbar_slots : actionbar_presentation::binding_count), static_cast<int>(this->KeybindRows()), static_cast<int>(this->palette_scroll_)};
         }
         if (this->dialog_ == dialog::picker)
         {
@@ -1674,13 +1786,13 @@ namespace xiui
             if (glyph > L' ' && (glyph < 0xD800 || glyph > 0xDFFF)) return label + ToUtf8({&glyph, 1});
         }
         wchar_t keyName[64]{};
-        const auto scan = ::MapVirtualKeyExW(value.key, MAPVK_VK_TO_VSC, layout);
-        const auto length = ::GetKeyNameTextW(static_cast<LONG>(scan << 16), keyName, static_cast<int>(std::size(keyName)));
+        const auto scan = ::MapVirtualKeyExW(value.key, MAPVK_VK_TO_VSC_EX, layout);
+        const auto length = ::GetKeyNameTextW(static_cast<LONG>(((scan & 0xff) << 16) | ((scan & 0xff00) ? 1u << 24 : 0)), keyName, static_cast<int>(std::size(keyName)));
         if (length > 0) label += ToUtf8({keyName, static_cast<size_t>(length)});
         else label += i18n::Format("Key %u", static_cast<unsigned>(value.key));
         return label;
     }
-    auto actionbars_module::HandleKey(const WPARAM key, const LPARAM flags, const bool blocked) -> bool
+    auto actionbars_module::HandleKey(const WPARAM key, const LPARAM flags, const bool blocked, const bool typingKey) -> bool
     {
         if (key >= this->owned_keys_.size()) return this->InputFocused();
         const bool released = (static_cast<uintptr_t>(flags) & (uintptr_t{1} << 31)) != 0;
@@ -1725,11 +1837,16 @@ namespace xiui
             if (blocked) { this->Notice("Already used by an Ashita keybind or another plugin."); return true; }
             const actionbar_binding binding{static_cast<uint16_t>(key), modifiers};
             if (!this->allow_native_keys_ && key >= '0' && key <= '9' && (modifiers & 3)) { this->Notice("Enable Replace native macros before binding Ctrl/Alt + numbers."); return true; }
+            const auto row = this->dialog_ == dialog::keybinds ? this->binding_row_ : this->selected_.slot;
             for (size_t bar = 0; bar < action_bar_count; ++bar)
-                for (size_t slot = 0; slot < action_bar_slots; ++slot)
-                    if (this->bars_[bar].keys[slot] == binding && !(this->selected_.surface == action_surface::hotbar && this->selected_.bar == bar && this->selected_.slot == slot))
-                    { this->Notice("Already bound to " + std::string{bar_names[bar]} + ", slot " + std::to_string(slot + 1) + ". Unbind it first."); return true; }
-            this->Presentation(this->selected_).keys[this->selected_.slot] = binding; this->binding_capture_ = false; this->settings_changed_ = true; this->message_.clear(); return true;
+                for (size_t slot = 0; slot < actionbar_presentation::binding_count; ++slot)
+                    if (this->bars_[bar].keys[slot] == binding && !(this->selected_.surface == action_surface::hotbar && this->selected_.bar == bar && row == slot))
+                    {
+                        if (slot >= action_bar_slots) this->Notice(i18n::Format("Already used by a palette shortcut on Hotbar %zu.", bar + 1));
+                        else this->Notice("Already bound to " + std::string{bar_names[bar]} + ", slot " + std::to_string(slot + 1) + ". Unbind it first.");
+                        return true;
+                    }
+            this->Presentation(this->selected_).keys[row] = binding; this->binding_capture_ = false; this->settings_changed_ = true; this->message_.clear(); return true;
         }
         if ((this->dialog_ == dialog::picker || this->dialog_ == dialog::icons) && this->window_focused_ && key == 'F' && (modifiers & 3) == 1)
         {
@@ -1740,10 +1857,25 @@ namespace xiui
         if (this->input_.Focused())
         {
             this->owned_keys_[key] = true;
+            if (key == VK_ESCAPE && !this->input_.Editor().Completions().empty())
+            {
+                this->input_.CancelCompletion();
+                this->SetFieldValue(this->editing_field_, this->input_.Editor().Text());
+                return true;
+            }
             if (key == VK_ESCAPE) { this->input_.Cancel(); this->editing_field_ = 0; return true; }
             if (this->dialog_ == dialog::editor && this->draft_.kind == action_kind::macro && this->editing_field_ >= line_first && this->editing_field_ < line_first + 32)
             {
                 const auto line = static_cast<size_t>(this->editing_field_ - line_first);
+                if ((modifiers & 3) == 1 && key == VK_SPACE)
+                {
+                    if (repeated) return true;
+                    const auto* dictionary = this->executor_ ? this->executor_->Phrases() : nullptr;
+                    if (dictionary && this->input_.Complete(dictionary->Options(), (modifiers & 4) != 0))
+                        this->SetFieldValue(this->editing_field_, this->input_.Editor().Text());
+                    else this->Notice(i18n::Text("No matching Auto-Translate phrase."));
+                    return true;
+                }
                 if ((modifiers & 3) == 1 && key == 'V')
                 {
                     const auto window = this->core_ && this->core_->GetProperties() ? this->core_->GetProperties()->GetFinalFantasyHwnd() : nullptr;
@@ -1795,7 +1927,17 @@ namespace xiui
         const actionbar_binding binding{static_cast<uint16_t>(key), modifiers};
         for (size_t bar = 0; bar < action_bar_count; ++bar)
         {
-            if (!this->BarVisible(bar)) continue;
+            const auto& presentation = this->bars_[bar];
+            if (typingKey && !presentation.prefer_bindings) continue;
+            if (!this->available_[bar] || !presentation.state.enabled || (!presentation.bindings_when_hidden && !this->HotbarShown(bar))) continue;
+            if (this->store_ && key != 0)
+                for (size_t slot = actionbar_presentation::previous_palette; slot < presentation.keys.size(); ++slot)
+                    if (presentation.keys[slot] == binding)
+                    {
+                        this->owned_keys_[key] = true;
+                        this->store_->Cycle(action_surface::hotbar, slot == actionbar_presentation::previous_palette ? -1 : 1, this->ActionRow(action_surface::hotbar, bar));
+                        return true;
+                    }
             for (size_t slot = 0; slot < static_cast<size_t>(this->bars_[bar].slots); ++slot)
                 if (this->bars_[bar].keys[slot] == binding && key != 0)
                 {
@@ -1809,10 +1951,12 @@ namespace xiui
         return false;
     }
 
-    auto actionbars_module::HandleMouse(const uint32_t message, const WPARAM wParam, const float x, const float y, const bool blocked, const bool editing) -> bool
+    auto actionbars_module::HandleMouse(const uint32_t message, const WPARAM wParam, const float screenX, const float screenY, const bool blocked, const bool editing) -> bool
     {
         const bool shift = (wParam & MK_SHIFT) != 0 || (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
-        this->hover_x_ = x; this->hover_y_ = y;
+        this->hover_x_ = screenX; this->hover_y_ = screenY;
+        const auto transform = this->DialogTransform();
+        const auto x = transform.InverseX(screenX), y = transform.InverseY(screenY);
         if (message == WM_LBUTTONUP && this->discard_pointer_release_) { this->discard_pointer_release_ = false; return true; }
         if (blocked)
         {
@@ -1831,7 +1975,7 @@ namespace xiui
         }
         if (editing && this->dialog_ == dialog::none && !this->pointer_down_)
         {
-            const auto hit = this->HitTest(x, y);
+            const auto hit = this->HitTest(screenX, screenY);
             if (!hit || hit->header == 0 && message != WM_RBUTTONDOWN && this->Presentation(hit->slot).locked && !shift) return false;
         }
         if (this->scrolling_ && this->pointer_down_ && (message == WM_MOUSEMOVE || message == WM_LBUTTONUP))
@@ -1850,7 +1994,7 @@ namespace xiui
                 if (scrollbar.Visible()) this->SetScroll(static_cast<int>(position) + direction * 3);
                 return true;
             }
-            const auto hit = this->HitTest(x, y);
+            const auto hit = this->HitTest(screenX, screenY);
             if (hit && hit->slot.surface == action_surface::hotbar && this->CanPage(hit->slot.bar) &&
                 (hit->header == page_up || hit->header == page_down || hit->header == 5))
             {
@@ -1862,7 +2006,7 @@ namespace xiui
         }
         if (message == WM_RBUTTONDOWN)
         {
-            const bool bar = this->BarPointerAvailable(x, y) && this->HitTest(x, y).has_value();
+            const bool bar = this->BarPointerAvailable(screenX, screenY) && this->HitTest(screenX, screenY).has_value();
             if (this->dialog_ == dialog::picker)
                 for (const auto& item : this->Controls())
                     if (item.id >= result_first && Contains(item.bounds, x, y) && this->EditLibraryEntry(static_cast<size_t>(item.id - result_first))) return true;
@@ -1873,7 +2017,7 @@ namespace xiui
                 this->SetWindowFocused(true); return true;
             }
             if (this->dialog_ != dialog::none && !bar) { this->browsing_ = this->navigation_focus_ = false; this->CloseDialog(); return true; }
-            const auto hit = this->HitTest(x, y);
+            const auto hit = this->HitTest(screenX, screenY);
             if (hit)
             {
                 this->browsing_ = this->navigation_focus_ = false;
@@ -1889,11 +2033,11 @@ namespace xiui
             this->discard_pointer_release_ = false;
             this->browsing_ = this->navigation_focus_ = false;
             if (this->placing_) { this->placing_ = false; }
-            if (this->dialog_ != dialog::none && !(this->BarPointerAvailable(x, y) && this->HitTest(x, y)))
+            if (this->dialog_ != dialog::none && !(this->BarPointerAvailable(screenX, screenY) && this->HitTest(screenX, screenY)))
             {
                 if (this->IsWindowDialog(this->dialog_))
                 {
-                    const auto edges = this->WindowResizeEdgesAt(x, y);
+                    const auto edges = this->WindowResizeEdgesAt(screenX, screenY);
                     if (!Contains(this->WindowBounds(), x, y) && edges == 0) { this->SetWindowFocused(false); return false; }
                     this->SetWindowFocused(true);
                     if (edges != 0 || Contains(this->WindowTitleBounds(), x, y))
@@ -1918,7 +2062,7 @@ namespace xiui
                     this->library_pressed_ = static_cast<size_t>(this->pressed_control_ - result_first);
                 return true;
             }
-            const auto hit = this->HitTest(x, y); if (!hit) return false;
+            const auto hit = this->HitTest(screenX, screenY); if (!hit) return false;
             this->pointer_down_ = this->bar_pointer_down_ = true; this->dragging_ = false; this->pressed_ = hit->slot; this->down_header_ = hit->header;
             this->shift_drag_ = hit->header == 0 && shift;
             if (this->dialog_ == dialog::none) this->selected_ = hit->slot;
@@ -1940,7 +2084,7 @@ namespace xiui
             this->library_pressed_.reset();
             if (this->library_drag_)
             {
-                const auto hit = this->HitTest(x, y);
+                const auto hit = this->HitTest(screenX, screenY);
                 if (!Contains(this->DialogBounds(), x, y) && hit && hit->header == 0) this->AssignAction(hit->slot, *this->library_drag_);
                 this->library_drag_.reset(); this->pressed_control_ = 0;
                 return true;
@@ -1952,7 +2096,7 @@ namespace xiui
                 if (found != controls.end()) this->ActivateControl(found->id);
                 this->pressed_control_ = 0; return true;
             }
-            const auto hit = this->BarPointerAvailable(x, y) ? this->HitTest(x, y) : std::nullopt;
+            const auto hit = this->BarPointerAvailable(screenX, screenY) ? this->HitTest(screenX, screenY) : std::nullopt;
             const bool shiftDrag = std::exchange(this->shift_drag_, false);
             if (this->dragging_)
             {
@@ -1982,7 +2126,7 @@ namespace xiui
             }
             return true;
         }
-        return message == WM_MOUSEMOVE && this->PointerOwns(x, y);
+        return message == WM_MOUSEMOVE && this->PointerOwns(screenX, screenY);
     }
 }
 
@@ -2006,7 +2150,7 @@ namespace xiui
     auto actionbars_module::RenderOverlay(const module_render_context& context) -> void
     {
         this->viewport_ = context.Viewport();
-        const auto& design = context.Design(); const auto& theme = design.GetTheme();
+        const auto& design = context.Design();
         if (this->dialog_ == dialog::picker) this->UpdateLibraryMetrics(design);
         if (this->placing_)
         {
@@ -2060,8 +2204,26 @@ namespace xiui
             this->RenderOverlay(context);
             this->dialog_ = modal; this->window_focused_ = focused; this->navigation_focus_ = navigation;
             if (library) this->SwapLibraryContext(*this->library_popup_);
-            design.FillRect(this->WindowBounds(), 0x50000000);
+            design.FillRect(this->WindowTransform().Map(this->WindowBounds()), 0x50000000);
         }
+        {
+            const auto scale = design.Transform(this->DialogTransform());
+            this->DrawDialog(context);
+        }
+        this->DrawSlotDrag(context);
+        if (this->library_drag_)
+        {
+            this->DrawLibraryIcon(*this->library_drag_, {this->hover_x_ - 18, this->hover_y_ - 18, 36, 36}, context);
+            const auto hit = this->HitTest(this->hover_x_, this->hover_y_);
+            if (!this->WindowPointerOwns(this->hover_x_, this->hover_y_) && hit && hit->header == 0) design.DrawFocusFrame(hit->bounds, this->focus_style_);
+        }
+    }
+
+    auto actionbars_module::DrawDialog(const module_render_context& context) -> void
+    {
+        const auto& design = context.Design(); const auto& theme = design.GetTheme();
+        const auto hover = this->DialogHover();
+        const bool floating = this->IsWindowDialog(this->dialog_);
         const auto bounds = this->DialogBounds();
         if (floating) this->DrawWindowChrome(context); else context.DrawTooltip(bounds);
         ui::config_controls controls{design, context.Containers(), context.NativeAssets()};
@@ -2141,7 +2303,7 @@ namespace xiui
         for (const auto& control : controlList)
         {
             if (control.id == window_move || control.id == window_resize || control.id == window_close) continue;
-            const bool hovered = control.enabled && Contains(control.bounds, this->hover_x_, this->hover_y_);
+            const bool hovered = control.enabled && Contains(control.bounds, hover.x, hover.y);
             auto clipBounds = floating ? ui::rect{bounds.x + 6, bounds.y + 34, bounds.width - 12, bounds.height - 40} : bounds;
             if (this->dialog_ == dialog::picker)
             {
@@ -2216,7 +2378,7 @@ namespace xiui
                 control.danger ? ui::button_tone::danger : (this->dialog_ == dialog::editor && control.id == command_save) ||
                     (this->dialog_ == dialog::picker && control.id == new_macro) ? ui::button_tone::positive : ui::button_tone::normal);
         }
-        const auto scrollbar = this->Scrollbar(); if (scrollbar.Visible()) controls.Scrollbar(scrollbar, Contains(scrollbar.track, this->hover_x_, this->hover_y_), this->scrolling_);
+        const auto scrollbar = this->Scrollbar(); if (scrollbar.Visible()) controls.Scrollbar(scrollbar, Contains(scrollbar.track, hover.x, hover.y), this->scrolling_);
         if (this->navigation_focus_ && !this->KeyboardFocused() && !this->setup_choice_input_.Opened())
         {
             const auto focused = std::find_if(controlList.begin(), controlList.end(), [&](const auto& control) { return control.id == this->focused_control_ && control.enabled; });
@@ -2227,7 +2389,7 @@ namespace xiui
             const auto help = std::find_if(controlList.begin(), controlList.end(), [&](const auto& control) {
                 return (control.id == command_learned || control.id == command_all_actions || control.id == new_macro || control.id == new_command || control.id == new_native ||
                     this->dialog_ == dialog::editor && control.kind == control_kind::button && !control.hint.empty()) &&
-                    (Contains(control.bounds, this->hover_x_, this->hover_y_) || this->navigation_focus_ && control.id == this->focused_control_);
+                    (Contains(control.bounds, hover.x, hover.y) || this->navigation_focus_ && control.id == this->focused_control_);
             });
             if (help != controlList.end())
             {
@@ -2241,13 +2403,6 @@ namespace xiui
             controls.Text(i18n::Text(help), {bounds.x + 16, bounds.y + bounds.height - 24, bounds.width - 48, 20}, captionText);
         }
         else if (!this->message_.empty()) controls.Text(i18n::Text(this->message_.c_str()), {bounds.x + 16, bounds.y + bounds.height - (this->dialog_ == dialog::editor ? 68 : 24), bounds.width - 32, 20}, captionText);
-        this->DrawSlotDrag(context);
-        if (this->library_drag_)
-        {
-            this->DrawLibraryIcon(*this->library_drag_, {this->hover_x_ - 18, this->hover_y_ - 18, 36, 36}, context);
-            const auto hit = this->HitTest(this->hover_x_, this->hover_y_);
-            if (!Contains(bounds, this->hover_x_, this->hover_y_) && hit && hit->header == 0) design.DrawFocusFrame(hit->bounds, this->focus_style_);
-        }
         this->DrawSetupChoice(context);
     }
 }

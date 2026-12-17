@@ -125,9 +125,40 @@ namespace
             store.ActivePalette(hotbar)->id == initial && store.Revision() == revision, "unknown palette and invalid target preserve selection");
     }
 
+    auto SharedCrossbarSlots(void) -> void
+    {
+        using namespace xiui;
+        constexpr auto cross = action_surface::crossbar;
+        action_store store;
+        store.SetContext({1, 2, {}});
+        const auto first = store.ActivePalette(cross)->id;
+        const auto second = store.Create("Second", cross);
+        Check(store.Assign(cross, 0, 0, Spell(144, "Fire")) && store.SetCrossbarSlotShared(0, 0, true), "pin a crossbar action");
+        Check(store.Select(cross, second) && store.Resolve(cross, 0, 0).id == 144 && store.Resolve(cross, 1, 0).Empty(),
+            "sharing follows palettes without changing another trigger bank");
+        Check(store.Assign(cross, 0, 0, Spell(145, "Fire II")) && store.Select(cross, first) && store.Resolve(cross, 0, 0).id == 145,
+            "edits update the shared copy");
+        store.SetContext({9, 1, "Ifrit"});
+        store.SetPetAware(cross, 0, true);
+        Check(store.Resolve(cross, 0, 0).id == 145 && store.Assign(cross, 0, 0, Spell(146, "Fire III"), true),
+            "a pet and job change retains the shared assignment");
+        Check(store.Assign(cross, 6, 0, Spell(144, "Fire")) && store.Swap(cross, 6, 0, cross, 6, 1) &&
+            store.Resolve(cross, 6, 1).id == 144, "the shared expanded bank supports drag and drop");
+        auto settings = settings_store::FromIniText("");
+        store.Save(settings);
+        action_store restored;
+        restored.Load(settings_store::FromIniText(settings.Preferences("").ToIniText()));
+        restored.SetContext({1, 2, {}});
+        Check(restored.CrossbarSlotShared(0, 0) && restored.Resolve(cross, 0, 0).id == 146 &&
+            restored.SetCrossbarSlotShared(0, 0, false) && restored.Resolve(cross, 0, 0).id == 144 &&
+            restored.Select(cross, second) && restored.Resolve(cross, 0, 0).Empty(), "unsharing restores each original assignment after reload");
+        Check(!restored.SetCrossbarSlotShared(0, action_crossbar_slots, true), "invalid slots cannot alias another bank");
+    }
+
     auto Storage(void) -> void
     {
         using namespace xiui;
+        SharedCrossbarSlots();
         action_store store;
         store.SetContext({1, 2, {}});
         const auto first = store.ActivePalette(action_surface::hotbar)->id;
@@ -197,6 +228,16 @@ namespace
     auto Imports(void) -> void
     {
         using namespace xiui;
+        const auto numbered = PreviewActionImport(R"lua(return {
+ Default = { ['1'] = { ActionType = 'Command', Macro = {
+  [10] = '/echo last', [2] = '/wait 1', [1] = '/echo first'
+ } } }
+})lua");
+        Check(numbered.Valid() && numbered.palettes.size() == 1, "preview numbered macro");
+        const auto& lines = numbered.palettes[0].actions.hotbar[0][0].lines;
+        std::puts("Macro fields in the file:  [10] /echo last   [2] /wait 1   [1] /echo first");
+        for (size_t i = 0; i < lines.size(); ++i) std::printf("Imported line %zu    %s\n", i + 1, lines[i].c_str());
+        Check(lines == std::vector<std::string>{"/echo first", "/wait 1", "/echo last"}, "Expected numeric order 1, 2, 10");
         const auto source = R"lua(-- literal-only tHotBar and tCrossBar bindings
 return T{
  Default = { ['1'] = { ActionType = 'Spell', Label = 'Fire', Macro = { '/ma "Fire" <t>', '/wait 2', '/echo done' } } },
@@ -209,7 +250,8 @@ return T{
 })lua";
         const auto preview = PreviewActionImport(source);
         Check(preview.Valid() && preview.palettes.size() == 2 && preview.actions == 4 && preview.unsupported == 1, "literal imports preview supported and unsupported actions");
-        Check(preview.palettes[0].actions.hotbar[0][0].lines.size() == 3, "imports preserve every macro line");
+        Check(preview.palettes[0].actions.hotbar[0][0].lines == std::vector<std::string>{"/ma \"Fire\" <t>", "/wait 2", "/echo done"},
+            "unnumbered macro lines keep their original order");
         Check(preview.palettes[1].actions.hotbar[1][9].name == "Provoke", "tHotBar modifier and zero-slot mappings are preserved");
         Check(preview.palettes[1].actions.crossbar[0][0].lines[0] == "/ma \"Cure\" <stpt>" && preview.palettes[1].actions.crossbar[5][7].lines[0] == "/echo last", "crossbar trigger banks map consistently");
         Check(!PreviewActionImport("return { Default = os.execute('echo bad') }").Valid(), "expressions and imported code cannot execute");
@@ -222,11 +264,13 @@ return T{
         const auto xiui = PreviewActionImport(R"lua(return {
  globalScale=2, fontSize=18, playerBarEnabled=false, windowPositions={PlayerBar={x=900,y=800}},
  controller={enabled=true,triggerThreshold=99}, readyCheckSoundFile='unrelated.wav',
- hotbarBar1 = { x=1.5, slotActions={['15:0:palette:Test']={ [1]={macroRef=12,macroPaletteKey=15}, [2]={actionType='ws',action='Fast Blade',target='t'} }} },
+ hotbarBar1 = { x=1.5, slotActions={['15:0:palette:Test']={ [1]={macroRef=12,macroPaletteKey=15,customIconPath='custom:ifrit.png'}, [2]={actionType='ws',action='Fast Blade',target='t'} }} },
  hotbarCrossbar = { slotActions={['15:0:palette:Test']={ L2x2={ [8]={actionType='pet', action='Assault',target='t'} } }} },
  macroDB={ [15]={ {id=12,actionType='macro',displayName='Summon',macroText='/ma "Ifrit" <me>\n/wait 1\n/echo ready'} } },
 })lua");
         Check(xiui.Valid() && xiui.actions == 3 && xiui.palettes.size() == 2 && xiui.palettes[0].name == "Test", "XIUI+ keeps equally named hotbar and crossbar palettes independent");
+        Check(xiui.palettes[1].actions.hotbar[0][0].icon == "custom:ifrit.png" && xiui.macros.front().icon.empty(),
+            "a custom icon on a macro reference stays local to that slot");
         Check(xiui.palettes[1].actions.hotbar[0][0].lines.size() == 3 && xiui.palettes[0].actions.crossbar[4][7].name == "Assault", "XIUI+ macro references resolve from their source library");
         Check(xiui.source_context && xiui.palettes[0].job == 15 && xiui.palettes[0].subjob == 0, "XIUI+ imports preserve source job and shared-subjob context");
         action_store actionsOnly; actionsOnly.SetContext({15, 0, {}});
@@ -254,7 +298,7 @@ return T{
         const auto preview = PreviewActionImport(R"lua(local settings = {};
 settings["userSettings"] = {};
 settings["userSettings"]["macroDB"] = {[15]={{id=12,actionType='ma',action='Fire',target='me'}, {id=13,actionType='macro',displayName='Echo',macroText='/echo hi',recastSourceType='spell',recastSourceAction='Cure',alwaysAvailable=true}, {id=14,actionType='ja',action='Provoke',target='t'}}};
-settings["userSettings"]["hotbarBar1"] = {slotActions={['15:0:palette:Default']={[1]={macroRef=12,macroPaletteKey=15},[2]={macroRef=13,macroPaletteKey=15}}}};
+settings["userSettings"]["hotbarBar1"] = {slotActions={['15:0:palette:Default']={[1]={macroRef=12,macroPaletteKey=15},[2]={macroRef=13,macroPaletteKey=15,customIconType='spell',customIconId=145}}}};
 settings["userSettings"]["hotbarCrossbar"] = {slotActions={['15:0:palette:Default']={L2R2={[1]={actionType='command',action='/echo ordered'}},Shared={[1]={actionType='command',action='/echo shared'}}}}};
 return settings;)lua");
         Check(preview.Valid() && preview.macros.size() == 3 && preview.actions == 4, "actual saved-profile assignments retain typed and unused library records");
@@ -266,6 +310,7 @@ return settings;)lua");
         Check(hotbar && crossbar && hotbar->id != crossbar->id && crossbar->actions.crossbar[2][0].lines[0] == "/echo ordered" && crossbar->actions.crossbar[6][0].lines[0] == "/echo shared", "Shared and ordered expanded data survive without overwrite");
         const auto action = store.ExpandMacro(hotbar->actions.hotbar[0][0]);
         const auto macro = store.ExpandMacro(hotbar->actions.hotbar[0][1]);
+        Check(macro.icon == "spell:145" && macro.label == "Echo", "slot artwork survives macro expansion without replacing the shared label");
         Check(action.kind == action_kind::spell && action.id == 0 && action.name == "Fire" && action.target == "<me>", "a library ID is never mistaken for a spell resource ID");
         Check(macro.recast_kind == action_kind::spell && macro.recast_name == "Cure" && macro.always_available, "macro cooldown and availability metadata survive source expansion");
         auto record = *store.Macro(hotbar->actions.hotbar[0][0].macro_id); record.definition.name = "Fire II"; record.definition.label = "Shared Fire II"; record.icon = "spell:145";
@@ -642,7 +687,7 @@ int main(int argc, char** argv)
         if (argc == 2 && std::strcmp(argv[1], "--native-target-only") == 0)
         { NativeTargetData(); NativePaletteBoundaries(); std::puts("Native target data and selection ownership checks passed."); return 0; }
         if (argc == 2 && std::strcmp(argv[1], "--palette-commands-only") == 0)
-        { PaletteCommands(); std::puts("Palette command checks passed."); return 0; }
+        { PaletteCommands(); SharedCrossbarSlots(); std::puts("Palette command checks passed."); return 0; }
         if (argc == 2 && std::strcmp(argv[1], "--action-selection-only") == 0)
         { ActionSelection(); std::puts("Action targeting, interruption and ordered bank checks passed."); return 0; }
         if (argc == 2 && std::strcmp(argv[1], "--japanese-names-only") == 0)

@@ -29,3 +29,7 @@ Markers → Enemies starts enabled and shows living visible monsters within 120 
 Markers → Player icon selects Triangle (default) or Dot. Both retain the marker size, opacity and black outline; the facing cone remains independent.
 
 [Shared foundations](../foundations.md) · [Check commands](../../tests/README.md)
+
+## Map labels and edges
+
+Enable nearby players for visible players outside your party and alliance. Marker names are optional and capped to limit crowding. Set a nickname for the current map and floor, or clear it to use the original label. Edge thickness controls the space for coordinate labels. Hide empty maps suppresses the minimap where artwork is unavailable.

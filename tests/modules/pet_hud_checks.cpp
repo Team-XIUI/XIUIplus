@@ -20,6 +20,29 @@ namespace xiui
                 PetKind(15, 9, 0x110, "Walking Sapling") == pet_kind::charm,
                 "jug names and monster flags separate charmed pets from summoned pets, including Ally-marked charms and /BST")) return false;
             pet_source source;
+            {
+                pet_source tracker;
+                pet_snapshot pet{};
+                pet.owner = 10; pet.zone = 1; pet.main_job = 9; pet.bst_level = 75;
+                pet.kind = pet_kind::jug; pet.pet.id = 200; pet.pet.index = 7; pet.pet.hp = 70;
+                combat_action stay{}; stay.actor = 10; stay.category = 6; stay.parameter = 73 + 512; stay.target_count = 1;
+                stay.targets[0].id = 10; stay.targets[0].message = 100;
+                tracker.Publish(pet, 500); tracker.ObserveStay(stay, 1000); tracker.Publish(pet, 1100);
+                if (!Check(!tracker.State().stay_recovery, "Retail does not inherit the Phoenix Stay estimate")) return false;
+                tracker.SetRules(server_rules::phoenix);
+                tracker.Publish(pet, 1300); tracker.ObserveStay(stay, 2000); tracker.Publish(pet, 2100);
+                if (!Check(tracker.State().stay_recovery == 14000, "Phoenix Stay skips the first six-second tick at BST 75")) return false;
+                pet.pet.hp = 72; tracker.Publish(pet, 14100);
+                if (!Check(tracker.State().stay_recovery == 20100, "an observed Stay heal aligns the next estimate")) return false;
+                pet.pet_x = 1; tracker.Publish(pet, 14500);
+                if (!Check(!tracker.State().stay_recovery, "pet movement cancels Stay")) return false;
+                tracker.ObserveStay(stay, 15000); tracker.Publish(pet, 29100);
+                if (!Check(!tracker.State().stay_recovery, "a missed heal cannot sustain a countdown")) return false;
+                tracker.ObserveStay(stay, 30000); ++pet.pet.id; tracker.Publish(pet, 31000);
+                if (!Check(!tracker.State().stay_recovery, "a replacement pet cannot inherit Stay")) return false;
+                tracker.ObserveStay(stay, 32000); stay.parameter = 70; tracker.ObserveStay(stay, 33000); tracker.Publish(pet, 33100);
+                if (!Check(!tracker.State().stay_recovery, "Heel cancels Stay")) return false;
+            }
             const auto prepare = [&] {
                 source.charm_ = {};
                 source.charm_.owner = 0x01020304; source.charm_.zone = 100; source.charm_.main_job = 9;

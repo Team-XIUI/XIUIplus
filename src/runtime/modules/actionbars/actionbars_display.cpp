@@ -221,13 +221,27 @@ namespace xiui
         bar.state.minimum_height = bar.state.bounds.height;
     }
 
+    auto actionbars_module::HotbarShown(const size_t index) const -> bool
+    {
+        switch (this->bars_[index].visibility)
+        {
+        case 1: return (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+        case 2: return (GetKeyState(VK_MENU) & 0x8000) != 0;
+        case 3: return ((GetKeyState(VK_CONTROL) | GetKeyState(VK_MENU)) & 0x8000) != 0;
+        case 4: return false;
+        default: return true;
+        }
+    }
+
     auto actionbars_module::BarVisible(const size_t index) const -> bool
     {
         if (index >= this->bars_.size() || !this->available_[index]) return false;
+        if (index < action_bar_count)
+            return this->bars_[index].state.enabled && (this->hotbar_preview_ || this->library_assignment_ && this->dialog_ == dialog::picker || this->HotbarShown(index));
         const bool crossbarPreview = this->crossbar_preview_ && (this->view_ == action_bar_count || this->dialog_ != dialog::none && this->selected_.surface == action_surface::crossbar);
         if (index == action_bar_count && crossbarPreview) return true;
         if (index == action_bar_count && this->crossbar_visibility_ != 0 && this->crossbar_alpha_ <= 0 && this->active_bank_ == crossbar_bank::none && !this->browsing_) return false;
-        return this->bars_[index].state.enabled && (index != action_bar_count || this->inactive_ || this->active_bank_ != crossbar_bank::none || this->browsing_ && this->selected_.surface == action_surface::crossbar);
+        return this->bars_[index].state.enabled && (this->inactive_ || this->active_bank_ != crossbar_bank::none || this->browsing_ && this->selected_.surface == action_surface::crossbar);
     }
 
     auto actionbars_module::CrossbarHalf(const size_t bank) const -> size_t

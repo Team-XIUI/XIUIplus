@@ -659,6 +659,51 @@ namespace xiui
             reset(); rightClick(module.CellBounds(0)); module.SuspendInput(); released();
         }
 
+        static auto CommandVisibility(void) -> void
+        {
+            auto runtime = std::make_unique<hud_runtime>();
+            auto& module = runtime->satchel_;
+            auto& source = runtime->satchel_source_;
+            module.Initialize(nullptr, &source, &runtime->satchel_cache_, &runtime->satchel_actions_);
+            module.ApplyTextDefaults(ui::theme::CreateDefault());
+            module.UpdateSize();
+            Check(!runtime->HandleCommand("/satchel") && !module.Opened(), "native Satchel keeps its shortcut by default");
+            module.override_satchel_ = true;
+            auto& context = runtime->visibility_context_;
+            context.window_focus = native_window_focus::commands;
+            runtime->native_ui_.menu_visible = true;
+            Check(runtime->HandleCommand("/SATCHEL") && module.ShouldRender({}) && runtime->ContextVisible(module),
+                "Satchel opens over the combat command list");
+            module.ToggleMinimized();
+            Check(runtime->HandleCommand("/satch") && module.Opened() && !module.Minimized(),
+                "an explicit toggle restores a minimized grid");
+            Check(runtime->HandleCommand("/satchel") && !module.Opened(), "a visible grid still toggles closed");
+            module.ToggleMinimized();
+            Check(runtime->HandleCommand("/satchel\topen  \r\n") && module.Opened() && !module.Minimized(),
+                "closed minimized windows reopen at full size");
+            runtime->general_.Visibility().Load(settings_store::FromIniText("[visibility]\nhide_menu=1\nhide_events=1\n"));
+            context.window_focus = native_window_focus::other;
+            context.menu_open = true;
+            Check(!runtime->ContextVisible(module) && runtime->HandleCommand("/satchel") && runtime->ContextVisible(module) &&
+                module.Opened() && !runtime->SatchelInputAvailable(), "a hidden grid is revealed without stealing native menu navigation");
+            context.event_active = true;
+            Check(!runtime->ContextVisible(module), "an explicit reveal respects cutscene visibility");
+            context.event_active = false;
+            context.map_open = true;
+            Check(!runtime->ContextVisible(module), "the map still hides Satchel");
+            context.map_open = false;
+            module.MenuClosed();
+            Check(!runtime->ContextVisible(module), "the reveal does not persist into the next menu");
+            std::array<uint8_t, 0x81> zone{};
+            source.HandlePacket(0xB, zone);
+            Check(runtime->HandleCommand("/satchel") && module.Opened() && !module.ShouldRender({}),
+                "a repeated request while zoning keeps the open request without rendering stale items");
+            Check(runtime->HandleCommand("/satch close") && !module.Opened() && !module.VisibleOverMenu(),
+                "explicit close cancels a pending reveal");
+            module.State().enabled = false;
+            Check(!runtime->HandleCommand("/satchel"), "a disabled module leaves native Satchel available");
+        }
+
         static auto RuntimeOwnership(void) -> void
         {
             class mouse final : public IMouse
@@ -921,6 +966,11 @@ auto main(const int argc, char** argv) -> int
     {
         try { xiui::satchel_ui_test::CompactInteraction(); std::puts("Satchel scrolling, clipping and compact controls passed."); return 0; }
         catch (const std::exception& error) { std::fprintf(stderr, "Satchel sidebar check failed: %s\n", error.what()); return 1; }
+    }
+    if (argc == 2 && std::strcmp(argv[1], "--commands-only") == 0)
+    {
+        try { xiui::satchel_ui_test::CommandVisibility(); std::puts("Satchel shortcut and visibility checks passed."); return 0; }
+        catch (const std::exception& error) { std::fprintf(stderr, "Satchel shortcut check failed: %s\n", error.what()); return 1; }
     }
     if (argc == 2 && std::strcmp(argv[1], "--input-ownership-only") == 0)
     {

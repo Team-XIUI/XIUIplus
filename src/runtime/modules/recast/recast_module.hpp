@@ -12,6 +12,7 @@ namespace xiui
         auto DisplayName(void) const -> const char* override { return "Recast"; }
         auto State(void) -> module_state& override { return this->state_; }
         auto State(void) const -> const module_state& override { return this->state_; }
+        auto TimerCommand(std::string_view args, uint64_t now) -> bool { return this->timers_.Command(args, now); }
         auto SetSource(recast_source* source) -> void { this->source_ = source; }
         auto ApplyMeterDefaults(const ui::meter_style& style) -> void override;
         auto VisitTextSettings(const text_settings_visitor& visit) -> void override
@@ -35,6 +36,7 @@ namespace xiui
             selected_text, base_options };
         module_state state_{true, {-1, -1, 300, 128}, 160, 24};
         recast_source* source_{};
+        named_timers timers_{};
         bool abilities_{true}, spells_{true}, icons_{true}, heading_{}, timer_{true}, charges_{true}, tenths_{true}, tint_text_{}, background_{};
         int display_{}, anchor_{}, sorting_{}, fill_direction_{}, color_mode_{}, selected_text_{};
         float maximum_rows_{6}, row_height_{28}, spacing_{4}, icon_size_{28}, ready_hold_{2}, soon_seconds_{20}, near_seconds_{5};

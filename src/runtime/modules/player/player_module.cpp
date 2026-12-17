@@ -133,6 +133,13 @@ namespace xiui
         this->settings_.show_identity = store.ReadBool("player", "show_identity", true);
         this->settings_.show_labels = store.ReadBool("player", "show_labels", true);
         this->settings_.show_values = store.ReadBool("player", "show_values", true);
+        this->settings_.resources_stacked = store.ReadBool("player", "resources_stacked", false);
+        this->settings_.resource_gap = std::clamp(store.ReadFloat("player", "resource_gap", 12), 0.0f, 48.0f);
+        const auto width = [&](const char* key) { return std::clamp(store.ReadFloat("player", key, 100), 25.0f, 100.0f); };
+        const auto offset = [&](const char* key) { return std::clamp(store.ReadFloat("player", key, 0), -1000.0f, 1000.0f); };
+        this->settings_.resource_width = {width("hp_width"), width("mp_width"), width("tp_width")};
+        this->settings_.attack = {width("attack_width"), offset("attack_x"), offset("attack_y")};
+        this->settings_.recovery = {width("resting_width"), offset("resting_x"), offset("resting_y")};
         this->settings_.hide_zero_mp = store.ReadBool("player", "hide_zero_mp", true);
         this->settings_.tp_ready_blink = store.ReadBool("player", "tp_ready_blink", true);
         this->settings_.mp_cost_preview = store.ReadBool("player", "mp_cost_preview", true);
@@ -216,6 +223,17 @@ namespace xiui
         store.WriteBool("player", "show_identity", this->settings_.show_identity);
         store.WriteBool("player", "show_labels", this->settings_.show_labels);
         store.WriteBool("player", "show_values", this->settings_.show_values);
+        store.WriteBool("player", "resources_stacked", this->settings_.resources_stacked);
+        store.WriteFloat("player", "resource_gap", this->settings_.resource_gap);
+        store.WriteFloat("player", "hp_width", this->settings_.resource_width[0]);
+        store.WriteFloat("player", "mp_width", this->settings_.resource_width[1]);
+        store.WriteFloat("player", "tp_width", this->settings_.resource_width[2]);
+        store.WriteFloat("player", "attack_width", this->settings_.attack.width);
+        store.WriteFloat("player", "attack_x", this->settings_.attack.x);
+        store.WriteFloat("player", "attack_y", this->settings_.attack.y);
+        store.WriteFloat("player", "resting_width", this->settings_.recovery.width);
+        store.WriteFloat("player", "resting_x", this->settings_.recovery.x);
+        store.WriteFloat("player", "resting_y", this->settings_.recovery.y);
         store.WriteBool("player", "hide_zero_mp", this->settings_.hide_zero_mp);
         store.WriteBool("player", "tp_ready_blink", this->settings_.tp_ready_blink);
         store.WriteBool("player", "mp_cost_preview", this->settings_.mp_cost_preview);
@@ -254,13 +272,16 @@ namespace xiui
         store.WriteRect("layout.player", this->state_.bounds);
     }
 
-    auto player_module::ContentOptionCount(void) const -> size_t { return heal_options_start + heal_preview_settings::option_count; }
+    auto player_module::ContentOptionCount(void) const -> size_t { return recovery_start + 3; }
 
     auto player_module::ConfigSections(void) const -> std::span<const module_config_section> { return ui::TimingSections(true); }
 
     auto player_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
+        if (index >= recovery_start) return section == 8;
+        if (index >= attack_start) return section == 7;
+        if (index >= layout_start) return section == static_cast<size_t>(bar_config_section::layout);
         if (index >= heal_options_start) return section == static_cast<size_t>(heal_preview_settings::ColorOption(index - heal_options_start) ? bar_config_section::colors : bar_config_section::general);
         if (index == mp_preview_option) return section == static_cast<size_t>(bar_config_section::general);
         if (index >= resource_options_start) return section == static_cast<size_t>(index - resource_options_start < 2 ? bar_config_section::general : bar_config_section::colors);
@@ -280,6 +301,30 @@ namespace xiui
 
     auto player_module::ContentOption(const size_t index) -> module_option
     {
+        if (index >= attack_start)
+        {
+            const bool recovery = index >= recovery_start;
+            const bool shown = recovery ? this->timers_.resting : this->timers_.attack;
+            auto& layout = recovery ? this->settings_.recovery : this->settings_.attack;
+            switch (index - (recovery ? recovery_start : attack_start))
+            {
+            case 0: return module_option::Slider(recovery ? "Resting timer width" : "Attack timer width",
+                "Percentage of the normal timer width.", &layout.width, 25, 100, 1).Ordered(212).VisibleWhen(shown);
+            case 1: return module_option::Slider(recovery ? "Resting X offset" : "Attack X offset",
+                "Move only this timer left or right.", &layout.x, -1000, 1000, 1).Ordered(213, true).VisibleWhen(shown);
+            default: return module_option::Slider(recovery ? "Resting Y offset" : "Attack Y offset",
+                "Move only this timer up or down.", &layout.y, -1000, 1000, 1).Ordered(214).VisibleWhen(shown);
+            }
+        }
+        if (index >= layout_start)
+        {
+            if (index == layout_start) return module_option::Toggle("Stack resources", "Arrange HP, MP and TP vertically.", &this->settings_.resources_stacked).Ordered(120);
+            if (index == layout_start + 1) return module_option::Slider("Resource gap", "Space between visible resource bars.", &this->settings_.resource_gap, 0, 48, 1).Ordered(121);
+            static constexpr const char* widths[]{"HP width", "MP width", "TP width"};
+            const auto i = index - layout_start - 2;
+            return module_option::Slider(widths[i], "Percentage of the available width for this bar.",
+                &this->settings_.resource_width[i], 25, 100, 1).Ordered(122 + static_cast<int>(i));
+        }
         if (index >= heal_options_start) return this->settings_.heal_preview.Option(index - heal_options_start, this->heal_prediction_);
         if (index == mp_preview_option)
             return module_option::Toggle("Spell MP cost preview", "Highlight the selected spell's base MP cost on your MP bar. Works with Cast Cost hidden.", &this->settings_.mp_cost_preview).Ordered(80);
@@ -394,11 +439,30 @@ namespace xiui
         const float y = panel.y + 4 + (this->settings_.show_identity ? 20 : 0);
         const float height = std::max(14.0f, panel.y + panel.height - y - 5);
         const bool mp = this->ShowsMP(snapshot);
-        const float count = mp ? 3.0f : 2.0f, gap = 12;
+        const bool stacked = this->settings_.resources_stacked;
+        const float count = stacked ? 1.0f : mp ? 3.0f : 2.0f, gap = this->settings_.resource_gap;
         const float width = std::max(1.0f, (panel.width - 12 - gap * (count - 1)) / count);
-        const float x = panel.x + 6;
-        return {{{x, y, width, height}, mp ? ui::rect{x + width + gap, y, width, height} : ui::rect{},
-            {x + (width + gap) * (mp ? 2 : 1), y, width, height}}};
+        std::array<ui::rect, 3> rows{};
+        float left = panel.x + 6, top = y;
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            if (i == 1 && !mp) continue;
+            rows[i] = {left, top, width * (this->settings_.resource_width[i] / 100), stacked ? this->stacked_height_ : height};
+            if (stacked) top += rows[i].height + gap;
+            else left += rows[i].width + gap;
+        }
+        return rows;
+    }
+
+    auto player_module::ResourceArea(const hud_snapshot& snapshot) const -> ui::rect
+    {
+        auto panel = this->state_.bounds;
+        if (this->settings_.resources_stacked)
+        {
+            const auto last = this->ResourceRows(snapshot)[2];
+            panel.height = last.y + last.height - panel.y + 5;
+        }
+        return panel;
     }
 
     auto player_module::HPMeterBounds(const hud_snapshot& snapshot) const -> ui::rect
@@ -421,31 +485,33 @@ namespace xiui
 
     auto player_module::AttackTimerBounds(const hud_snapshot& snapshot) const -> ui::rect
     {
-        const auto& panel = this->state_.bounds;
+        const auto panel = this->ResourceArea(snapshot);
+        const auto& layout = this->settings_.attack;
         if (this->timers_.attack_layout == 2)
         {
             const auto tp = this->TPMeterBounds(snapshot);
-            return {tp.x + this->timers_.offset_x, tp.y - this->timers_.mini_height - this->timers_.mini_gap + this->timers_.offset_y,
-                tp.width, this->timers_.mini_height};
+            return {tp.x + this->timers_.offset_x + layout.x, tp.y - this->timers_.mini_height - this->timers_.mini_gap + this->timers_.offset_y + layout.y,
+                tp.width * (layout.width / 100), this->timers_.mini_height};
         }
         const float height = ui::TimingHeight(this->timers_.attack_text, this->timers_.height, this->timers_.display == 1, true);
         const float y = this->timers_.attack_layout == 1 ? panel.y - height - this->timers_.spacing : panel.y + panel.height + this->timers_.spacing;
-        return {panel.x + 6 + this->timers_.offset_x, y + this->timers_.offset_y, panel.width - 12, height};
+        return {panel.x + 6 + this->timers_.offset_x + layout.x, y + this->timers_.offset_y + layout.y, (panel.width - 12) * (layout.width / 100), height};
     }
 
     auto player_module::RecoveryTimerBounds(const hud_snapshot& snapshot) const -> ui::rect
     {
-        const auto& panel = this->state_.bounds;
+        const auto panel = this->ResourceArea(snapshot);
+        const auto& layout = this->settings_.recovery;
         if (this->timers_.recovery_layout == 2)
         {
             const auto hp = this->HPMeterBounds(snapshot);
-            return {hp.x + this->timers_.offset_x, hp.y - this->timers_.recovery_mini_height - this->timers_.recovery_mini_gap + this->timers_.offset_y,
-                hp.width, this->timers_.recovery_mini_height};
+            return {hp.x + this->timers_.offset_x + layout.x, hp.y - this->timers_.recovery_mini_height - this->timers_.recovery_mini_gap + this->timers_.offset_y + layout.y,
+                hp.width * (layout.width / 100), this->timers_.recovery_mini_height};
         }
         const float height = ui::TimingHeight(this->timers_.rest_text, this->timers_.height, this->timers_.display == 1,
             this->timers_.gains || this->timers_.recovery_time);
         const float y = this->timers_.recovery_layout == 1 ? panel.y - height - this->timers_.spacing : panel.y + panel.height + this->timers_.spacing;
-        return {panel.x + 6 + this->timers_.offset_x, y + this->timers_.offset_y, panel.width - 12, height};
+        return {panel.x + 6 + this->timers_.offset_x + layout.x, y + this->timers_.offset_y + layout.y, (panel.width - 12) * (layout.width / 100), height};
     }
 
     auto player_module::Render(const hud_snapshot& snapshot, const module_render_context& context) -> void
@@ -470,7 +536,8 @@ namespace xiui
         }
         this->state_.minimum_height = std::max(76.0f, textSpace + (this->settings_.show_identity ? 39.0f : 19.0f));
         if (!xiv1) this->state_.bounds.height = std::max(this->state_.bounds.height, this->state_.minimum_height);
-        const auto& panel = this->state_.bounds;
+        this->stacked_height_ = std::max(xiv1 ? 32.0f : 36.0f, textSpace + 4);
+        const auto panel = this->ResourceArea(snapshot);
 
         float y = panel.y + 4.0f;
         if (this->settings_.show_identity)
@@ -533,7 +600,8 @@ namespace xiui
                 ui::DrawTiming(attack, "Attack", details.c_str(), bounds, this->settings_.tp_style, this->timers_.attack_text,
                     this->timers_.height, this->timers_.display == 1, this->timers_.direction == 1, this->timers_.attack_color,
                     this->timers_.ready_color, this->timers_.ready_seconds, context);
-            timer.y = std::max(timer.y, bounds.y + height + this->timers_.spacing);
+            if (this->timers_.attack_layout == 0)
+                timer.y = bounds.y - this->settings_.attack.y + height + this->timers_.spacing;
         };
         const auto drawRecovery = [&] {
             const auto details = context.IsEditing() ? std::string{"Last tick: HP +24  MP +18  Goal ~28s"} : ui::RecoveryDetails(this->timing_->Recovery(), now, this->timers_);
@@ -541,9 +609,9 @@ namespace xiui
             const bool flash = this->timers_.flash && observed > 0 && now - observed < 0.35;
             const auto color = flash ? this->timers_.ready_color : this->timers_.rest_color;
             auto bounds = this->RecoveryTimerBounds(snapshot);
-            if (this->timers_.recovery_layout == 0) bounds.y = timer.y;
+            if (this->timers_.recovery_layout == 0) bounds.y = timer.y + this->settings_.recovery.y;
             else if (this->timers_.recovery_layout == 1 && attackShown && this->timers_.attack_layout == 1)
-                bounds.y = this->AttackTimerBounds(snapshot).y - bounds.height - this->timers_.spacing;
+                bounds.y -= this->AttackTimerBounds(snapshot).height + this->timers_.spacing;
             if (this->timers_.recovery_layout == 2)
             {
                 const auto text = flash ? TintTextProfile(this->timers_.rest_text, this->timers_.ready_color) : this->timers_.rest_text;

@@ -162,6 +162,18 @@ namespace xiui
                     if (!this->navigation_fields_[field]) this->draining_[field] = false;
         }
 
+        auto TryLateMapping(const std::vector<int32_t>& mapping) -> bool
+        {
+            if (mapping.size() < this->mapping_.size() || std::find(this->draining_.begin(), this->draining_.end(), true) != this->draining_.end()) return false;
+            auto candidate = *this;
+            std::copy_n(mapping.begin(), candidate.mapping_.size(), candidate.mapping_.begin());
+            candidate.RebuildNavigationFields();
+            for (size_t index = 1; index < this->held_.size(); ++index)
+                if (this->held_[index] || candidate.Down(static_cast<controller_action>(index))) return false;
+            *this = candidate;
+            return true;
+        }
+
         auto Suspend(void) -> void
         {
             this->repeat_at_.fill(0);

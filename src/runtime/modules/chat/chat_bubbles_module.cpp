@@ -86,6 +86,10 @@ namespace xiui
             if (this->opacity_ == 0.9f) this->opacity_ = 0;
         }
         this->padding_ = std::clamp(store.ReadFloat(this->Id(), "padding", 10), 2.0f, 24.0f);
+        this->hide_own_ = store.ReadBool(this->Id(), "hide_own", false);
+        this->pin_dialogue_ = store.ReadBool(this->Id(), "pin_dialogue", false);
+        this->dialogue_x_ = std::clamp(store.ReadFloat(this->Id(), "dialogue_x", 50), 0.0f, 100.0f);
+        this->dialogue_y_ = std::clamp(store.ReadFloat(this->Id(), "dialogue_y", 15), 0.0f, 100.0f);
         this->chat_colors_ = store.ReadBool(this->Id(), "chat_colors", true);
         this->text_ = LoadTextProfile(store, "text.chat.bubbles", this->text_);
         this->solid_black_ = store.ReadBool(this->Id(), "solid_black", false);
@@ -104,6 +108,10 @@ namespace xiui
         store.WriteFloat(this->Id(), "opacity", this->opacity_);
         store.WriteInt(this->Id(), "appearance_version", 2);
         store.WriteFloat(this->Id(), "padding", this->padding_);
+        store.WriteBool(this->Id(), "hide_own", this->hide_own_);
+        store.WriteBool(this->Id(), "pin_dialogue", this->pin_dialogue_);
+        store.WriteFloat(this->Id(), "dialogue_x", this->dialogue_x_);
+        store.WriteFloat(this->Id(), "dialogue_y", this->dialogue_y_);
         store.WriteBool(this->Id(), "chat_colors", this->chat_colors_);
         SaveTextProfile(store, "text.chat.bubbles", this->text_);
     }
@@ -121,12 +129,18 @@ namespace xiui
     auto chat_bubbles_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
         if (index == black_option) return this->ContentConfigSectionContains(section, 5);
+        if (index >= hide_own_option && index <= dialogue_y_option) return section == 0;
         if (index >= this->OptionCount() || section >= this->ConfigSections().size()) return false;
         return section == (index >= text_start ? 3 : index >= channel_start ? 1 : index >= 3 ? 2 : 0);
     }
 
     auto chat_bubbles_module::ContentOption(const size_t index) -> module_option
     {
+        if (index == hide_own_option) return module_option::Toggle("Hide my bubbles", "Hide your own speech bubbles while keeping other players' bubbles and the chat log.", &this->hide_own_);
+        const bool npc = this->channels_[static_cast<size_t>(bubble_channel::npc)];
+        if (index == pin_option) return module_option::Toggle("Pin NPC dialogue", "Show NPC dialogue in one fixed box, even when the speaker is offscreen. Native choices stay in the game menu.", &this->pin_dialogue_).VisibleWhen(npc);
+        if (index == dialogue_x_option) return module_option::Slider("Dialogue X", "Horizontal position in percent. Set 50 to center the box.", &this->dialogue_x_, 0, 100, 1).Ordered(110).VisibleWhen(npc && this->pin_dialogue_);
+        if (index == dialogue_y_option) return module_option::Slider("Dialogue Y", "Distance from the top in percent. The box stays inside the screen.", &this->dialogue_y_, 0, 100, 1).Ordered(111).VisibleWhen(npc && this->pin_dialogue_);
         if (index == black_option) return module_option::BlackBackground(&this->solid_black_).VisibleWhen(this->opacity_ > 0);
         if (index >= text_start) return TextProfileOption(index - text_start, this->text_);
         if (index >= channel_start)
@@ -148,8 +162,12 @@ namespace xiui
     auto chat_bubbles_module::OnContentOptionChanged(size_t) -> void
     {
         if (!this->state_.enabled) this->Clear();
-        std::erase_if(this->bubbles_, [this](const auto& value) { return !this->channels_[static_cast<size_t>(value.channel)]; });
-        std::erase_if(this->outgoing_, [this](const auto& value) { return !this->channels_[static_cast<size_t>(value.channel)]; });
+        const auto hidden = [this](const bubble& value) {
+            return !this->channels_[static_cast<size_t>(value.channel)] || (value.own && this->hide_own_) ||
+                (value.channel == bubble_channel::npc && value.pinned != this->pin_dialogue_);
+        };
+        std::erase_if(this->bubbles_, hidden);
+        std::erase_if(this->outgoing_, hidden);
     }
 
     auto chat_bubbles_module::Clear(void) -> void
@@ -212,20 +230,30 @@ namespace xiui
         const auto entities = memory != nullptr ? xiui::ashita::View(memory->GetEntity()) : nullptr;
         const auto party = memory != nullptr ? xiui::ashita::View(memory->GetParty()) : nullptr;
         const auto player = memory != nullptr ? xiui::ashita::View(memory->GetPlayer()) : nullptr;
-        if (entities == nullptr || party == nullptr || player == nullptr || player->GetIsZoning()) return;
+        if (party == nullptr || player == nullptr || player->GetIsZoning()) return;
         const auto zone = party->GetMemberZone(0);
         if (zone != this->zone_) { this->Clear(); this->zone_ = zone; this->last_sequence_ = line.sequence; }
         const bool npc = message->channel == bubble_channel::npc;
+        if (npc && this->pin_dialogue_)
+        {
+            // Native dialogue may have no actor, or the actor may leave the scene mid-page.
+            this->Add(line, std::move(*message), 0, 0, ::GetTickCount64());
+            return;
+        }
+        if (entities == nullptr) return;
         const auto index = message->continuation ? (this->dialogue_active_ ? this->npc_index_ : 0) : this->FindSpeaker(core, message->speaker, npc);
         if (index == 0 || index >= entities->GetEntityMapSize()) return;
         const auto id = entities->GetServerId(index);
         if (!this->SpeakerAvailable(*entities, party->GetMemberTargetIndex(0), index, id) || (message->continuation && id != this->npc_id_)) return;
         if (npc) { this->npc_id_ = id; this->npc_index_ = index; }
-        this->Add(line, std::move(*message), index, id, ::GetTickCount64());
+        this->Add(line, std::move(*message), index, id, ::GetTickCount64(), !npc && index == party->GetMemberTargetIndex(0));
     }
 
-    auto chat_bubbles_module::Add(const chat_line& line, bubble_message message, const uint32_t index, const uint32_t id, const uint64_t now) -> void
+    auto chat_bubbles_module::Add(const chat_line& line, bubble_message message, const uint32_t index, const uint32_t id, const uint64_t now, const bool own) -> void
     {
+        if (own && this->hide_own_) return;
+        const bool pinned = message.channel == bubble_channel::npc && this->pin_dialogue_;
+        if (pinned && !message.speaker.empty()) message.spans = line.spans;
         auto found = std::find_if(this->bubbles_.begin(), this->bubbles_.end(), [id](const auto& value) { return value.id == id; });
         if (found == this->bubbles_.end())
         {
@@ -233,10 +261,11 @@ namespace xiui
             this->bubbles_.push_back({});
             found = std::prev(this->bubbles_.end());
         }
-        const bool continuation = message.continuation && found->channel == bubble_channel::npc && !found->spans.empty() && now < found->expires;
+        const bool continuation = message.continuation && found->channel == bubble_channel::npc && !found->spans.empty() &&
+            now < found->expires && (!pinned || (this->dialogue_active_ && !found->prompt));
         if (!continuation && !found->spans.empty())
         {
-            this->Retire(std::move(*found), now);
+            if (!pinned) this->Retire(std::move(*found), now);
             *found = {};
         }
         if (continuation)
@@ -248,6 +277,7 @@ namespace xiui
         }
         else found->spans = std::move(message.spans);
         found->id = id; found->index = index; found->mode = line.mode; found->color = line.color;
+        found->own = own; found->pinned = pinned;
         found->channel = message.channel; found->prompt = line.dialogue_prompt;
         if (!continuation) found->started = now;
         found->expires = now + static_cast<uint64_t>(this->duration_ * 1000);
@@ -263,12 +293,13 @@ namespace xiui
         const auto entities = memory != nullptr ? xiui::ashita::View(memory->GetEntity()) : nullptr;
         const auto party = memory != nullptr ? xiui::ashita::View(memory->GetParty()) : nullptr;
         const auto player = memory != nullptr ? xiui::ashita::View(memory->GetPlayer()) : nullptr;
-        if (!this->state_.enabled || entities == nullptr || party == nullptr || player == nullptr || player->GetIsZoning() ||
+        if (!this->state_.enabled || party == nullptr || player == nullptr || player->GetIsZoning() ||
             player->GetMainJob() == 0 || party->GetMemberZone(0) != this->zone_)
         { this->Clear(); return; }
         const auto expired = [&](auto& value) {
-            if (!this->channels_[static_cast<size_t>(value.channel)] || !this->SpeakerAvailable(*entities, party->GetMemberTargetIndex(0), value.index, value.id)) return true;
-            if (!value.retiring && dialogueActive && value.id == this->npc_id_ && value.prompt)
+            if (!this->channels_[static_cast<size_t>(value.channel)] || (value.own && this->hide_own_)) return true;
+            if (!value.pinned && (entities == nullptr || !this->SpeakerAvailable(*entities, party->GetMemberTargetIndex(0), value.index, value.id))) return true;
+            if (!value.retiring && dialogueActive && (value.pinned || value.id == this->npc_id_) && value.prompt)
                 value.expires = now + static_cast<uint64_t>(this->duration_ * 1000);
             return now >= value.expires;
         };
@@ -279,7 +310,8 @@ namespace xiui
     auto chat_bubbles_module::RebuildRows(bubble& value, const ui::design_system& design, const float width) const -> void
     {
         const auto style = ChatThemeStyle(design, this->text_.style);
-        if (value.cache_font == style.font && value.cache_width == width && value.cache_scale == style.scale && value.cache_spacing == style.letter_spacing) return;
+        if (value.cache_font == style.font && value.cache_width == width && value.cache_scale == style.scale && value.cache_spacing == style.letter_spacing &&
+            value.cache_hud_scale == design.Transform().y) return;
         value.rows.clear();
         bubble_row row{};
         const auto finish = [&] { value.rows.push_back(std::move(row)); row = {}; };
@@ -320,6 +352,7 @@ namespace xiui
         }
         if (value.rows.size() > 8) value.rows.erase(value.rows.begin(), value.rows.end() - 8);
         value.cache_font = style.font; value.cache_width = width; value.cache_scale = style.scale; value.cache_spacing = style.letter_spacing;
+        value.cache_hud_scale = design.Transform().y;
     }
 
     auto chat_bubbles_module::Render(const hud_snapshot& snapshot, const module_render_context& context) -> void
@@ -328,10 +361,11 @@ namespace xiui
         if (!this->ShouldRender(snapshot) || !this->text_.visible || this->core_ == nullptr) return;
         const auto* memory = this->core_->GetMemoryManager();
         const auto entities = memory != nullptr ? xiui::ashita::View(memory->GetEntity()) : nullptr;
-        if (entities == nullptr) return;
         const auto& viewport = context.Viewport();
         D3DVIEWPORT8 projectionViewport{static_cast<DWORD>(viewport.x), static_cast<DWORD>(viewport.y), static_cast<DWORD>(viewport.width), static_cast<DWORD>(viewport.height), 0, 1};
         const float innerWidth = std::max(32.0f, std::min(this->width_, (viewport.width - 16) / this->state_.transform.x) - this->padding_ * 2);
+        // Keep placement in screen coordinates and measure with the font used for drawing.
+        const auto metrics = context.Design().Transform(this->state_.transform);
         const float lineHeight = context.Design().TextHeight(this->text_.style) + 2;
         const auto now = ::GetTickCount64();
         static const auto clientCode = Ashita::Memory::GetModuleBase("FFXiMain.dll");
@@ -343,25 +377,31 @@ namespace xiui
             if (motion.opacity <= 0) continue;
             this->RebuildRows(value, context.Design(), innerWidth);
             if (value.rows.empty()) continue;
-            const auto index = value.index;
-            if (index == 0 || index >= entities->GetEntityMapSize() || entities->GetServerId(index) != value.id) continue;
-            std::array<float, 3> head{};
-            if (!ReadEntityRenderPosition(entities->GetActorPointer(index), reinterpret_cast<uintptr_t>(entities->GetRawEntity(index)),
-                clientCode, clientSize, head)) continue;
-            const float modelScale = entities->GetModelSize(index);
-            const float scale = std::isfinite(modelScale) && modelScale > 0 ? std::clamp(modelScale, 0.5f, 3.0f) : 1.0f;
-            const auto race = entities->GetRace(index);
-            const float height = (race == 5 || race == 6 ? 1.0f : race == 3 || race == 4 || race == 8 ? 2.1f : 1.7f) * scale;
-            head[1] -= height;
-            const bool projected = ProjectWorldPoint(head, snapshot.scene_view, snapshot.scene_projection, projectionViewport, value.x, value.y);
-            const bool dialogue = value.channel == bubble_channel::npc && !value.retiring && this->dialogue_active_ && value.id == this->npc_id_;
+            bool projected{};
+            if (!value.pinned)
+            {
+                const auto index = value.index;
+                if (!snapshot.camera_valid || entities == nullptr || index == 0 || index >= entities->GetEntityMapSize() || entities->GetServerId(index) != value.id) continue;
+                std::array<float, 3> head{};
+                if (!ReadEntityRenderPosition(entities->GetActorPointer(index), reinterpret_cast<uintptr_t>(entities->GetRawEntity(index)),
+                    clientCode, clientSize, head)) continue;
+                const float modelScale = entities->GetModelSize(index);
+                const float scale = std::isfinite(modelScale) && modelScale > 0 ? std::clamp(modelScale, 0.5f, 3.0f) : 1.0f;
+                const auto race = entities->GetRace(index);
+                const float height = (race == 5 || race == 6 ? 1.0f : race == 3 || race == 4 || race == 8 ? 2.1f : 1.7f) * scale;
+                head[1] -= height;
+                projected = ProjectWorldPoint(head, snapshot.scene_view, snapshot.scene_projection, projectionViewport, value.x, value.y);
+            }
+            const bool dialogue = value.channel == bubble_channel::npc && !value.retiring && this->dialogue_active_ && (value.pinned || value.id == this->npc_id_);
             float contentWidth{}; for (const auto& row : value.rows) contentWidth = std::max(contentWidth, row.width);
             const bool prompt = value.prompt && dialogue;
-            contentWidth = std::min(innerWidth, contentWidth);
+            contentWidth = value.pinned ? innerWidth : std::min(innerWidth, contentWidth);
             const float width = contentWidth + this->padding_ * 2;
             const float heightPixels = lineHeight * static_cast<float>(value.rows.size()) + this->padding_ * 2;
-            const auto placement = PlaceBubble(viewport, this->state_.transform, width, heightPixels, value.x, value.y,
-                this->offset_y_ + 8 - motion.offset_y, projected, dialogue);
+            const auto placement = value.pinned
+                ? PlacePinnedDialogue(viewport, this->state_.transform, width, heightPixels, this->dialogue_x_, this->dialogue_y_)
+                : PlaceBubble(viewport, this->state_.transform, width, heightPixels, value.x, value.y,
+                    this->offset_y_ + 8 - motion.offset_y, projected, dialogue);
             const auto& bounds = placement.bounds;
             if (bounds.width <= 0) continue;
             const auto transform = context.Design().Transform(placement.transform);

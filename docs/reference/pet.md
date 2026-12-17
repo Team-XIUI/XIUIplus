@@ -1,5 +1,9 @@
 # Pet and Pet Target
 
+**Stay recovery estimate** is off by default for Jug pet and Charmed pet. With Phoenix rules, a witnessed Stay on an injured pet starts a countdown marked ~. The Phoenix BST level sets the interval. The first expected heal is two intervals after Stay. Further countdowns require HP gains near the expected tick. Movement, damage, full HP, missed recovery, Fight, Heel, Leave, Reward, zoning and pet changes clear it. Edit Mode uses a static sample.
+
+The Phoenix reference paths are `scripts/globals/job_utils/beastmaster.lua` (useStay), `scripts/effects/healing.lua` (onEffectTick) and `src/map/status_effect_container.cpp` (increment before callback). The server sets an invisible healing status with idle animation. No action is sent.
+
 Shows pet-type resources, timers, recasts, effects and optional portraits. Pet Target has independent placement within the same family.
 
 **Start in:** [pet_source.cpp](../../src/runtime/modules/pet/pet_source.cpp), [pet_module.cpp](../../src/runtime/modules/pet/pet_module.cpp).

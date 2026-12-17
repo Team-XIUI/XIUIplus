@@ -9,6 +9,52 @@ namespace xiui
         static auto Check(bool value, const char* message) -> bool { if (!value) std::printf("FAIL: %s\n", message); return value; }
         static auto Run(void) -> bool
         {
+            {
+                checked_levels levels;
+                auto alive = [](uint32_t index, uint32_t id) { return index + 100 == id; };
+                levels.Update(12, 45, 100, alive);
+                levels.Observe({99, 101, 18, 1}, 101);
+                if (!Check(!levels.Level(1, 101), "another player's check is ignored")) return false;
+                levels.Observe({12, 101, 18, 1}, 110);
+                levels.Observe({12, 102, 19, 2}, 111);
+                if (!Check(levels.Level(1, 101) == 18 && levels.Level(2, 102) == 19 &&
+                    !levels.Level(2, 101) && !levels.Level(1, 102), "checked levels require both index and server ID")) return false;
+                levels.Observe({12, 101, 0, 1}, 112);
+                if (!Check(!levels.Level(1, 101), "an unknown result restores the database fallback")) return false;
+                levels.Update(12, 45, 30111, alive);
+                if (!Check(!levels.Level(2, 102), "checks expire after thirty seconds")) return false;
+                levels.Observe({12, 101, 18, 1}, 31000);
+                levels.Update(12, 45, 31001, [](uint32_t, uint32_t) { return false; });
+                if (!Check(!levels.Level(1, 101), "death or replacement discards a check")) return false;
+                levels.Observe({12, 101, 18, 1}, 32000);
+                levels.Update(12, 46, 32001, alive);
+                if (!Check(!levels.Level(1, 101), "changing zone clears all checked levels")) return false;
+                levels.Observe({12, 101, 18, 1}, 33000);
+                levels.Update(13, 46, 33001, alive);
+                if (!Check(!levels.Level(1, 101), "changing characters clears all checked levels")) return false;
+            }
+            {
+                party_member member{};
+                member.id = 99; member.slot = 1; member.hp = 100; member.in_zone = member.buffs_known = true;
+                member.buffs = {40, 41}; member.buff_count = 2;
+                combat_actor actor{}; actor.id = member.id;
+                actor.statuses = {{40, 43, 100, 1800100, false, true}, {41, 130, 100, 1800100, false, true}};
+                member.UpdateProtection(&actor, 200);
+                if (!Check(member.BuffStatus(0).estimated && member.BuffStatus(1).expires == 1800100,
+                    "observed Protect and Shellra retain estimated deadlines for native party icons")) return false;
+                member.buff_expires[1] = 2300;
+                if (!Check(!member.BuffStatus(1).estimated && member.BuffStatus(1).expires == 2300,
+                    "native expirations take priority")) return false;
+                member.buff_count = 0; member.UpdateProtection(&actor, 250);
+                member.buff_count = 2; member.UpdateProtection(&actor, 260);
+                if (!Check(!member.BuffStatus(0).expires, "removed effects cannot recycle an old estimate")) return false;
+                actor.statuses[0].observed = 280;
+                member.UpdateProtection(&actor, 300);
+                if (!Check(member.BuffStatus(0).observed == 280, "a witnessed recast can restore timing")) return false;
+                member.UpdateProtection(&actor, 1800100);
+                if (!Check(!member.BuffStatus(0).expires && member.BuffStatus(0).id == 40,
+                    "expired estimates leave confirmed party icons alone")) return false;
+            }
             const auto originalPalette = shared_entity_name_palette;
             shared_entity_name_palette = {};
             const auto restore = [&] { shared_entity_name_palette = originalPalette; };
@@ -103,9 +149,10 @@ namespace xiui
             target.settings_.display.id_format = 2; target.settings_.display.entity_fills = true;
             target.settings_.display.fill_bottom[3] = 0xFFAABBCC; shared_entity_name_palette.enabled = true;
             shared_entity_name_palette.colors[3] = 0xFF123456;
+            target.settings_.distance_anchor = 1;
             auto saved = settings_store::FromIniText(""); target.Save(saved);
             target_module loaded; loaded.Load(saved);
-            const bool persisted = !loaded.settings_.display.casts && !loaded.settings_.display.name && loaded.settings_.display.id_format == 2 &&
+            const bool persisted = loaded.settings_.distance_anchor == 1 && !loaded.settings_.display.casts && !loaded.settings_.display.name && loaded.settings_.display.id_format == 2 &&
                 loaded.settings_.display.fill_bottom[3] == 0xFFAABBCC && shared_entity_name_palette.colors[3] == 0xFF123456 &&
                 loaded.settings_.display.cast_placement == 1 && loaded.settings_.display.cast_width == 210 &&
                 loaded.settings_.display.cast_offset_x == -7 && loaded.settings_.display.cast_offset_y == 12 &&

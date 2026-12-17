@@ -30,14 +30,17 @@ namespace xiui
         uint8_t main_job{}, sub_job{}, mp_percent{};
         pet_kind kind{pet_kind::count};
         bool ready{}, mp_known{}, tp_known{};
-        uint64_t observed_since{}, estimated_expires{};
+        uint64_t observed_since{}, estimated_expires{}, stay_recovery{};
+        float pet_x{}, pet_y{};
+        uint8_t bst_level{};
+        bool engaged{};
         std::array<combat_status, 32> statuses{};
         size_t status_count{};
     };
     class pet_source
     {
     public:
-        auto Clear(void) -> void { this->state_ = {}; this->next_update_ = 0; this->charm_ = {}; this->recent_check_ = {}; }
+        auto Clear(void) -> void { this->state_ = {}; this->next_update_ = 0; this->charm_ = {}; this->recent_check_ = {}; this->stay_ = {}; }
         auto SetRules(server_rules value) -> void { if (this->rules_ != value) { this->Clear(); this->rules_ = value; } }
         auto SetBonusCharisma(float value) -> void { this->bonus_charisma_ = std::clamp(value, 0.0f, 500.0f); }
         auto SetCharmChecks(bool enabled) -> void { this->charm_checks_ = enabled; }
@@ -56,6 +59,14 @@ namespace xiui
         server_rules rules_{};
         float bonus_charisma_{};
         bool charm_checks_{};
+        struct stay_observation
+        {
+            uint64_t next{}, interval{};
+            uint32_t hp{};
+            float x{}, y{};
+        } stay_{};
+        auto ObserveStay(const combat_action& action, uint64_t now) -> void;
+        auto UpdateStay(pet_snapshot& sample, bool same, uint64_t now) -> void;
         struct charm_observation
         {
             uint32_t target{}, index{}, owner{}, zone{}, level{}, gear{};

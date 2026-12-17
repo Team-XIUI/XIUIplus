@@ -67,6 +67,12 @@ namespace xiui
     auto hud_runtime::ContextVisible(const hud_module& module) const -> bool
     {
         if (this->SetupVisible() && !this->SetupModuleVisible(module)) return false;
+        if (&module == &this->satchel_ && this->satchel_.VisibleOverMenu())
+        {
+            auto context = this->visibility_context_;
+            context.menu_open = false;
+            return this->visible_ && this->general_.Visibility().Visible(module.Id(), context, this->ConfigPreview(module));
+        }
         return this->visible_ && (!std::string_view{module.Id()}.starts_with("notifications.group") || this->ContextVisible(this->notifications_)) &&
             (!std::string_view{module.Id()}.starts_with("world.") || this->ContextVisible(this->world_info_)) &&
             this->general_.Visibility().Visible(module.Id(), this->visibility_context_, this->ConfigPreview(module));
@@ -83,6 +89,7 @@ namespace xiui
     auto hud_runtime::UpdateVisibilityContext(void) -> void
     {
         this->visibility_context_ = this->visibility_source_.Read(this->core_, this->native_ui_.menu_visible);
+        if (!this->visibility_context_.menu_open) this->satchel_.MenuClosed();
         if (!this->GameWindowFocused()) this->SuspendWindowInput();
         else if (this->window_input_suspended_)
         {

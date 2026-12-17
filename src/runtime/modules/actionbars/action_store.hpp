@@ -3,6 +3,7 @@
 #include "action_model.hpp"
 #include "settings/settings_store.hpp"
 
+#include <map>
 #include <span>
 
 namespace xiui
@@ -36,6 +37,8 @@ namespace xiui
         auto PaletteOrder(action_surface surface) const -> const std::vector<std::string>& { return this->orders_[static_cast<size_t>(surface)]; }
         auto Delete(const std::string& id) -> bool;
         auto Cycle(action_surface surface, int delta, size_t bar = 0) -> bool;
+        auto CrossbarSlotShared(size_t bank, size_t slot) const -> bool;
+        auto SetCrossbarSlotShared(size_t bank, size_t slot, bool shared) -> bool;
         auto Resolve(action_surface surface, size_t bar, size_t slot) const -> const action_slot&;
         auto Assign(action_surface surface, size_t bar, size_t slot, action_slot action, bool petOverride = false) -> bool;
         auto Swap(action_surface source, size_t sourceBar, size_t sourceSlot,
@@ -62,6 +65,7 @@ namespace xiui
         std::array<action_scope, action_crossbar_banks> crossbar_scope_{};
         std::array<bool, action_bar_count> hotbar_pet_{};
         std::array<bool, action_crossbar_banks> crossbar_pet_{};
+        std::map<size_t, action_slot> shared_crossbar_{};
         uint64_t sequence_{1}, revision_{};
         bool changed_{};
         auto Key(action_surface surface, size_t bar) const -> std::pair<uint8_t, uint8_t>;

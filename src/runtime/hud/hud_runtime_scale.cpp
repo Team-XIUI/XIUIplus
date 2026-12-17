@@ -49,6 +49,7 @@ namespace xiui
                 state.transform.offset_y -= std::min(lift, std::max(0.0f, state.transform.Map(state.bounds).y));
             }
         }
+        this->actionbars_.ResolveStacks(static_cast<float>(viewport.Width), bottom, global);
     }
 
     auto hud_runtime::MovementBounds(const hud_module& module) const -> rect
@@ -143,7 +144,7 @@ namespace xiui
         const float global = this->general_.HudScale();
         state.bounds.x = gesture.visual.x - (gesture.layout.x - gesture.original_bounds.x) * global * state.scale.x;
         state.bounds.y = bottom - (gesture.layout.y + gesture.layout.height - gesture.original_bounds.y) * global * state.scale.y;
-        if (x == 1 && y == 1) { state.bounds.x = gesture.original_bounds.x; state.bounds.y = gesture.original_bounds.y; }
+        if ((x == 1 && y == 1) || &this->MovementAnchor(*gesture.module) != gesture.module) { state.bounds.x = gesture.original_bounds.x; state.bounds.y = gesture.original_bounds.y; }
         this->ResolveHudTransforms(this->hud_viewport_);
     }
 

@@ -64,10 +64,29 @@ namespace xiui
         }
         return minimum[std::min(index, size_t{4})];
     }
+    auto actionbars_module::WindowTransform(void) const -> ui::hud_transform
+    {
+        if (!this->FloatingWindowOpen() || this->workspace_scale_ == 1) return {};
+        const auto viewport = Viewport(this->viewport_);
+        const auto minimum = this->WindowMinimum(this->WindowIndex());
+        const float fit = std::min(viewport.width / (minimum.x + 16), viewport.height / (minimum.y + 16));
+        const float scale = std::min(this->workspace_scale_, std::max(1.0f, fit));
+        return ui::hud_transform::At(viewport.x, viewport.y, scale, scale);
+    }
+    auto actionbars_module::DialogTransform(void) const -> ui::hud_transform
+    {
+        if (this->dialog_ == dialog::slot_menu || this->dialog_ == dialog::bar_menu || this->dialog_ == dialog::palette_dropdown) return {};
+        return this->WindowTransform();
+    }
+    auto actionbars_module::DialogHover(void) const -> ui::point
+    {
+        const auto transform = this->DialogTransform();
+        return {transform.InverseX(this->hover_x_), transform.InverseY(this->hover_y_)};
+    }
     auto actionbars_module::WindowBounds(void) const -> ui::rect
     {
         const auto index = this->WindowIndex(); auto bounds = this->workspace_bounds_[index];
-        const auto viewport = Viewport(this->viewport_); const auto minimum = this->WindowMinimum(index);
+        const auto viewport = this->WindowTransform().Inverse(Viewport(this->viewport_)); const auto minimum = this->WindowMinimum(index);
         const float width = std::max(1.0f, viewport.width - 16), height = std::max(1.0f, viewport.height - 16);
         bounds.width = std::clamp(std::isfinite(bounds.width) ? bounds.width : 640.0f, std::min(minimum.x, width), width);
         bounds.height = std::clamp(std::isfinite(bounds.height) ? bounds.height : 480.0f, std::min(minimum.y, height), height);
@@ -83,11 +102,13 @@ namespace xiui
     { return ui::config_layout{this->WindowBounds()}.CloseButton(); }
     auto actionbars_module::WindowResizeBounds(void) const -> ui::rect
     { return ui::config_layout{this->WindowBounds()}.ResizeGrip(); }
-    auto actionbars_module::WindowResizeEdgesAt(const float x, const float y) const -> uint8_t
+    auto actionbars_module::WindowResizeEdgesAt(const float screenX, const float screenY) const -> uint8_t
     {
         if (!IsWindowDialog(this->dialog_)) return 0;
         if (this->WindowResizing() && this->pointer_down_) return this->window_resize_edges_;
         if (this->WindowDragging()) return 0;
+        const auto transform = this->WindowTransform();
+        const auto x = transform.InverseX(screenX), y = transform.InverseY(screenY);
         const auto bounds = this->WindowBounds(); constexpr float hit = 6;
         if (x < bounds.x - hit || y < bounds.y - hit || x > bounds.x + bounds.width + hit || y > bounds.y + bounds.height + hit) return 0;
         if (Contains(this->WindowResizeBounds(), x, y)) return ui::resize_right | ui::resize_bottom;
@@ -112,7 +133,7 @@ namespace xiui
     }
     auto actionbars_module::WindowPointerOwns(const float x, const float y) const -> bool
     {
-        return this->FloatingWindowOpen() && (Contains(this->WindowBounds(), x, y) || this->WindowResizeEdgesAt(x, y) != 0);
+        return this->FloatingWindowOpen() && (Contains(this->WindowTransform().Map(this->WindowBounds()), x, y) || this->WindowResizeEdgesAt(x, y) != 0);
     }
     auto actionbars_module::BarPointerAvailable(const float x, const float y) const -> bool
     {
@@ -132,9 +153,11 @@ namespace xiui
         std::swap(this->draft_pet_, context.pet); std::swap(this->library_draft_, context.library_draft); std::swap(this->library_edit_, context.library_edit);
         std::swap(this->library_assignment_, context.assignment);
     }
-    auto actionbars_module::PointerCursor(const float x, const float y) const -> cursor_renderer::shape
+    auto actionbars_module::PointerCursor(const float screenX, const float screenY) const -> cursor_renderer::shape
     {
         using shape = cursor_renderer::shape;
+        const auto transform = this->DialogTransform();
+        const auto x = transform.InverseX(screenX), y = transform.InverseY(screenY);
         if (this->WindowDragging()) return shape::move;
         if (this->setup_choice_input_.Opened())
         {
@@ -145,10 +168,10 @@ namespace xiui
         }
         if (this->setup_slider_drag_ != 0) return shape::resize_horizontal;
         if (this->scrolling_) return shape::hand;
-        if (this->BarPointerAvailable(x, y) && this->HitTest(x, y)) return shape::hand;
+        if (this->BarPointerAvailable(screenX, screenY) && this->HitTest(screenX, screenY)) return shape::hand;
         if (this->IsWindowDialog(this->dialog_))
         {
-            const auto edges = this->WindowResizeEdgesAt(x, y);
+            const auto edges = this->WindowResizeEdgesAt(screenX, screenY);
             const bool horizontal = (edges & (ui::resize_left | ui::resize_right)) != 0;
             const bool vertical = (edges & (ui::resize_top | ui::resize_bottom)) != 0;
             if (horizontal || vertical) return horizontal && vertical ? shape::resize_diagonal : horizontal ? shape::resize_horizontal : shape::resize_vertical;
@@ -185,7 +208,7 @@ namespace xiui
     auto actionbars_module::AdjustWindow(const float x, const float y) -> void
     {
         if (this->window_gesture_ == window_gesture::none) return;
-        auto& bounds = this->workspace_bounds_[this->window_workspace_]; const auto viewport = Viewport(this->viewport_);
+        auto& bounds = this->workspace_bounds_[this->window_workspace_]; const auto viewport = this->WindowTransform().Inverse(Viewport(this->viewport_));
         if (this->WindowDragging())
         {
             bounds = this->window_start_;
@@ -254,9 +277,10 @@ namespace xiui
         ui::config_controls controls{design, nullptr, context.NativeAssets()};
         if (this->config_text_) controls.SetTextSettings(*this->config_text_);
         const auto close = this->WindowCloseBounds();
-        controls.IconButton(close, ui::icon_glyph::close, Contains(close, this->hover_x_, this->hover_y_));
+        const auto hover = this->DialogHover();
+        controls.IconButton(close, ui::icon_glyph::close, Contains(close, hover.x, hover.y));
         const auto grip = this->WindowResizeBounds();
-        const auto color = this->WindowResizing() || Contains(grip, this->hover_x_, this->hover_y_) ? theme.colors.control_selected : theme.colors.muted;
+        const auto color = this->WindowResizing() || Contains(grip, hover.x, hover.y) ? theme.colors.control_selected : theme.colors.muted;
         design.DrawTriangle(grip.x + 5, grip.y + 15, grip.x + 15, grip.y + 5, grip.x + 15, grip.y + 15, color);
     }
 }

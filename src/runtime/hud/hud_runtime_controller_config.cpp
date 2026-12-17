@@ -394,7 +394,14 @@ namespace xiui
             this->FocusModuleConfig(**found);
             if (!(*found)->CanMove()) { this->BeginScale(**found, true); return true; }
             auto& focus = this->config_.focus;
-            focus.moving_id = (*found)->Id(); focus.move_original = focus.move_desired = (*found)->State().bounds;
+            auto& anchor = this->MovementAnchor(**found);
+            focus.moving_id = anchor.Id(); focus.move_original = focus.move_desired = anchor.State().bounds;
+            if (&anchor.StyleOwner() == &this->actionbars_)
+            {
+                const auto origin = this->MovementBounds(anchor);
+                focus.move_desired.x = origin.x;
+                focus.move_desired.y = origin.y;
+            }
             focus.move_collapsed = this->config_.collapsed; focus.moving = true; focus.fine = false;
             this->config_.collapsed = true;
         }

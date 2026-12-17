@@ -28,6 +28,11 @@ namespace xiui
             bool show_labels{true};
             bool show_values{true};
             bool hide_zero_mp{true};
+            bool resources_stacked{};
+            float resource_gap{12};
+            std::array<float, 3> resource_width{100, 100, 100};
+            struct timing_layout { float width{100}, x{}, y{}; };
+            timing_layout attack{}, recovery{};
             bool tp_ready_blink{true};
             bool mp_cost_preview{true};
             heal_preview_settings heal_preview{};
@@ -109,6 +114,11 @@ namespace xiui
         static constexpr size_t resource_option_count = 16;
         static constexpr size_t mp_preview_option = resource_options_start + resource_option_count;
         static constexpr size_t heal_options_start = mp_preview_option + 1;
+        static constexpr size_t layout_start = heal_options_start + heal_preview_settings::option_count;
+        static constexpr size_t attack_start = layout_start + 5;
+        static constexpr size_t recovery_start = attack_start + 3;
+        float stacked_height_{40};
+        auto ResourceArea(const hud_snapshot& snapshot) const -> ui::rect;
         heal_prediction_source* heal_prediction_{};
         ui::player_timing_settings timers_{};
         const combat_timing_source* timing_{};

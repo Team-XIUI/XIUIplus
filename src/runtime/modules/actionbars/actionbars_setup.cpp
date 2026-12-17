@@ -340,8 +340,9 @@ namespace xiui
 
     auto actionbars_module::SetupViewport(void) const -> D3DVIEWPORT8
     {
-        return {static_cast<DWORD>(std::max(0.0f, this->viewport_.x)), static_cast<DWORD>(std::max(0.0f, this->viewport_.y)),
-            static_cast<DWORD>(std::max(1.0f, this->viewport_.width)), static_cast<DWORD>(std::max(1.0f, this->viewport_.height)), 0, 1};
+        const auto viewport = this->DialogTransform().Inverse(this->viewport_);
+        return {static_cast<DWORD>(std::max(0.0f, viewport.x)), static_cast<DWORD>(std::max(0.0f, viewport.y)),
+            static_cast<DWORD>(std::max(1.0f, viewport.width)), static_cast<DWORD>(std::max(1.0f, viewport.height)), 0, 1};
     }
 
     auto actionbars_module::HandleSetupMouse(const uint32_t message, const WPARAM buttons, const float x, const float y) -> bool
@@ -434,7 +435,8 @@ namespace xiui
         if (!this->setup_choice_input_.Opened()) return;
         ui::config_controls controls{context.Design(), context.Containers(), context.NativeAssets()};
         if (this->config_text_) controls.SetTextSettings(*this->config_text_);
-        controls.ChoiceMenu(this->setup_choice_input_, this->SetupViewport(), this->hover_x_, this->hover_y_);
+        const auto hover = this->DialogHover();
+        controls.ChoiceMenu(this->setup_choice_input_, this->SetupViewport(), hover.x, hover.y);
     }
 
     auto actionbars_module::ActivateSetupControl(const int id, const int) -> bool

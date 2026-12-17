@@ -69,6 +69,34 @@ namespace xiui
 
             hud_snapshot oldJob{};
             oldJob.hp = 339; oldJob.hp_max = 3729; oldJob.mp = 352; oldJob.mp_max = 3872;
+            {
+                player_module layout;
+                auto& settings = layout.Settings();
+                settings.resources_stacked = true; settings.resource_gap = 8;
+                settings.resource_width = {100, 75, 50};
+                const auto rows = layout.ResourceRows(oldJob);
+                Check(rows[0].x == rows[2].x && rows[1].y == rows[0].y + rows[0].height + 8 &&
+                    rows[1].width == rows[0].width * .75f && rows[2].width == rows[0].width * .5f,
+                    "stacking preserves independent widths and spacing");
+                hud_snapshot noMagic{}; noMagic.mp_max = 0;
+                const auto hidden = layout.ResourceRows(noMagic);
+                Check(hidden[1].width == 0 && hidden[2].y == rows[1].y, "hidden MP leaves no empty row");
+                const auto priorAttack = layout.AttackTimerBounds(oldJob);
+                const auto priorRest = layout.RecoveryTimerBounds(oldJob);
+                settings.attack = {50, 8, -4};
+                settings.recovery = {75, -2, 3};
+                auto stored = settings_store::FromIniText("");
+                layout.Save(stored);
+                player_module loaded; loaded.Load(stored);
+                const auto attack = loaded.AttackTimerBounds(oldJob), rest = loaded.RecoveryTimerBounds(oldJob);
+                Check(attack.x == priorAttack.x + 8 && attack.y == priorAttack.y - 4 && attack.width == priorAttack.width * .5f &&
+                    rest.x == priorRest.x - 2 && rest.y == priorRest.y + 3 && rest.width == priorRest.width * .75f,
+                    "attack and resting placement persist independently");
+                loaded.Settings().resources_stacked = false;
+                const auto horizontal = loaded.ResourceRows(oldJob);
+                Check(horizontal[2].x == horizontal[1].x + horizontal[1].width + 8 && horizontal[2].y == horizontal[0].y,
+                    "side-by-side widths maintain the chosen gap");
+            }
             party_source source;
             party_member local{}; local.id = 1; local.active = local.in_zone = true;
             local.hp = 339; local.mp = 352; local.hp_percent = local.mp_percent = 100;

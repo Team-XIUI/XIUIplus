@@ -3,6 +3,7 @@
 #include "chat/chat_encoding.hpp"
 #include "chat/chat_model.hpp"
 #include "chat/chat_token.hpp"
+#include "chat/item_phrase.hpp"
 #include "chat/chat_text.hpp"
 #include "resources/auto_translate.hpp"
 #include "modules/chat/chat_module.hpp"
@@ -297,6 +298,76 @@ namespace xiui
             icon.CanCancel = 0;
             Check(!buffs.CancelEffect(&packets, &icon, 50, active, *pointed) && packets.count == before + 2,
                 "client cancellation flags also protect pointer cancellation");
+        }
+
+        static auto FeedbackControls(void) -> void
+        {
+            const auto item = ItemPhraseToken(0x100, false);
+            const auto key = ItemPhraseToken(0x100, true);
+            Check(item != key && ChatTokenSize(item, 0) == 6 && ChatTokenSize(key, 0) == 6,
+                "items and key items with zero ID bytes are separate six-byte chat tokens");
+            const auto theme = ui::theme::CreateDefault();
+            ui::design_system design;
+            const ui::rect viewport{20, 40, 640, 360};
+            const auto a = PlacePinnedDialogue(viewport, {1.5f, 1.5f}, 300, 40, 50, 20);
+            const auto b = PlacePinnedDialogue(viewport, {1.5f, 1.5f}, 300, 100, 50, 20);
+            const auto c = PlacePinnedDialogue(viewport, {2, 2}, 320, 200, 100, 100);
+            const auto fit = c.transform.Map(c.bounds);
+            Check(!a.tail && a.bounds.x == b.bounds.x && a.bounds.y == b.bounds.y &&
+                fit.x >= 23.99f && fit.x + fit.width <= 656.01f && fit.y + fit.height <= 396.01f,
+                "pinned dialogue stays anchored as pages grow and fits scaled viewports");
+            chat_bubbles_module bubbles; bubbles.ApplyTextDefaults(theme);
+            bubbles.pin_dialogue_ = true; bubbles.dialogue_active_ = true;
+            const chat_line line{1, 100, 190, 0xFFFFFFFF, 1, {{"Malene : Hello", -1}}};
+            const chat_line fragment{2, 200, 190, 0xFFFFFFFF, 1, {{"  More", -1}}, true};
+            const chat_line player{3, 200, 9, 0xFFFFFFFF, 1, {{"Shuu : Hello", -1}}};
+            bubbles.Add(line, *ParseBubbleMessage(line), 0, 0, 1000);
+            bubbles.Add(fragment, *ParseBubbleMessage(fragment), 0, 0, 1100);
+            Check(bubbles.bubbles_.size() == 1 && bubbles.bubbles_[0].pinned && bubbles.bubbles_[0].spans.size() == 3 &&
+                bubbles.bubbles_[0].spans[0].text == "Malene : Hello", "one dialogue box keeps the speaker and continuation without an actor");
+            bubbles.RebuildRows(bubbles.bubbles_.front(), design, 532);
+            {
+                const auto scale = design.Transform({1.25f, 1.25f});
+                bubbles.RebuildRows(bubbles.bubbles_.front(), design, 532);
+                Check(bubbles.bubbles_.front().cache_hud_scale == 1.25f, "dialogue reflows when only the HUD scale changes");
+            }
+            bubbles.Add(fragment, *ParseBubbleMessage(fragment), 0, 0, 1200);
+            Check(bubbles.bubbles_[0].spans.size() == 1 && bubbles.bubbles_[0].spans.front().text == "More" && bubbles.outgoing_.empty(),
+                "a speakerless page after a prompt replaces the previous page");
+            bubbles.Add(player, *ParseBubbleMessage(player), 2, 2, 1300, true);
+            bubbles.Add(player, *ParseBubbleMessage(player), 3, 3, 1400, false);
+            bubbles.hide_own_ = true; bubbles.OnContentOptionChanged(bubbles.hide_own_option);
+            bubbles.Add(player, *ParseBubbleMessage(player), 2, 2, 1500, true);
+            Check(bubbles.bubbles_.size() == 2 && bubbles.bubbles_[1].id == 3, "hide own removes only local speech and suppresses new local bubbles");
+            settings_store saved{""}; bubbles.Save(saved);
+            chat_bubbles_module restored; restored.Load(saved);
+            Check(restored.hide_own_ && restored.pin_dialogue_, "bubble choices persist");
+
+            chat_module chat; chat.ApplyTextDefaults(theme);
+            chat.state_.bounds = {20, 140, 380, 250}; chat.timestamp_display_ = 3;
+            chat.extra_tabs_ = {4, 3}; chat.visible_tabs_ = {true, true};
+            chat.sender_color_enabled_ = true; chat.sender_color_ = 0xFFFF9911;
+            const auto layout = chat.Layout(design);
+            const auto& extra = layout.tabs[static_cast<size_t>(chat_tab::linkshell)];
+            const auto& party = layout.tabs[static_cast<size_t>(chat_tab::party)];
+            Check(extra.width > 0 && party.x > extra.x && party.x + party.width <= 400, "four compact tabs fit one row");
+            bool save{};
+            Check(chat.HandleMouse(WM_LBUTTONDOWN, MK_LBUTTON, extra.x + 2, extra.y + 2, false, design, viewport, save) &&
+                chat.active_tab_ == static_cast<int>(chat_tab::linkshell) && save, "click selects a filtered tab");
+            chat.Save(saved);
+            chat_module loaded; loaded.Load(saved);
+            Check(loaded.extra_tabs_ == chat.extra_tabs_ && loaded.active_tab_ == chat.active_tab_ &&
+                loaded.sender_color_enabled_ && loaded.sender_color_ == chat.sender_color_, "active channel, tab and color choices persist");
+            chat_event event{}; event.sequence = 1; event.windows = 1; event.mode = 5;
+            strcpy_s(event.text, "(Friend) Party"); chat.Receive(nullptr, event, false);
+            event.sequence = 2; event.windows = 2; event.mode = 14;
+            strcpy_s(event.text, "\n[1]<Shuu> LS message\n\n  "); chat.Receive(nullptr, event, false);
+            chat.RebuildRows(design, 500);
+            Check(chat.rows_.size() == 1 && chat.rows_[0].sequence == 2, "filtered tabs accept both native logs and suppress empty timestamp rows");
+            const auto& row = chat.rows_[0];
+            const auto speaker = std::find_if(row.spans.begin(), row.spans.end(), [](const auto& span) { return span.name; });
+            Check(speaker != row.spans.end() && chat.SpanColor(row, *speaker, {}) == chat.sender_color_ &&
+                chat.SpanColor(row, row.spans.back(), {}) != chat.sender_color_, "the name alone uses the custom tint");
         }
 
         static auto Bubbles(void) -> void
@@ -3024,6 +3095,13 @@ int main(int argc, char** argv)
         {
             xiui::chat_test::MatchWindowSettings();
             std::puts("Chat Window 2 settings inheritance, independent routing, disabled controls and reversible profile persistence passed.");
+            return 0;
+        }
+        if (argc == 2 && std::strcmp(argv[1], "--feedback-only") == 0)
+        {
+            xiui::chat_test::FeedbackControls();
+            xiui::chat_test::WrappingWhitespace();
+            std::puts("Chat dialogue placement, local speech filtering, sender colors, filtered tabs and message spacing passed.");
             return 0;
         }
         if (argc == 2 && std::strcmp(argv[1], "--bubbles-only") == 0)

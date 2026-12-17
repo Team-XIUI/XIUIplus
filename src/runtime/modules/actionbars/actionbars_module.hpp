@@ -34,6 +34,8 @@ namespace xiui
 
     struct actionbar_presentation
     {
+        static constexpr size_t previous_palette = action_bar_slots, next_palette = action_bar_slots + 1;
+        static constexpr size_t binding_count = action_bar_slots + 2;
         module_state state{false, {-1, -1, 520, 92}, 120, 44};
         float columns{12}, slots{12}, size{36}, gap{4}, gap_y{-1};
         float diamond_spacing{-1}, diamond_gap{-1}, group_spacing{32}, prompt_size{16}, prompt_gap_x{8}, prompt_gap_y{2};
@@ -42,9 +44,11 @@ namespace xiui
         std::array<module_text_profile, 7> text{};
         bool locked{true}, heading{true}, labels{}, bindings{true}, resources{true}, cooldowns{true};
         bool show_number{true}, show_lock{true}, show_menu{true};
+        int stack{}, visibility{};
+        bool bindings_when_hidden{}, prefer_bindings{};
         bool empty{true}, background{}, solid_black{}, tooltips{true};
         actionbar_slot_style style{};
-        std::array<actionbar_binding, action_bar_slots> keys{};
+        std::array<actionbar_binding, binding_count> keys{};
     };
 
     class actionbars_module final : public hud_module
@@ -65,7 +69,11 @@ namespace xiui
         auto SetFocusStyle(const ui::focus_frame_style& value) -> void { this->focus_style_ = value; }
         auto SetConfigText(const ui::config_text_settings* value) -> void { this->config_text_ = value; }
         auto UpdateControllerStatus(const controller_status& value) -> void { this->controller_status_ = value; }
+        auto ResolveStacks(float width, float height, float scale) -> void;
+        auto StackAnchor(size_t index) const -> size_t { return this->stack_anchors_[index]; }
         auto SetSurfaceAvailability(const std::array<bool, action_bar_count + 1>& value) -> void { this->available_ = value; }
+        auto SetHotbarPreview(bool editing) -> void { this->hotbar_preview_ = editing; }
+        auto SetWorkspaceScale(float scale) -> void { this->workspace_scale_ = scale; }
         auto SetPreview(bool value) -> void { this->crossbar_preview_ = value || (this->dialog_ != dialog::none || this->browsing_) && this->selected_.surface == action_surface::crossbar; }
         auto ControllerBindings(void) const -> const controller_crossbar_settings& { return this->controller_settings_; }
         auto BarState(size_t index) -> module_state& { return this->bars_[std::min(index, action_bar_count)].state; }
@@ -85,7 +93,7 @@ namespace xiui
         auto HandleCrossbarEvent(const controller_event&) -> bool;
         auto HandleMouse(uint32_t, WPARAM, float x, float y, bool blocked, bool editing = false) -> bool;
         // blocked: Ashita or an earlier plugin already claimed the key.
-        auto HandleKey(WPARAM, LPARAM, bool blocked = false) -> bool;
+        auto HandleKey(WPARAM, LPARAM, bool blocked = false, bool typingKey = false) -> bool;
         auto ReplacesNativeMacroKey(WPARAM) const -> bool;
         auto ReplaceNativeMacros(void) const -> bool { return this->allow_native_keys_; }
         auto ObserveNativeMacroKey(WPARAM, LPARAM, bool claimed = false) -> void;
@@ -161,11 +169,11 @@ namespace xiui
             slot_cooldown_style, slot_cooldown_color, slot_cooldown_text,
             slot_binding_anchor, slot_binding_x, slot_binding_y, slot_count_anchor, slot_count_x, slot_count_y,
             slot_timer_anchor, slot_timer_x, slot_timer_y, slot_mp_cost, slot_cost_anchor, slot_cost_x, slot_cost_y,
-            slot_apply_all, slot_reset, crossbar_animations, skillchain_predictions, skillchain_rules, magic_burst_settings, keybinds, shared_expanded, vertical_gap, per_bar_text, label_wrap, label_position, diamond_spacing, diamond_gap, group_spacing, button_icons, prompt_size, prompt_gap_x, prompt_gap_y, visibility_mode, visibility_delay, visibility_fade, use_global, solid_black, base_options };
+            slot_apply_all, slot_reset, crossbar_animations, skillchain_predictions, skillchain_rules, magic_burst_settings, keybinds, shared_expanded, vertical_gap, per_bar_text, label_wrap, label_position, diamond_spacing, diamond_gap, group_spacing, button_icons, prompt_size, prompt_gap_x, prompt_gap_y, visibility_mode, visibility_delay, visibility_fade, use_global, solid_black, stack_group, stack_spacing, hotbar_visibility, bindings_when_hidden, prefer_bindings, base_options };
         enum class dialog : uint8_t { none, picker, editor, palettes, name, delete_palette, delete_macro, import, setup, palette_dropdown, slot_menu, bar_menu, keybinds, icons, share_palettes };
         enum class control_kind : uint8_t { button, field, choice, list, toggle, label, slider, dropdown, icon };
         enum icon_control : int { field_icon_query = 8, command_icon_picker = 566, command_icon_default = 567, command_icon_back = 568,
-            command_icon_folder = 572, command_icon_refresh = 573, command_slot_icon = 574, icon_source_first = 900, icon_first = 100000 };
+            command_icon_folder = 572, command_icon_refresh = 573, command_slot_icon = 574, command_share_slot = 575, icon_source_first = 900, icon_first = 100000 };
         enum editor_control : int
         {
             field_query = 1, field_name = 2, field_label = 3, field_target = 4, field_icon = 5, field_path = 6, field_recast = 7,
@@ -241,6 +249,9 @@ namespace xiui
         actionbar_presentation global_{};
         std::array<actionbar_presentation, action_bar_count> local_visuals_{};
         bool preview_actions_{};
+        static constexpr size_t stack_count = action_bar_count / 2;
+        std::array<float, stack_count> stack_gaps_{4, 4, 4, 4, 4};
+        std::array<size_t, action_bar_count> stack_anchors_{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
         std::array<bool, action_bar_count> use_global_{}, xiv1_theme_{};
         std::array<size_t, action_bar_count> page_offsets_{};
         auto Xiv1Hotbar(size_t index) const -> bool;
@@ -259,6 +270,9 @@ namespace xiui
         auto PresentationOption(size_t) -> module_option;
         static auto VisualOption(size_t) -> bool;
         std::array<bool, action_bar_count + 1> available_{true, true, true, true, true, true, true, true, true, true, true};
+        bool hotbar_preview_{};
+        size_t binding_row_{};
+        auto HotbarShown(size_t index) const -> bool;
         std::array<module_text_profile, 7> text_{};
         ui::container_style container_{1, 5, 8, false};
         ui::focus_frame_style focus_style_{};
@@ -276,6 +290,11 @@ namespace xiui
         controller_crossbar_settings controller_settings_{.enabled = true, .replace_native = true};
         controller_status controller_status_{};
         ui::rect viewport_{};
+        float workspace_scale_{1};
+        auto WindowTransform(void) const -> ui::hud_transform;
+        auto DialogTransform(void) const -> ui::hud_transform;
+        auto DialogHover(void) const -> ui::point;
+        auto DrawDialog(const module_render_context&) -> void;
         library_metrics library_metrics_{};
         std::array<ui::rect, 5> workspace_bounds_{{{-1, -1, 640, 480}, {-1, -1, 580, 460}, {-1, -1, 720, 548}, {-1, -1, 680, 416}, {-1, -1, 680, 580}}};
         ui::rect window_start_{}, window_original_{};

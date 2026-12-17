@@ -2,6 +2,7 @@
 #include "combat/ability_recast.hpp"
 #include "ui/recast_icons.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -138,6 +139,13 @@ namespace xiui
     {
         static auto Recast(void) -> void
         {
+            named_timers timers;
+            Check(timers.Command("30 Song rotation", 1000) && timers.Command("90 Song rotation", 2500) &&
+                timers.Entries().size() == 1 && timers.Entries().front().Remaining(3500) == 89, "refresh named countdown");
+            Check(!timers.Command("0 invalid", 3500) && !timers.Command("4x invalid", 3500) &&
+                timers.Command("stop Song rotation", 3500) && timers.Entries().empty(), "reject bad duration and cancel by name");
+            Check(timers.Command("1 Quick", 4000) && timers.Command("60 Test", 5000) && timers.Entries().size() == 1 &&
+                timers.Command("clear", 5100) && timers.Entries().empty(), "expire and clear timers");
             recast_tracker tracker;
             recast_sample sample{recast_kind::ability, 5};
             sample.name = "Provoke"; sample.remaining = 10;
@@ -180,8 +188,9 @@ namespace xiui
             const auto theme = ui::theme::CreateDefault();
             hud_runtime runtime;
             runtime.recast_.ResetDefaults(theme);
-            const auto casting = runtime.ConfigPages()[1];
-            Check(casting.SectionCount() == 3 && casting.SectionModule(2) == &runtime.recast_, "Casting includes Recast beside Cast Bar and Cast Cost");
+            const auto pages = runtime.ConfigPages();
+            const auto casting = std::find_if(pages.begin(), pages.end(), [](const auto& page) { return std::string_view{page.id} == "casting"; });
+            Check(casting != pages.end() && casting->SectionCount() == 3 && casting->SectionModule(2) == &runtime.recast_, "Casting includes Recast beside Cast Bar and Cast Cost");
             Check(runtime.HandleCommand("recast") && runtime.config_.module == &runtime.recast_, "the Recast command opens its settings");
             auto& module = runtime.recast_;
             for (size_t index = 0; index < module.OptionCount(); ++index)

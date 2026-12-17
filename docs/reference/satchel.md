@@ -34,6 +34,8 @@ Transfers require both bag changes and server completion for both bags. The disp
 
 Open or close the inventory browser with `/xiuiplus satchel`. Use `/xiuiplus satchel open`, `close`, `config` or `status` for explicit commands. Its settings are under **Inventory → Satchel**, alongside Dots, Equipment and Gil. Satchel retains its own position, text profiles and visibility rules.
 
+Enable **Override /satchel** to use `/satchel` and `/satch` for XIUI+. The command restores a minimized grid and closes a visible full window. Opening Satchel while a menu hides it reveals the grid for that menu only. The game menu keeps keyboard navigation. Map, event and zoning rules still apply. A repeated toggle while waiting for inventory keeps the open request active. Use `/xiuiplus satchel close` to cancel it. If nothing appears, `/xiuiplus satchel status` reports the effective override, window state and primary inventory readiness.
+
 ### Browsing
 
 Choose a bag or All bags from the left menu, which shows occupied-slot counts beside each bag and also holds the storage-slip picker. The profile icon at the top right opens a character dropdown beneath the button; it opens upward when needed to stay on-screen. Its tooltip identifies the current live or saved character. Search below the title bar by item name or ID; search can include every bag. Scroll over the grid or use Page Up/Down to change pages. The grid uses native item artwork, stack counts and equipped, bazaar and locked-state borders. Gil appears at the bottom right. Hover, click or focus the ? beside Close for the item-action hints. Item details show available descriptions, equipment slots, jobs/levels, Rare/Ex flags, enchantment charges and supported system-1 augments. Unsupported extended data is omitted.

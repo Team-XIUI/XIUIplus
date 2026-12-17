@@ -26,6 +26,15 @@ namespace
         { const auto end = text.find('\n'); auto line = text.substr(0, end); if (!line.empty() && line.back() == '\r') line.pop_back(); if (!line.empty()) lines.push_back(std::move(line)); text = end == std::string::npos ? std::string{} : text.substr(end + 1); }
         return lines;
     }
+    auto ImportedIcon(const literal& data) -> std::string
+    {
+        const auto type = Lower(Text(data, "customIconType"));
+        const auto id = Number(Text(data, "customIconId"));
+        if (id && type != "custom") return (type == "item" ? "item:" : type == "spell" ? "spell:" : "ability:") + std::to_string(id);
+        for (const auto key : {"icon", "customIconPath", "Image"})
+            if (auto value = Text(data, key); !value.empty()) return value;
+        return {};
+    }
     auto Binding(const literal& data, xiui::action_import_preview& preview) -> xiui::action_slot
     {
         xiui::action_slot action{};
@@ -35,7 +44,7 @@ namespace
         action.name = Text(data, "action", Text(data, "name", Text(data, "Label")));
         action.label = Text(data, "displayName", Text(data, "Label"));
         action.id = Number(Text(data, "id", Text(data, "resourceId", Text(data, "itemId"))));
-        action.icon = Text(data, "icon", Text(data, "customIconPath", Text(data, "Image")));
+        action.icon = ImportedIcon(data);
         action.target = Text(data, "target", action.kind == xiui::action_kind::item ? "<me>" : "<t>");
         if (!action.target.empty() && action.target.front() != '<') action.target = "<" + action.target + ">";
         action.macro_id = Text(data, "xiuiImportMacroId"); action.inherit_appearance = !action.macro_id.empty();
@@ -43,11 +52,20 @@ namespace
         action.recast_kind = xiui::ActionKindFromName(recastType); action.recast_disabled = Lower(recastType) == "none";
         action.recast_name = Text(data, "recastSourceAction"); action.recast_id = Number(Text(data, "recastSourceItemId"));
         action.always_available = Lower(Text(data, "alwaysAvailable")) == "true";
-        const auto iconType = Lower(Text(data, "customIconType")); const auto iconId = Number(Text(data, "customIconId"));
-        if (iconId && iconType != "custom") action.icon = (iconType == "item" ? "item:" : iconType == "spell" ? "spell:" : "ability:") + std::to_string(iconId);
+        if (const auto local = Text(data, "xiuiImportSlotIcon"); !action.macro_id.empty() && !local.empty())
+        {
+            action.icon = local;
+            action.inherit_appearance = false;
+            action.label.clear();
+        }
         action.equipment_slot = Lower(Text(data, "equipment_slot", Text(data, "equipSlot", Text(data, "slot"))));
         if (const auto* macro = Find(data, "Macro"); macro != nullptr && macro->type == literal::kind::table)
-        { for (const auto& [key, line] : macro->fields) if (line.type == literal::kind::scalar && Number(key) != 0) action.lines.push_back(line.text); }
+        {
+            std::multimap<unsigned, std::string_view> ordered;
+            for (const auto& [key, line] : macro->fields)
+                if (const auto index = Number(key); index && line.type == literal::kind::scalar) ordered.emplace(index, line.text);
+            for (const auto& entry : ordered) action.lines.emplace_back(entry.second);
+        }
         if (action.lines.empty()) action.lines = Lines(Text(data, "macroText"));
         if (!action.lines.empty()) action.kind = xiui::action_kind::macro;
         if ((action.kind == xiui::action_kind::macro || action.kind == xiui::action_kind::command) && action.lines.empty() && !action.name.empty()) action.lines = Lines(action.name);
@@ -180,7 +198,12 @@ namespace xiui
                             if (colon != std::string::npos) source = macros.find(contextKey.substr(0, colon) + ":" + id);
                         }
                         if (source == macros.end()) source = macros.find(id);
-                        if (source != macros.end()) data = source->second;
+                        if (source != macros.end())
+                        {
+                            const auto local = ImportedIcon(data);
+                            data = source->second;
+                            if (!local.empty()) data.Set("xiuiImportSlotIcon", {literal::kind::scalar, local});
+                        }
                         else { ++preview.unsupported; if (preview.warnings.size() < 32) preview.warnings.push_back("Missing source macro reference: " + id); data = {}; }
                     }
                     for (auto& [key, child] : data.fields) if (Lower(key) != "macrodb") expand(child);
