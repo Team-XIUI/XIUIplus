@@ -22,9 +22,7 @@ namespace
 {
     constexpr float dialogue_prompt_padding = 2.0f;
     constexpr uint64_t input_animation_ms = 240;
-    // Keep existing source values 0, 1 and 2 stable. Extra tabs use 0 for Off and 1 for All.
     constexpr const char* message_sources[]{"Window 1", "Window 2", "All", "Chat", "Party", "Linkshell", "Tell", "Combat", "System"};
-    constexpr const char* tab_choices[]{"Off", "All", "Chat", "Party", "Linkshell", "Tell", "Combat", "System"};
 
     auto InputEase(const float progress) -> float
     { return progress * progress * progress * (progress * (progress * 6 - 15) + 10); }
@@ -218,7 +216,10 @@ namespace xiui
         {
             this->ApplyWindowSettings(this->parent_->CaptureWindowSettings());
             this->visible_tabs_ = this->parent_->visible_tabs_;
-            this->extra_tabs_ = this->parent_->extra_tabs_;
+            this->custom_tabs_ = this->parent_->custom_tabs_;
+            this->tabs_.resize(builtin_tabs + this->custom_tabs_.size());
+            if (this->active_tab_ >= static_cast<int>(this->tabs_.size())) this->SelectSource(this->source_);
+            this->SyncTabEditor();
             this->channel_ = this->parent_->channel_;
             this->defaults_initialized_ = true;
         }
@@ -317,7 +318,12 @@ namespace xiui
         this->source_ = this->secondary_ ? 1 : 0;
         this->active_tab_ = static_cast<int>(this->secondary_ ? chat_tab::window2 : chat_tab::window1);
         this->visible_tabs_ = {};
-        this->extra_tabs_ = {};
+        this->custom_tabs_.clear();
+        this->tabs_.assign(builtin_tabs, {});
+        this->new_preset_ = 8;
+        this->edit_tab_ = tab_overview;
+        this->tab_changed_ = false;
+        this->SyncTabEditor();
         this->timestamp_display_ = 0;
         this->input_counter_ = true;
         this->timestamp_color_enabled_ = true;
@@ -366,8 +372,7 @@ namespace xiui
         this->sender_color_ = store.ReadArgb(this->Id(), "sender_color", 0xFFFFDD90);
         const bool legacy = store.ReadInt(this->Id(), "layout_version", 0) < 3;
         this->SelectSource(legacy ? (this->secondary_ ? 1 : 0) : store.ReadInt(this->Id(), "source", this->secondary_ ? 1 : 0));
-        this->extra_tabs_[0] = std::clamp(store.ReadInt(this->Id(), "extra_tab_1", 0), 0, static_cast<int>(std::size(tab_choices)) - 1);
-        this->extra_tabs_[1] = std::clamp(store.ReadInt(this->Id(), "extra_tab_2", 0), 0, static_cast<int>(std::size(tab_choices)) - 1);
+        this->LoadTabs(store);
         this->visible_tabs_[0] = !legacy && store.ReadBool(this->Id(), "tab_window1", false);
         this->visible_tabs_[1] = !legacy && store.ReadBool(this->Id(), "tab_window2", false);
         this->channel_ = std::clamp(store.ReadInt(this->Id(), "channel", game_channel), 0, static_cast<int>(std::size(channels)) - 1);
@@ -461,8 +466,7 @@ namespace xiui
         store.WriteInt(this->Id(), "source", this->source_);
         store.WriteBool(this->Id(), "tab_window1", this->visible_tabs_[0]);
         store.WriteBool(this->Id(), "tab_window2", this->visible_tabs_[1]);
-        store.WriteInt(this->Id(), "extra_tab_1", this->extra_tabs_[0]);
-        store.WriteInt(this->Id(), "extra_tab_2", this->extra_tabs_[1]);
+        this->SaveTabs(store);
         store.WriteInt(this->Id(), "layout_version", 4);
         if (this->secondary_) store.WriteBool(this->Id(), "defaults_initialized", this->defaults_initialized_);
         store.WriteInt(this->Id(), "channel", this->channel_);
@@ -475,21 +479,24 @@ namespace xiui
     {
         static constexpr module_config_section sections[]{
             {"General", "Window visibility, default send channel and the optional second window.", "general"},
-            {"Messages", "Native message filters, timestamps and optional window tabs.", "messages"},
+            {"Messages", "Default message source and timestamps.", "messages"},
             {"Layout", "Window dimensions, inner padding and message spacing.", "layout"},
             {"Appearance", "Chat background, frame and opacity using the current window theme.", "appearance"},
             {"Text", "Message text size, colors, effects and offsets.", "text"},
             {"Sounds", "Choose a sound for each chat type and keyword alerts. Shared by both windows.", "sounds"},
             {"Colors", "XIUI+ colors override your game settings colors. Choose Game to restore native colors.", "colors"},
             {"Native Filters", "The game's Chat Filters and per-window Log routing. Changes apply to the native game and XIUI+.", "native-filters"},
-            {"Animation", "How newly arriving messages enter this chat window.", "animation"}};
+            {"Animation", "How newly arriving messages enter this chat window.", "animation"},
+            {"Tabs", "Add a tab or choose which game window tabs to show. Right-click a chat tab to open its settings.", "tabs"}};
         return sections;
     }
 
     auto chat_module::ContentConfigSectionContains(const size_t section, const size_t index) -> bool
     {
         if (section >= this->ConfigSections().size() || index >= this->OptionCount()) return false;
-        if (index >= this->ExtraTabsStart()) return section == 1;
+        if (index >= this->ExtraTabsStart()) return section == tabs_section;
+        const auto windowTab = this->WindowTabStart();
+        if (index == windowTab || index == windowTab + 1) return section == tabs_section && this->edit_tab_ == tab_overview;
         if (index >= this->ContainerOptionStart()) return section == 3;
         if (this->secondary_ && index == this->MatchWindow1Option()) return section == 0;
         if (index >= this->CollapseOptionStart()) return section == 2;
@@ -533,9 +540,7 @@ namespace xiui
     auto chat_module::WindowOption(const size_t index) -> module_option
     {
         if (index >= this->ExtraTabsStart() && index < this->ContentOptionCount())
-            return module_option::Dropdown(index == this->ExtraTabsStart() ? "Extra tab 1" : "Extra tab 2",
-                "Add a filtered tab using messages from both game windows. Each tab remembers its scroll position.",
-                &this->extra_tabs_[index - this->ExtraTabsStart()], tab_choices, std::size(tab_choices));
+            return this->TabOption(index - this->ExtraTabsStart());
         if (index == this->ContainerOptionStart())
             return module_option::Toggle("Background", "Show a background behind normal and expanded chat.",
                 &this->background_, module_option_group::appearance).Ordered(440);
@@ -656,6 +661,11 @@ namespace xiui
 
     auto chat_module::OnContentOptionChanged(const size_t index) -> void
     {
+        if (index >= this->ExtraTabsStart())
+        {
+            this->ChangeTabOption(index - this->ExtraTabsStart());
+            return;
+        }
         if (!this->secondary_ && index == 11) this->native_windows_initialized_ = true;
         if (this->secondary_ && index == 0 && this->parent_ != nullptr) this->parent_->native_windows_initialized_ = true;
         if (this->secondary_ && index == this->MatchWindow1Option())
@@ -739,10 +749,10 @@ namespace xiui
         this->ResetCollapse();
         this->message_entrances_.clear();
         this->model_.Clear();
-        this->tabs_ = {};
+        std::fill(this->tabs_.begin(), this->tabs_.end(), tab_state{});
         this->history_view_.scroll = {};
         this->scrollbar_until_ = 0;
-        if (this->second_window_ != nullptr) { this->second_window_->tabs_ = {}; this->second_window_->scrollbar_until_ = 0; this->second_window_->message_entrances_.clear(); this->second_window_->ResetCollapse(); }
+        if (this->second_window_ != nullptr) { std::fill(this->second_window_->tabs_.begin(), this->second_window_->tabs_.end(), tab_state{}); this->second_window_->scrollbar_until_ = 0; this->second_window_->message_entrances_.clear(); this->second_window_->ResetCollapse(); }
     }
 
     auto chat_module::SetDialogueActive(const bool active) -> void
@@ -808,8 +818,7 @@ namespace xiui
     auto chat_module::TrackMessageEntrance(const chat_event& event, const uint32_t previousWindows, const uint64_t now) -> void
     {
         if (this->message_animation_ == 0 || !this->WindowVisible() || this->HistoryExpanded() || this->CurrentScroll() != 0) return;
-        const auto tab = static_cast<chat_tab>(this->active_tab_);
-        if (!ChatTabMatches(tab, event.mode, event.windows) || ChatTabMatches(tab, event.mode, previousWindows)) return;
+        if (!this->Admits(this->active_tab_, event, previousWindows)) return;
         std::erase_if(this->message_entrances_, [now, duration = this->MessageAnimationDuration()](const auto& entry) { return now < entry.started || now - entry.started >= duration; });
         if (this->message_entrances_.size() >= 128) this->message_entrances_.pop_front();
         this->message_entrances_.push_back({event.sequence, now});
@@ -846,8 +855,7 @@ namespace xiui
     auto chat_module::MarkUnread(const chat_event& event, const uint32_t previousWindows) -> void
     {
         for (size_t index = 0; index < this->tabs_.size(); ++index)
-            if (ChatTabMatches(static_cast<chat_tab>(index), event.mode, event.windows) &&
-                !ChatTabMatches(static_cast<chat_tab>(index), event.mode, previousWindows) &&
+            if (this->Admits(index, event, previousWindows) &&
                 (static_cast<int>(index) != this->active_tab_ || this->tabs_[index].scroll > 0)) ++this->tabs_[index].unread;
     }
 
@@ -877,9 +885,7 @@ namespace xiui
     auto chat_module::TrackCollapse(const chat_event& event, const uint32_t previousWindows, const uint64_t now) -> void
     {
         const auto settings = this->CollapseSettings();
-        const auto tab = static_cast<chat_tab>(this->active_tab_);
-        if (!settings || !settings->reactive || !ChatTabMatches(tab, event.mode, event.windows) ||
-            ChatTabMatches(tab, event.mode, previousWindows)) return;
+        if (!settings || !settings->reactive || !this->Admits(this->active_tab_, event, previousWindows)) return;
         this->collapse_due_ = now + settings->resize_seconds * 1000ull;
         this->collapse_fade_sequence_ = 0; this->collapse_opacity_ = 1;
     }
@@ -980,6 +986,28 @@ namespace xiui
         return {frame.x, top, frame.width, frame.y + frame.height - top};
     }
 
+    auto chat_module::AddTabButtonAt(const ui::design_system& design, float x, float y) const -> std::optional<ui::rect>
+    {
+        if (this->HistoryExpanded() || this->SharedHistoryExpanded() || this->ChannelPickerOpen()) return {};
+        const auto scope = design.Transform(this->state_.transform);
+        const auto button = this->state_.transform.Map(this->Layout(design).add_button);
+        if (Contains(button, x, y)) return button;
+        return {};
+    }
+
+    auto chat_module::TabEditorAt(const ui::design_system& design, float x, float y) const -> std::optional<int>
+    {
+        if (!this->TabsVisible() || this->HistoryExpanded() || this->SharedHistoryExpanded() || this->ChannelPickerOpen()) return {};
+        const auto scope = design.Transform(this->state_.transform);
+        x = this->state_.transform.InverseX(x);
+        y = this->state_.transform.InverseY(y);
+        const auto layout = this->Layout(design);
+        for (size_t i = 0; i < layout.tabs.size(); ++i)
+            if (layout.tabs[i].width > 0 && Contains(layout.tabs[i], x, y))
+                return i < builtin_tabs ? tab_overview : static_cast<int>(i - builtin_tabs);
+        return {};
+    }
+
     auto chat_module::LayoutHitTest(const ui::design_system& design, const float x, const float y) const -> bool
     {
         if (this->channel_picker_open_) return true;
@@ -987,6 +1015,7 @@ namespace xiui
         if (this->SharedHistoryExpanded()) return false;
         if (Contains(this->FrameBounds(design), x, y)) return true;
         const auto layout = this->Layout(design);
+        if (Contains(layout.add_button, x, y) || Contains(layout.prev_tab, x, y) || Contains(layout.next_tab, x, y)) return true;
         return std::any_of(layout.tabs.begin(), layout.tabs.end(), [x, y](const auto& tab) { return Contains(tab, x, y); });
     }
 
@@ -1012,9 +1041,14 @@ namespace xiui
             return row >= 0 && static_cast<size_t>(row) < layout.completion_rows && first + row < this->editor_.Completions().size() ?
                 static_cast<uint32_t>(100 + first + row) : 0;
         }
+        if (Contains(layout.add_button, x, y)) return 33;
         if (!editing)
+        {
+            if (Contains(layout.prev_tab, x, y)) return 31;
+            if (Contains(layout.next_tab, x, y)) return 32;
             for (size_t index = 0; index < layout.tabs.size(); ++index)
-                if (Contains(layout.tabs[index], x, y)) return static_cast<uint32_t>(index + 1);
+                if (Contains(layout.tabs[index], x, y)) return static_cast<uint32_t>(index + 1000);
+        }
         if (!this->secondary_ && Contains(layout.input, x, y)) return 11;
         if (this->ControllerComposing())
             for (size_t index = 0; index < layout.controller_actions.size(); ++index)
@@ -1033,23 +1067,7 @@ namespace xiui
         layout result{};
         const auto frame = this->FrameBounds(design);
         result.content = ui::container_renderer::ContentBounds(frame, this->container_);
-        std::array<size_t, 4> visible{};
-        size_t count{};
-        for (size_t window = 0; window < this->visible_tabs_.size(); ++window)
-            if (this->visible_tabs_[window]) visible[count++] = static_cast<size_t>(chat_tab::window1) + window;
-        for (size_t i = 0; i < this->extra_tabs_.size(); ++i)
-            if (this->extra_tabs_[i] > 0 && (i == 0 || this->extra_tabs_[i] != this->extra_tabs_[0]))
-                visible[count++] = static_cast<size_t>(this->extra_tabs_[i] - 1);
-        float x = result.content.x;
-        for (size_t i = 0; i < count; ++i)
-        {
-            const auto tab = visible[i];
-            const float maximum = std::max(1.0f, (result.content.width + 2) / static_cast<float>(count) - 2);
-            const auto title = i18n::Text(chat_tab_names[tab]);
-            const float width = std::min(maximum, design.MeasureText(title, ChatThemeStyle(design, this->chrome_.style, true)) + 22.0f);
-            result.tabs[tab] = {x, frame.y - 28, width, 24};
-            x += width + 2;
-        }
+        this->LayoutTabs(result, frame.y, design);
         const float inputReveal = InputEase(this->input_reveal_);
         const float inputHeight = frame.height <= (this->container_.edge_size + this->container_.padding) * 2 ? 0 :
             std::min(result.content.height, this->InputRowHeight(design) * inputReveal);
@@ -1206,12 +1224,16 @@ namespace xiui
         }
         if (!down) return false;
         this->pointer_down_ = true;
+        if (Contains(layout.prev_tab, x, y) || Contains(layout.next_tab, x, y))
+        {
+            save = this->CycleTab(Contains(layout.prev_tab, x, y) ? -1 : 1);
+            return true;
+        }
         if (Contains(this->ScrollMarker(design, layout.log), x, y)) { this->ReturnToLatest(false); return true; }
         for (size_t index = 0; index < layout.tabs.size(); ++index)
             if (Contains(layout.tabs[index], x, y))
             {
-                const auto window1 = static_cast<size_t>(chat_tab::window1);
-                this->SelectSource(static_cast<int>(index >= window1 ? index - window1 : index + 2));
+                this->SelectTab(index);
                 save = true;
                 return true;
             }
@@ -1826,7 +1848,7 @@ namespace xiui
         {
             if (incremental && line.sequence < this->cache_last_sequence_) continue;
             if (this->HistoryExpanded() ? !this->HistoryTabMatches(this->history_view_.tab, line.mode, line.windows) :
-                !ChatTabMatches(static_cast<chat_tab>(this->active_tab_), line.mode, line.windows)) continue;
+                !this->MatchesTab(this->active_tab_, line.mode, line.windows, line.topics)) continue;
             rendered_row row{line.sequence, line.mode, line.color};
             float used{};
             const auto finish = [&] { this->rows_.push_back(std::move(row)); row = {line.sequence, line.mode, line.color}; used = 0.0f; };
@@ -2059,15 +2081,35 @@ namespace xiui
         if (frame.height > 0) this->DrawWindowContainer(context, frame);
         const auto layout = this->Layout(context.Design());
         const auto& theme = context.Design().GetTheme();
-        for (size_t index = 0; index < layout.tabs.size(); ++index)
+        if (layout.add_button.width > 0)
         {
-            if (layout.tabs[index].height <= 0) continue;
-            auto profile = ChatThemeProfile(context.Design(), this->chrome_);
-            profile.style.alignment = ui::text_alignment::center;
-            const auto title = ui::FitText(context.Design(), i18n::Text(chat_tab_names[index]), layout.tabs[index].width - 10, profile.style);
-            DrawChatTab(context, layout.tabs[index], title.c_str(), static_cast<int>(index) == this->active_tab_, profile);
-            const ui::rect label{layout.tabs[index].x + 5.0f, layout.tabs[index].y, layout.tabs[index].width - 10.0f, layout.tabs[index].height};
-            if (this->tabs_[index].unread > 0) context.Design().FillRect({label.x + label.width - 1.0f, label.y + 3.0f, 3.0f, 3.0f}, theme.colors.accent);
+            const auto& design = context.Design();
+            const bool xiv = design.IsXiv1Theme(ui::style_part::chat);
+            const auto profile = ChatTabProfile(design, this->chrome_);
+            const auto hovered = [&](const ui::rect& rect) {
+                return this->hovered_ && Contains(rect, this->hover_point_.x, this->hover_point_.y);
+            };
+            DrawChatTab(context, layout.add_button, "+", hovered(layout.add_button), profile);
+            if (layout.prev_tab.width > 0)
+            {
+                DrawChatTab(context, layout.prev_tab, "<", false, profile, hovered(layout.prev_tab));
+                DrawChatTab(context, layout.next_tab, ">", false, profile, hovered(layout.next_tab));
+            }
+            for (size_t index = 0; index < layout.tabs.size(); ++index)
+            {
+                const auto& bounds = layout.tabs[index];
+                if (bounds.height <= 0) continue;
+                const bool selected = static_cast<int>(index) == this->active_tab_;
+                const auto title = ui::FitText(design, this->TabTitle(index), bounds.width - (xiv ? 16 : 20), profile.style);
+                DrawChatTab(context, bounds, title.c_str(), selected, profile, hovered(bounds));
+                if (!xiv && selected && !this->custom_tabs_.empty())
+                    design.FillRect({bounds.x + 4, bounds.y + bounds.height - 2, bounds.width - 8, 2}, theme.colors.accent);
+                if (this->tabs_[index].unread > 0)
+                {
+                    const float dot = xiv ? 4.0f : 5.0f;
+                    design.FillRoundedRect({bounds.x + bounds.width - 8, bounds.y + 4, dot, dot}, theme.colors.accent, dot / 2);
+                }
+            }
         }
         if (frame.height > 0) this->DrawLog(snapshot, context, layout.log, layout.scrollbar,
             layout.completion_rows > 0 ? std::optional{layout.completion.y} : std::nullopt);

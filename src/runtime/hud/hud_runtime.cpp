@@ -615,9 +615,19 @@ namespace xiui
             }
             return owned("setup");
         }
+        if (this->HandleTabMenuMouse(message, blocked, gameWindow)) return owned("chat-tab-menu");
+        const auto captureTabMenu = [&](uint32_t button) {
+            this->tab_menu_buttons_ = button;
+            if (this->editing_) this->UpdateMouseCapture(viewport, 0);
+            else this->SetChatMouseCapture(true);
+            ::SetCapture(gameWindow);
+            if (::GetCapture() == gameWindow) this->mouse_capture_window_ = gameWindow;
+            return owned("chat-tab-menu");
+        };
         if (!blocked && (message == WM_RBUTTONDOWN || message == WM_RBUTTONDBLCLK) && this->TryOpenModuleMenu(viewport))
         {
             constexpr uint32_t buttons = MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2;
+            if (this->tab_menu_.Owner()) return captureTabMenu(MK_RBUTTON);
             this->UpdateMouseCapture(viewport, static_cast<uint32_t>(wParam) & buttons);
             ::SetCapture(gameWindow);
             if (::GetCapture() == gameWindow) this->mouse_capture_window_ = gameWindow;
@@ -679,6 +689,17 @@ namespace xiui
             bool save{};
             const bool resizing = chat->Resizing();
             const auto appearance = this->ModuleAppearance(*chat);
+            if ((message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK) && !blocked && !resizing &&
+                !this->chat_pointer_ && (!this->editing_ || !this->config_.edit_mode) && this->interaction_ == interaction::none)
+            {
+                if (const auto add = chat->AddTabButtonAt(this->design_system_, static_cast<float>(cursor.x), static_cast<float>(cursor.y));
+                    add && !this->ControllerNativeBusy())
+                {
+                    this->tab_menu_.Open(*chat, chat->EditedTab(), add->x, add->y + add->height, viewport, this->ConfigScale(), this->ui_sounds_);
+                    this->tab_menu_.ShowPresets(*add);
+                    return captureTabMenu(MK_LBUTTON);
+                }
+            }
             const bool consumed = chat->HandleMouse(message, wParam, static_cast<float>(cursor.x), static_cast<float>(cursor.y), this->editing_, this->design_system_,
                 {static_cast<float>(viewport.X), static_cast<float>(viewport.Y), static_cast<float>(viewport.Width), static_cast<float>(viewport.Height)}, save,
                 this->core_ != nullptr ? this->core_->GetChatManager() : nullptr);
@@ -829,7 +850,7 @@ namespace xiui
 
     auto hud_runtime::HudPointerHeld(void) const -> bool
     {
-        return this->setup_.pointer_buttons != 0 || this->visibility_pointer_release_ || this->controller_pointer_down_ ||
+        return this->tab_menu_buttons_ || this->tab_menu_.Owner() || this->setup_.pointer_buttons != 0 || this->visibility_pointer_release_ || this->controller_pointer_down_ ||
             this->hud_target_pressed_ || this->status_pointer_ != nullptr || this->ready_check_.PointerDown() ||
             this->actionbars_.PointerDown() || this->actionbar_pointer_release_ != 0 ||
             this->satchel_.PointerDown() || this->satchel_pointer_release_ != 0 || this->treasure_.PointerDown();
@@ -1033,6 +1054,22 @@ namespace xiui
             if ((static_cast<uint32_t>(flags) & 0x80000000u) != 0) { this->scale_key_release_[key] = false; return true; }
             if (this->scale_gesture_.module == nullptr) return true;
         }
+        if (this->tab_menu_.Owner())
+        {
+            if (blocked) return false;
+            if ((flags & 0xC0000000u) == 0 && (key == VK_RETURN || key == VK_ESCAPE || key == VK_SPACE))
+                this->confirmation_key_release_ = key;
+            auto* props = this->core_ != nullptr ? this->core_->GetProperties() : nullptr;
+            this->ApplyTabMenuResult(this->tab_menu_.Key(key, flags, props ? props->GetFinalFantasyHwnd() : nullptr));
+            return true;
+        }
+        if (!blocked && (flags & 0xC0000000u) == 0 && (key == VK_APPS || (key == VK_F10 && (::GetKeyState(VK_SHIFT) & 0x8000))) &&
+            (this->chat_.HistoryFocused() || this->chat_second_.HistoryFocused()) &&
+            this->OpenCurrentTabMenu(this->chat_second_.HistoryFocused() ? this->chat_second_ : this->chat_))
+        {
+            this->confirmation_key_release_ = key;
+            return true;
+        }
         if (this->editing_ && this->config_.header_menu_open && !blocked)
         {
             const auto action = key == VK_UP ? controller_action::up : key == VK_DOWN ? controller_action::down :
@@ -1224,6 +1261,7 @@ namespace xiui
         }
         if (!this->editing_ && history.HistoryFocused() && this->ContextVisible(history) && history.HandleHistoryKey(key, flags, blocked, replacement, this->design_system_))
         {
+            if (history.TakeTabChange()) this->SaveSettingsSoon();
             if (key == VK_RETURN && (keyFlags & 0xC0000000u) == 0)
             {
                 this->confirmation_key_release_ = key;
@@ -2265,6 +2303,8 @@ namespace xiui
 
     auto hud_runtime::SetEditing(const bool editing, const bool playSound) -> bool
     {
+        this->tab_menu_.Close();
+        if (!editing && this->config_.restore_basic_after_tabs) this->SetBasicSettings(true, false);
         if (!editing) this->actionbars_.PreviewActions(false);
         if (editing && this->setup_.open) this->FinishSetup();
         this->FinishScale(false);
@@ -2344,6 +2384,7 @@ namespace xiui
 
     auto hud_runtime::LoadSettings(const settings_store& source, layout_viewport viewport) -> void
     {
+        this->tab_menu_.Close();
         // Captured snapshots lack legacy and marker keys; index their file once instead of one disk parse per key.
         source.IndexFile();
         if (!viewport.Valid() && this->device_ != nullptr)
@@ -2641,18 +2682,19 @@ namespace xiui
 
     auto hud_runtime::UpdateSoundHover(const D3DVIEWPORT8& viewport, const bool active) -> void
     {
+        if (this->tab_menu_.Owner()) return;
         uint64_t target{};
-        this->chat_.SetHovered(false);
-        this->chat_second_.SetHovered(false);
+        chat_module* hovered{};
+        const auto x = static_cast<float>(this->mouse_x_), y = static_cast<float>(this->mouse_y_);
         if (active)
         {
-            const auto x = static_cast<float>(this->mouse_x_), y = static_cast<float>(this->mouse_y_);
             const bool config = this->editing_ && (this->ProfileSurface(viewport) || this->config_.choice_input.Opened() || Contains(this->ConfigVisibleBounds(), x, y) ||
                 (this->config_.active_color != nullptr && Contains(this->ConfigColorBounds(viewport), x, y)));
-            if (!config)
-                if (auto* chat = this->ChatAt(x, y); chat != nullptr) chat->SetHovered(Contains(chat->State().transform.Map(chat->State().bounds), x, y), x, y);
+            if (!config) hovered = this->ChatAt(x, y);
             target = config ? this->ConfigSoundTarget(viewport) : this->HudSoundTarget();
         }
+        this->chat_.SetHovered(hovered == &this->chat_, x, y);
+        this->chat_second_.SetHovered(hovered == &this->chat_second_, x, y);
         const bool enabled = active && this->interaction_ == interaction::none && !this->mouse_down_ &&
             !this->ready_check_.PointerDown() && this->chat_pointer_ == nullptr && !this->hud_target_pressed_ &&
             (this->mouse_input_.Buttons() & (MK_LBUTTON | MK_RBUTTON)) == 0;
@@ -2840,6 +2882,8 @@ namespace xiui
     auto hud_runtime::CancelLostPointer(const uint32_t buttons, const char* reason) -> void
     {
         // The matching release will never arrive: end held gestures without activating them.
+        this->tab_menu_buttons_ &= ~buttons;
+        this->tab_menu_.CancelPress();
         this->mouse_buttons_ &= ~buttons;
         this->actionbar_pointer_release_ &= ~buttons;
         this->satchel_pointer_release_ &= ~buttons;
@@ -2887,7 +2931,7 @@ namespace xiui
         {
             const float x = static_cast<float>(this->mouse_x_);
             const float y = static_cast<float>(this->mouse_y_);
-            this->mouse_captured_ = this->satchel_pointer_release_ != 0 || this->actionbar_pointer_release_ != 0 || this->ActionBarsPointerOwns(x, y) ||
+            this->mouse_captured_ = this->tab_menu_.Owner() || this->tab_menu_buttons_ || this->satchel_pointer_release_ != 0 || this->actionbar_pointer_release_ != 0 || this->ActionBarsPointerOwns(x, y) ||
                 this->ProfileSurface(viewport) || this->config_.choice_input.Opened() || this->config_.header_menu_open || this->config_.search_open || this->interaction_ != interaction::none || Contains(this->ConfigVisibleBounds(), x, y) ||
                 (this->config_.active_color != nullptr && Contains(this->ConfigColorBounds(viewport), x, y));
             if (const auto toolbar = this->MovementToolbar(viewport); toolbar && Contains(toolbar->bounds, x, y)) this->mouse_captured_ = true;
@@ -3309,6 +3353,15 @@ namespace xiui
             const auto appearance = this->ModuleAppearance(this->chat_);
             this->chat_.RenderChannelPicker(context);
         }
+        if (this->tab_menu_.Valid())
+        {
+            if (this->tab_menu_.NeedsTabAnchor())
+            {
+                const auto appearance = this->ModuleAppearance(*this->tab_menu_.Owner());
+                this->tab_menu_.AnchorNewTab(this->design_system_);
+            }
+            this->tab_menu_.Draw(this->design_system_, this->config_controls_, ::GetTickCount64());
+        }
         this->DrawSetup(snapshot, viewport);
         if (this->editing_ || this->chat_mouse_block_saved_) this->DrawCursor(viewport);
     }
@@ -3318,6 +3371,11 @@ namespace xiui
         if (!this->mouse_captured_ && !this->ChatResizing() && !this->chat_mouse_block_saved_)
             return;
         const float x = static_cast<float>(this->mouse_x_), y = static_cast<float>(this->mouse_y_);
+        if (this->tab_menu_.Owner())
+        {
+            this->cursor_renderer_.Draw(this->design_system_, this->tab_menu_.OverRow(x, y) ? cursor_shape::hand : cursor_shape::arrow, x, y, false);
+            return;
+        }
         const bool actionPointer = this->ActionBarsPointerOwns(x, y);
         const auto actionEdges = actionPointer && !this->actionbars_.ModalDialogOpen() ? this->actionbars_.WindowResizeEdgesAt(x, y) : uint8_t{};
         const bool chatResize = !actionPointer && (this->ChatResizing() || (this->interaction_ == interaction::none &&

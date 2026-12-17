@@ -24,6 +24,8 @@ namespace xiui
     {
         if (this->window_input_suspended_) return;
         this->window_input_suspended_ = true;
+        this->tab_menu_.Close();
+        this->tab_menu_buttons_ = 0;
         ++this->controller_input_revision_;
         this->FinishScale(false); this->FinishControllerMove(false); this->FinishConfigResize(false);
         this->FinishInteraction();
@@ -139,6 +141,7 @@ namespace xiui
 
     auto hud_runtime::ControllerNavigationDisabled(void) const -> bool
     {
+        if (this->tab_menu_.Owner()) return !this->general_.ControllerChatEnabled();
         return this->editing_ ? !this->general_.ControllerSettingsEnabled() :
             !this->general_.ControllerChatEnabled() && this->ChatFocused();
     }
@@ -147,7 +150,7 @@ namespace xiui
     {
         if (this->SetupVisible()) return controller_capture_mode::exclusive;
         if (!this->visible_ || this->ControllerNavigationDisabled() || !this->ControllerSurfaceVisible() || this->ControllerNativeBusy()) return controller_capture_mode::none;
-        if (this->editing_) return controller_capture_mode::exclusive;
+        if (this->tab_menu_.Owner() || this->editing_) return controller_capture_mode::exclusive;
         if (this->ControllerNativeMenuOpen())
         {
             const bool windowBrowse = this->chat_.HistoryFocused() || this->chat_second_.HistoryFocused() || this->chat_.Focused() ||
@@ -167,6 +170,7 @@ namespace xiui
         if (this->SetupVisible()) return revision | static_cast<uint32_t>(controller_capture_mode::exclusive);
         if (!this->visible_ || this->ControllerNavigationDisabled() || this->ControllerNativeBusy()) return revision;
         uint32_t state = revision | static_cast<uint32_t>(this->ControllerCapture());
+        if (this->tab_menu_.Owner()) return state;
         if (this->ControllerNativeCycle()) state |= controller_native_cycle;
         if (this->native_window_cycle_ && this->NativeWindowCancel()) state |= controller_native_cancel;
         if ((this->controller_surface_ == controller_surface::party || this->controller_surface_ == controller_surface::satchel || this->controller_surface_ == controller_surface::treasure) && this->ControllerSurfaceVisible()) state |= controller_party_input;
@@ -432,6 +436,11 @@ namespace xiui
         if (!this->visible_ || this->ControllerNativeBusy()) { this->ReleaseControllerFocus(); return false; }
         if (this->ControllerNavigationDisabled()) return false;
         if (!event.pressed || event.action == controller_action::none) return captured;
+        if (this->tab_menu_.Valid())
+        {
+            this->ApplyTabMenuResult(this->tab_menu_.Navigate(event.action, event.repeated));
+            return true;
+        }
         if (event.action == controller_action::cycle_window && this->ControllerNativeCycle()) return false;
         if (event.action == controller_action::cancel && this->native_window_cycle_ && this->NativeWindowCancel()) return false;
         if (event.backend != controller_backend::none) this->keyboard_window_focus_ = false;
@@ -463,8 +472,14 @@ namespace xiui
             const auto surfaces = this->ControllerSurfaces();
             if (surfaces.empty()) { this->ReleaseControllerFocus(); return true; }
             this->controller_picker_index_ = std::min(this->controller_picker_index_, surfaces.size() - 1);
+            const auto selected = surfaces[this->controller_picker_index_];
             if (event.action == controller_action::cancel) this->ReleaseControllerFocus();
-            else if (event.action == controller_action::confirm) this->BeginControllerFocus(surfaces[this->controller_picker_index_]);
+            else if (event.action == controller_action::actions && (selected == controller_surface::chat || selected == controller_surface::chat2))
+            {
+                this->ReleaseControllerFocus();
+                this->OpenCurrentTabMenu(selected == controller_surface::chat ? this->chat_ : this->chat_second_);
+            }
+            else if (event.action == controller_action::confirm) this->BeginControllerFocus(selected);
             else if (event.action == controller_action::up || event.action == controller_action::previous_tab)
                 this->controller_picker_index_ = (this->controller_picker_index_ + surfaces.size() - 1) % surfaces.size();
             else if (event.action == controller_action::down || event.action == controller_action::next_tab || event.action == controller_action::cycle_window)
@@ -491,6 +506,7 @@ namespace xiui
             if (event.action == controller_action::actions && !this->ContextVisible(this->chat_))
             { this->controller_hint_ = "The chat editor is hidden in this context."; return true; }
             const bool consumed = chat.HandleControllerAction(event.action, event.repeated, this->design_system_, this->core_ != nullptr ? this->core_->GetChatManager() : nullptr);
+            if (chat.TakeTabChange()) this->SaveSettingsSoon();
             this->UpdateControllerFocus();
             return consumed;
         }
@@ -700,7 +716,10 @@ namespace xiui
                 this->config_controls_.NavigationItem({bounds.x + 12, bounds.y + 42 + i * 32, bounds.width - 24, 30},
                     this->ControllerSurfaceName(surfaces[i]), i == this->controller_picker_index_, false);
             style.scale = 0.65f;
-            this->config_controls_.Text(i18n::Text("Up/Down: choose   Confirm: open   Cancel: back"), {bounds.x + 12, bounds.y + bounds.height - 30, bounds.width - 24, 24}, style);
+            const auto selected = surfaces[this->controller_picker_index_];
+            const auto* help = selected == controller_surface::chat || selected == controller_surface::chat2 ?
+                i18n::Text("Confirm: chat   Actions: tab menu   Cancel: back") : i18n::Text("Up/Down: choose   Confirm: open   Cancel: back");
+            this->config_controls_.Text(help, {bounds.x + 12, bounds.y + bounds.height - 30, bounds.width - 24, 24}, style);
             this->design_system_.DrawFocusFrame({bounds.x + 12, bounds.y + 42 + this->controller_picker_index_ * 32, bounds.width - 24, 30}, this->general_.FocusStyle());
             return;
         }

@@ -105,6 +105,10 @@ namespace xiui
         this->subtarget_.SetDisplayAllowed(this->ContextVisible(this->subtarget_));
         this->pet_target_.SetDisplayAllowed(this->ContextVisible(this->pet_target_));
         if (this->scale_gesture_.module != nullptr && (!this->ModuleDisplayed(*this->scale_gesture_.module) || !this->GameWindowFocused() || this->visibility_context_.event_active)) this->FinishScale(false);
+        if (auto* chat = this->tab_menu_.Owner(); chat && (!this->tab_menu_.Valid() || !this->visible_ ||
+            !this->ContextVisible(*chat) || !chat->WindowVisible() || this->ControllerNativeBusy() || this->SetupVisible() ||
+            this->chat_.HistoryExpanded() || this->chat_second_.HistoryExpanded() || this->chat_.ChannelPickerOpen()))
+            this->tab_menu_.Close();
         const bool hiddenChat = !this->ContextVisible(this->chat_);
         const bool hiddenSecond = !this->ContextVisible(this->chat_second_);
         const bool hiddenReady = !this->ContextVisible(this->ready_check_);

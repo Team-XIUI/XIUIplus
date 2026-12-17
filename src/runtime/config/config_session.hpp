@@ -19,7 +19,7 @@ namespace xiui
     struct config_session
     {
         hud_module* module{};
-        bool basic{};
+        bool basic{}, restore_basic_after_tabs{};
         bool edit_mode{}, preview_selected{};
         bool native_edit{};
         std::array<bool, native_window_count> native_edit_hidden{};

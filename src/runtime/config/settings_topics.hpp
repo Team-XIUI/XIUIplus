@@ -16,6 +16,7 @@ namespace xiui::ui
         size_t section{};
         bool parent{}, child{}, selected{};
         int subview{-1};
+        bool verbatim{};
     };
 
     inline auto SettingsTopicBounds(rect bounds, const settings_topic_row& row) -> rect

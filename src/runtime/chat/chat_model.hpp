@@ -36,6 +36,7 @@ namespace xiui
         std::vector<chat_span> spans;
         bool dialogue_prompt{};
         uint32_t local_seconds{};
+        uint32_t topics{};
     };
 
     auto ChatCategory(uint32_t mode) -> chat_tab;

@@ -73,6 +73,9 @@ set(XIUI_HUD_SOURCES
     src/runtime/chat/native_chat_filters.hpp
     src/runtime/chat/chat_encoding.cpp
     src/runtime/modules/chat/chat_module.cpp
+    src/runtime/modules/chat/chat_tabs.cpp
+    src/runtime/modules/chat/chat_tab_menu.cpp
+    src/runtime/chat/chat_topics.hpp
     src/runtime/modules/chat/chat_channel_picker.cpp
     src/runtime/modules/minimap/minimap_maps.cpp
     src/runtime/modules/minimap/minimap_module.cpp

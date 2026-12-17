@@ -103,7 +103,7 @@ namespace xiui
             {
                 const auto bounds = ui::SettingsTopicBounds(layout.Submenu(index, topics.size()), topics[index]);
                 const bool hovered = Contains(bounds, this->ConfigMouseX(), this->ConfigMouseY());
-                this->config_controls_.NavigationItem(bounds, topics[index].label, topics[index].selected, hovered);
+                this->config_controls_.NavigationItem(bounds, topics[index].label, topics[index].selected, hovered, true, !topics[index].verbatim);
                 if (topics[index].parent)
                     this->config_controls_.Text(topics[index].selected ? "-" : "+", {bounds.x + bounds.width - 16, bounds.y, 12, bounds.height}, theme.caption_text);
                 if (hovered) { tooltip = topics[index].description; tooltipAnchor = bounds; }

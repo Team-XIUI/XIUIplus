@@ -4427,8 +4427,6 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 ### Messages
 
 - Timestamps | Messages
-- Window 1 tab | Window 2 tab
-- Extra tab 1 | Extra tab 2
 
 ### Sounds
 
@@ -4489,6 +4487,11 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Native filter unavailable | Native filter unavailable
 - Native filter unavailable | Native filter unavailable
 - Native filter unavailable | Native filter unavailable
+
+### Tabs
+
+- Start with | New tab
+- Window 1 tab | Window 2 tab
 
 ## Chat 2
 
@@ -4539,8 +4542,6 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 ### Messages
 
 - Timestamps | Messages
-- Window 1 tab | Window 2 tab
-- Extra tab 1 | Extra tab 2
 
 ### Sounds
 
@@ -4601,6 +4602,11 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 - Native filter unavailable | Native filter unavailable
 - Native filter unavailable | Native filter unavailable
 - Native filter unavailable | Native filter unavailable
+
+### Tabs
+
+- Start with | New tab
+- Window 1 tab | Window 2 tab
 
 ## Bubbles
 
@@ -5150,4 +5156,4 @@ Regenerate with `./scripts/update-docs.ps1`. Each bullet is one visual row; [emp
 
 ## Coverage
 
-378 registered modules, 626 distinct pages, 5442 controls across those pages, and 2379 selector/view combinations.
+378 registered modules, 628 distinct pages, 5442 controls across those pages, and 2381 selector/view combinations.

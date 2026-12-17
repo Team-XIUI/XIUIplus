@@ -1266,6 +1266,25 @@ namespace xiui::ui
         this->Submit(D3DPT_TRIANGLESTRIP, 2, vertices, sizeof(shape_vertex));
     }
 
+    auto design_system::GradientTrapezoid(const rect& bounds, float inset, D3DCOLOR top, D3DCOLOR bottom) const -> void
+    {
+        if (!this->frame_active_ || !this->device_ || bounds.width <= 0 || bounds.height <= 0) return;
+        this->ConfigureShapePipeline();
+        this->TrackContentBounds(bounds);
+        const float x = bounds.x - 0.5f, y = bounds.y - 0.5f;
+        const float right = x + bounds.width, base = y + bounds.height;
+        // Fade both sloped edges over one screen pixel at any HUD scale.
+        const float feather = std::min(1.0f / this->transform_.x, bounds.width * 0.5f);
+        inset = std::clamp(inset, 0.0f, bounds.width * 0.5f - feather);
+        const shape_vertex vertices[]{
+            {x + inset, y, 0, 1, top & 0x00FFFFFF}, {x, base, 0, 1, bottom & 0x00FFFFFF},
+            {x + inset + feather, y, 0, 1, top}, {x + feather, base, 0, 1, bottom},
+            {right - inset - feather, y, 0, 1, top}, {right - feather, base, 0, 1, bottom},
+            {right - inset, y, 0, 1, top & 0x00FFFFFF}, {right, base, 0, 1, bottom & 0x00FFFFFF},
+        };
+        this->Submit(D3DPT_TRIANGLESTRIP, 6, vertices, sizeof(shape_vertex));
+    }
+
     auto design_system::BorderRect(const rect& bounds, const D3DCOLOR color, const float thickness) const -> void
     {
         this->FillRect({bounds.x, bounds.y, bounds.width, thickness}, color);

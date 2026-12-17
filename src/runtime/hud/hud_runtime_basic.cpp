@@ -82,6 +82,7 @@ namespace xiui
 
     auto hud_runtime::SetBasicSettings(const bool basic, const bool save) -> void
     {
+        this->config_.restore_basic_after_tabs = false;
         if (this->config_.basic == basic) return;
         this->FinishScale(false); this->FinishControllerMove(false); this->FinishConfigResize(false);
         this->FinishConfigInput(false); this->CloseChoiceInput(); this->CloseSettingsSearch(); this->CloseProfileControls();

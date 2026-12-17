@@ -51,6 +51,7 @@
 #include "modules/game_hud/game_hud_module.hpp"
 #include "modules/general/general_module.hpp"
 #include "modules/chat/chat_module.hpp"
+#include "modules/chat/chat_tab_menu.hpp"
 #include "modules/chat/chat_bubbles_module.hpp"
 #include "modules/compass/compass_module.hpp"
 #include "modules/minimap/minimap_module.hpp"
@@ -111,7 +112,7 @@ namespace xiui
         auto ControllerCaptured(void) const -> bool { return this->ControllerCapture() != controller_capture_mode::none; }
         auto UpdateControllerStatus(const controller_status& status) -> void;
         auto ChatFocused(void) const -> bool { return (this->ContextVisible(this->chat_) && (this->chat_.Focused() || this->chat_.HistoryFocused())) || (this->ContextVisible(this->chat_second_) && this->chat_second_.HistoryFocused()); }
-        auto KeyboardFocused(void) const -> bool { if (!this->GameWindowFocused() || this->window_input_suspended_) return false; return this->SetupVisible() || this->setup_.key_releases.any() || (this->editing_ && this->config_.active_color != nullptr && this->config_.color_picker.EditingHex()) || this->treasure_.InputFocused() || (this->ActionBarsInputAvailable(false, true) && this->actionbars_.KeyboardCapture()) || (this->SatchelInputAvailable(true) && this->satchel_.InputFocused()) || (this->visible_ && this->confirmation_key_release_ != 0) || (this->ContextVisible(this->chat_) && this->chat_.Focused()) || (this->visible_ && this->controller_surface_ == controller_surface::picker) || (this->visible_ && this->editing_ && (this->config_.search_open || this->config_.slider_input.Focused() || this->config_.text_input.Focused() || this->config_.choice_input.Opened() || this->profile_name_.Focused() || this->profile_dropdown_ || this->profile_actions_)); }
+        auto KeyboardFocused(void) const -> bool { if (!this->GameWindowFocused() || this->window_input_suspended_) return false; return this->tab_menu_.Owner() || this->SetupVisible() || this->setup_.key_releases.any() || (this->editing_ && this->config_.active_color != nullptr && this->config_.color_picker.EditingHex()) || this->treasure_.InputFocused() || (this->ActionBarsInputAvailable(false, true) && this->actionbars_.KeyboardCapture()) || (this->SatchelInputAvailable(true) && this->satchel_.InputFocused()) || (this->visible_ && this->confirmation_key_release_ != 0) || (this->ContextVisible(this->chat_) && this->chat_.Focused()) || (this->visible_ && this->controller_surface_ == controller_surface::picker) || (this->visible_ && this->editing_ && (this->config_.search_open || this->config_.slider_input.Focused() || this->config_.text_input.Focused() || this->config_.choice_input.Opened() || this->profile_name_.Focused() || this->profile_dropdown_ || this->profile_actions_)); }
         auto CaptureChat(runtime_state& state) const -> void { this->chat_.Capture(state); }
         auto RestoreChat(const runtime_state& state) -> void
         {
@@ -292,6 +293,11 @@ namespace xiui
         chat_module chat_second_{true};
         chat_bubbles_module chat_bubbles_{};
         chat_module* chat_pointer_{};
+        chat_tab_menu tab_menu_{};
+        uint32_t tab_menu_buttons_{};
+        auto OpenCurrentTabMenu(chat_module& chat) -> bool;
+        auto ApplyTabMenuResult(chat_tab_menu::result action) -> void;
+        auto HandleTabMenuMouse(uint32_t message, bool blocked, HWND window) -> bool;
         compass_module compass_{};
         minimap_module minimap_{};
         minimap_source minimap_source_{};
@@ -750,6 +756,8 @@ namespace xiui
         auto ActiveConfigPage(void) -> config_page;
         auto SelectConfigModule(hud_module* module, std::optional<size_t> view = std::nullopt) -> void;
         auto SelectConfigTopic(size_t index) -> void;
+        auto ConfigChatWindow() const -> chat_module*;
+        auto OpenChatTabSettings(chat_module& chat, int tab) -> bool;
         auto ConfigTopicRows(void) const -> std::vector<ui::settings_topic_row>;
         auto SelectConfigTopicRow(size_t row) -> void;
         auto ConfigSidebarBounds(void) const -> rect;

@@ -228,7 +228,7 @@ namespace xiui
     {
         const auto* module = this->config_.basic && this->config_.advanced_module != nullptr ? this->config_.advanced_module : this->config_.module;
         const auto section = this->config_.basic ? this->config_.advanced_section : this->config_.section;
-        store.WriteBool("session.config", "basic", this->config_.basic);
+        store.WriteBool("session.config", "basic", this->config_.basic || this->config_.restore_basic_after_tabs);
         store.WriteInt("session.config", "scroll", this->config_.basic ? static_cast<int>(this->config_.advanced_scroll) : this->config_.scroll);
         store.WriteString("session.config", "module", module != nullptr ? module->Id() : "general");
         store.WriteInt("session.config", "view", module != nullptr ? static_cast<int>(module->ConfigView()) : 0);
@@ -300,6 +300,32 @@ namespace xiui
             this->FinishActionBarsLaunch();
     }
 
+    auto hud_runtime::ConfigChatWindow() const -> chat_module*
+    {
+        auto* module = this->config_.module;
+        return module == &this->chat_ || module == &this->chat_second_ ? static_cast<chat_module*>(module) : nullptr;
+    }
+
+    auto hud_runtime::OpenChatTabSettings(chat_module& chat, int tab) -> bool
+    {
+        if (tab < chat_module::tab_overview || tab >= chat.CustomTabCount()) return false;
+        if (!this->SetEditing(true)) return false;
+        this->FinishConfigInput(true, false);
+        if (this->config_.basic)
+        {
+            this->SetBasicSettings(false, false);
+            this->config_.restore_basic_after_tabs = true;
+        }
+        this->config_.collapsed = false;
+        this->SelectConfigModule(&chat);
+        this->SelectConfigTopic(chat_module::tabs_section);
+        chat.EditTab(tab);
+        this->config_.focus.region = config_controller_region::options;
+        this->config_.focus.id.clear();
+        this->config_.focus.adjusting = false;
+        return true;
+    }
+
     auto hud_runtime::ConfigTopicRows(void) const -> std::vector<ui::settings_topic_row>
     {
         if (this->config_.module == nullptr) return {};
@@ -325,8 +351,34 @@ namespace xiui
         }
         const auto key = std::string{this->config_.module->Id()} + ":" + std::to_string(this->config_.module->ConfigView());
         const auto remembered = this->config_.appearance_topics.find(key);
-        return ui::SettingsTopics(this->config_.module->ConfigSections(), this->config_.section,
-            remembered != this->config_.appearance_topics.end() ? remembered->second : std::string_view{}, this->config_.module != &this->general_);
+        auto rows = ui::SettingsTopics(this->config_.module->ConfigSections(), this->config_.section,
+            remembered != this->config_.appearance_topics.end() ? remembered->second : std::string_view{}, true);
+        const auto* chat = this->ConfigChatWindow();
+        if (!chat || !chat->CustomTabCount()) return rows;
+
+        constexpr auto section = chat_module::tabs_section;
+        const auto parent = std::find_if(rows.begin(), rows.end(), [](const auto& row) { return row.section == section; });
+        if (parent == rows.end()) return rows;
+        parent->parent = true;
+        if (!parent->selected) return rows;
+        const auto selected = chat->EditedTab();
+        rows.push_back({"tabs/manage", "Manage tabs", parent->description, section, false, true, selected == chat_module::tab_overview});
+
+        // Keep the selected tab on screen even with a short settings window.
+        const int height = static_cast<int>(this->config_.bounds.height - 43 - ui::config_layout::footer_height);
+        const int slots = std::max(4, height / 20 - static_cast<int>(rows.size()));
+        const int count = chat->CustomTabCount();
+        const int page = count > slots ? slots - 2 : slots;
+        const int first = std::max(0, selected) / page * page;
+        const int end = std::min(first + page, count);
+        if (first > 0)
+            rows.push_back({"tabs/previous", "Previous tabs", "Previous tabs", section, false, true, false, first - 1});
+        for (int i = first; i < end; ++i)
+            rows.push_back({"tabs/" + std::to_string(i), chat->CustomTabTitle(i), "Rename, filter, move or remove this tab.",
+                section, false, true, selected == i, i, true});
+        if (end < count)
+            rows.push_back({"tabs/next", "Next tabs", "Next tabs", section, false, true, false, end});
+        return rows;
     }
 
     auto hud_runtime::SelectConfigTopicRow(const size_t row) -> void
@@ -334,6 +386,8 @@ namespace xiui
         const auto topics = this->ConfigTopicRows();
         if (row >= topics.size()) return;
         this->SelectConfigTopic(topics[row].section);
+        if (auto* chat = this->ConfigChatWindow(); chat && topics[row].section == chat_module::tabs_section)
+            chat->EditTab(topics[row].subview);
         if (this->config_.module == &this->general_ && topics[row].subview >= 0)
             this->general_.SelectAppearanceTab(static_cast<size_t>(topics[row].subview));
     }

@@ -20,17 +20,22 @@ namespace xiui
         const auto& viewport = this->history_view_.viewport;
         const float margin = std::min(16.0f, viewport.width * 0.02f);
         const float left = viewport.x + margin, right = viewport.x + viewport.width - margin;
-        const float height = std::max(24.0f, design.TextHeight(ChatThemeStyle(design, this->chrome_.style)) + 8);
+        const bool xiv = design.IsXiv1Theme(ui::style_part::chat);
+        const auto style = ChatTabProfile(design, this->chrome_).style;
+        const float height = xiv ? XivChatTabHeight(design, style) : std::max(24.0f, design.TextHeight(style) + 8);
+        const float gap = xiv ? 1.0f : 2.0f;
         float x = left, y = viewport.y + margin;
         for (size_t index = 0; index < result.tabs.size(); ++index)
         {
             if (!this->HistoryTabAvailable(index)) continue;
-            const float width = std::min(right - left, std::max(56.0f, design.MeasureText(this->HistoryTabName(index), ChatThemeStyle(design, this->chrome_.style, true)) + 24));
-            if (x > left && x + width > right) { x = left; y += height + 2; }
+            const float label = design.MeasureText(this->HistoryTabName(index), style);
+            const float width = std::min(right - left, std::max(56.0f, label + (xiv ? 18 : 24)));
+            if (x > left && x + width > right) { x = left; y += height + gap; }
             result.tabs[index] = {x, y, width, height};
-            x += width + 2;
+            x += width + gap;
         }
-        result.frame = {left, y + height + 2, right - left, std::max(1.0f, viewport.y + viewport.height - margin - y - height - 2)};
+        const float frameTop = y + height + (xiv ? 0 : 2);
+        result.frame = {left, frameTop, right - left, std::max(1.0f, viewport.y + viewport.height - margin - frameTop)};
         const auto content = ui::container_renderer::ContentBounds(result.frame, this->container_);
         const float footerHeight = design.TextHeight(ChatThemeStyle(design, this->chrome_.style)) + 8;
         result.footer = {content.x + 2, content.y + content.height - footerHeight, content.width - 4, footerHeight};
@@ -161,6 +166,11 @@ namespace xiui
         }
         if (action == controller_action::next_tab || action == controller_action::previous_tab || action == controller_action::cycle_window)
         {
+            if (!repeated && !this->HistoryExpanded() && action != controller_action::cycle_window)
+            {
+                this->tab_changed_ = this->CycleTab(action == controller_action::previous_tab ? -1 : 1);
+                if (this->tab_changed_ && this->sounds_) this->sounds_->Select(::GetTickCount64());
+            }
             if (!repeated && this->HistoryExpanded())
             {
                 auto next = this->history_view_.tab;
@@ -201,6 +211,8 @@ namespace xiui
             return false;
         if (((key == VK_OEM_2 || key == VK_DIVIDE) && !shift && !control && !alt) || (key == 'R' && alt))
         { this->Focus(false); return false; }
+        if (key == VK_TAB && !control && !this->HistoryExpanded() && this->TabsVisible())
+            return this->NavigateHistory(shift ? controller_action::previous_tab : controller_action::next_tab, repeated, design, false);
         if (key != VK_ESCAPE && key != VK_RETURN && key != 'F' && key != VK_LEFT && key != VK_PRIOR &&
             key != VK_RIGHT && key != VK_NEXT && key != VK_UP && key != VK_DOWN && key != VK_HOME && key != VK_END) return false;
         this->controller_history_ = false;
@@ -273,11 +285,16 @@ namespace xiui
         const auto transform = context.Design().Transform(this->state_.transform);
         const auto layout = this->HistoryLayout(context.Design());
         this->DrawWindowContainer(context, layout.frame);
-        auto label = this->chrome_; label.style.alignment = ui::text_alignment::center;
+        const bool xiv = context.Design().IsXiv1Theme(ui::style_part::chat);
+        const auto label = ChatTabProfile(context.Design(), this->chrome_);
         for (size_t index = 0; index < layout.tabs.size(); ++index)
-            if (layout.tabs[index].height > 0)
-                DrawChatTab(context, layout.tabs[index], this->HistoryTabName(index), index == this->history_view_.tab ||
-                    Contains(layout.tabs[index], this->history_view_.pointer.x, this->history_view_.pointer.y), label);
+        {
+            const auto& bounds = layout.tabs[index];
+            if (bounds.height <= 0) continue;
+            const bool hovered = Contains(bounds, this->history_view_.pointer.x, this->history_view_.pointer.y);
+            const bool selected = index == this->history_view_.tab || (!xiv && hovered);
+            DrawChatTab(context, bounds, this->HistoryTabName(index), selected, label, hovered);
+        }
         this->DrawLog(snapshot, context, layout.log, layout.scrollbar);
         auto help = ChatThemeProfile(context.Design(), this->chrome_); help.style.scale *= 0.85f; help.style.alignment = ui::text_alignment::left;
         context.DrawText(this->controller_history_ ? this->controller_expanded_prompt_.c_str() :

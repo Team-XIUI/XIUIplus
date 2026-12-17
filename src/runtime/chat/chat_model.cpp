@@ -1,4 +1,5 @@
 #include "chat_model.hpp"
+#include "chat_topics.hpp"
 #include "chat_encoding.hpp"
 #include "chat_emphasis.hpp"
 
@@ -144,6 +145,47 @@ namespace xiui
         return spans;
     }
 
+    namespace
+    {
+        auto MessageTopics(const uint32_t raw, const std::vector<chat_span>& spans) -> uint32_t
+        {
+            using enum chat_topic;
+            const auto mode = raw & 255;
+            // Keep channel routing identical to sounds and sender colors, including both LS2 mode pairs.
+            constexpr chat_topic types[]{tell, tell, say, party, ls1, ls2, shout, yell, unity, emotes, other_chat, combat, system};
+            static_assert(std::size(types) == std::size(chat_types));
+            const auto category = types[ChatTypeIndex(raw)];
+            if (category == other_chat)
+            {
+                if (mode == 219 || mode == 220) return TopicBit(assist_j);
+                if (mode == 221 || mode == 222) return TopicBit(assist_e);
+            }
+            if (mode == 150 || mode == 151 || mode == 190) return TopicBit(npc) | TopicBit(system);
+            auto mask = TopicBit(category);
+            if (mask & conversation_topics) return mask;
+
+            // FFXI shares log modes across these activities. Match the displayed line once, never player speech.
+            std::string line;
+            for (const auto& span : spans) line += span.text;
+            for (auto& c : line) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+            const auto tag = [&](chat_topic topic, std::initializer_list<std::string_view> terms) {
+                for (const auto term : terms)
+                    if (line.find(term) != std::string::npos) { mask |= TopicBit(topic); break; }
+            };
+            tag(damage, {" damage", "damage taken", "ダメージ"});
+            tag(healing, {" recovers ", " recover ", " restores ", " regains ", "回復した", "回復する"});
+            tag(magic, {" casts ", " cast ", "casting ", " spell", "を唱え", "の詠唱"});
+            tag(abilities, {" uses ", " use ", " ability", "の構え", "を実行"});
+            tag(drops, {" drops ", " drops.", " obtains ", "you obtain ", "you find ", "you receive ", "を手に入れ", "を発見"});
+            tag(treasure, {"treasure pool", " casts lots", " cast lots", " lot for ", " lots for ", "ロット", "戦利品"});
+            tag(gil, {" gil", "ギル"});
+            tag(synthesis, {"synthesi", "synthesiz", "crafting skill", "you successfully make ", "合成", "分解"});
+            tag(gathering, {"you mine ", "you harvest ", "you dig up ", "you log ", "mining point", "logging point",
+                "harvesting point", "excavation point", "you catch ", "採掘", "伐採", "収穫", "採集", "釣り上げ"});
+            return mask;
+        }
+    }
+
     auto chat_model::Add(const chat_event& event, const std::string_view expanded) -> void
     {
         if (!this->lines_.empty() && this->lines_.back().sequence == event.sequence)
@@ -173,6 +215,7 @@ namespace xiui
         const auto milliseconds = ((clock.wHour * 60u + clock.wMinute) * 60u + clock.wSecond) * 1000u + clock.wMilliseconds;
         this->lines_.push_back({event.sequence, event.timestamp, event.mode, event.color, event.windows, std::move(spans), prompt,
             ChatLocalSeconds(event.timestamp, tick, milliseconds)});
+        this->lines_.back().topics = MessageTopics(event.mode, this->lines_.back().spans);
         while (this->lines_.size() > chat_history_capacity) this->lines_.pop_front();
         ++this->revision_;
     }

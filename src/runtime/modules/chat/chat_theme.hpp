@@ -56,21 +56,33 @@ namespace xiui
         const ui::rect& bounds, const module_text_profile& profile) -> void
     { DrawChatText(context, text, bounds, ChatThemeProfile(context.Design(), profile)); }
 
-    inline auto DrawChatTab(const module_render_context& context, const ui::rect& bounds, const char* title,
-        const bool selected, module_text_profile profile) -> void
+    inline auto ChatTabProfile(const ui::design_system& design, module_text_profile source) -> module_text_profile
     {
-        if (!context.Design().IsXiv1Theme(ui::style_part::chat)) { context.DrawButton(bounds, title, selected, profile); return; }
+        source.style = ChatThemeStyle(design, source.style, design.IsXiv1Theme(ui::style_part::chat));
+        source.style.alignment = ui::text_alignment::center;
+        return source;
+    }
+
+    inline auto XivChatTabHeight(const ui::design_system& design, const ui::text_style& style) -> float
+    { return std::max(22.0f, design.TextHeight(style) + 6); }
+
+    inline auto DrawChatTab(const module_render_context& context, const ui::rect& bounds, const char* title,
+        const bool selected, const module_text_profile& profile, const bool hovered = false) -> void
+    {
         const auto& design = context.Design();
-        const float slope = std::min(5.0f, bounds.width * .1f);
-        const auto top = selected ? 0xA06B6E69u : 0x653E4544u;
-        const auto bottom = selected ? 0x70505049u : 0x32272E2Du;
-        design.GradientRect({bounds.x, bounds.y, bounds.width - slope, bounds.height}, {top, top, bottom, bottom});
-        design.DrawTriangle(bounds.x + bounds.width - slope, bounds.y, bounds.x + bounds.width - slope, bounds.y + bounds.height,
-            bounds.x + bounds.width, bounds.y + bounds.height, bottom);
-        design.FillRect({bounds.x, bounds.y, bounds.width - slope, 1}, selected ? 0xA0C8C4AA : 0x507F857A);
-        profile.style = ChatThemeStyle(design, profile.style, true);
-        profile.style.alignment = ui::text_alignment::center;
-        profile = TintTextProfile(profile, selected ? 0xFFF4F1DD : 0xFFBCBCA9);
-        context.DrawText(title, bounds, bounds, profile);
+        if (!design.IsXiv1Theme(ui::style_part::chat)) { context.DrawButton(bounds, title, selected, profile); return; }
+
+        const float slope = std::min(3.5f, bounds.height * 0.17f);
+        const auto top = selected ? 0xB5646462u : hovered ? 0xA34B4C4Cu : 0x99212325u;
+        const auto bottom = selected ? 0xB71A1B1Cu : hovered ? 0xAB17191Bu : 0x830A0C0Fu;
+        design.GradientTrapezoid(bounds, slope, top, bottom);
+        if (selected || hovered)
+        {
+            const auto rim = selected ? 0x66F7F4E9u : 0x32F7F4E9u;
+            design.GradientRect({bounds.x + slope + 1, bounds.y, bounds.width - 2 * (slope + 1), 2},
+                {rim, rim, rim & 0x00FFFFFF, rim & 0x00FFFFFF});
+        }
+        const auto label = selected ? profile : TintTextProfile(profile, hovered ? 0xF0DADADA : 0xDFAAAAAA);
+        context.DrawText(title, bounds, bounds, label);
     }
 }

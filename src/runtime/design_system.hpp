@@ -270,6 +270,7 @@ namespace xiui::ui
         auto DrawRing(const rect& bounds, D3DCOLOR color, float thickness = 2, float edgePixels = 1) const -> void;
         auto GradientRect(const rect& bounds, D3DCOLOR left, D3DCOLOR right) const -> void;
         auto GradientRect(const rect& bounds, const std::array<D3DCOLOR, 4>& colors) const -> void;
+        auto GradientTrapezoid(const rect& bounds, float inset, D3DCOLOR top, D3DCOLOR bottom) const -> void;
         auto BorderRect(const rect& bounds, D3DCOLOR color, float thickness = 1.0f) const -> void;
         auto DrawFocusFrame(const rect& bounds, const focus_frame_style& style) const -> void;
         auto DrawPanel(const rect& bounds, const panel_style& style) const -> void;

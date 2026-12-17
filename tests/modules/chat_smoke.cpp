@@ -300,6 +300,109 @@ namespace xiui
                 "client cancellation flags also protect pointer cancellation");
         }
 
+        static auto TabFlyouts(const settings_store& source) -> void
+        {
+            using action = controller_action;
+            using result = chat_tab_menu::result;
+            auto runtime = std::make_unique<hud_runtime>();
+            auto& menu = runtime->tab_menu_;
+            auto& chat = runtime->chat_;
+            chat.LoadTabs(source);
+            chat.SelectTab(chat.builtin_tabs);
+            chat.tabs_[chat.active_tab_].scroll = 6;
+            chat.editor_.Set("Draft");
+            const D3DVIEWPORT8 view{0, 0, 800, 480, 0, 1};
+            runtime->hud_viewport_ = view;
+            chat.State().bounds = {20, 300, 520, 164};
+            const auto tab = chat.Layout(runtime->design_system_).tabs[chat.builtin_tabs + 1];
+            runtime->mouse_x_ = static_cast<int>(tab.x + 4);
+            runtime->mouse_y_ = static_cast<int>(tab.y + 4);
+            Check(runtime->TryOpenModuleMenu(view) && menu.Valid() && chat.EditedTab() == 1 && !runtime->editing_,
+                "right-click on compact chat opens only the local menu");
+            runtime->mouse_x_ = 799;
+            runtime->mouse_y_ = 479;
+            Check(runtime->HandleTabMenuMouse(WM_LBUTTONDOWN, false, nullptr) && !menu.Owner() &&
+                runtime->HandleTabMenuMouse(WM_LBUTTONUP, false, nullptr) && !runtime->tab_menu_buttons_ &&
+                !runtime->HandleTabMenuMouse(WM_LBUTTONUP, false, nullptr),
+                "outside click closes and owns its release without taking the next input");
+            menu.Open(chat, 1, 785, 470, view, 1.25f, runtime->ui_sounds_);
+            Check(menu.Valid() && !runtime->editing_ && menu.left_ && chat.EditedTab() == 1,
+                "right-edge context menu edits the clicked tab without launching configuration");
+            const auto point = [&](int level, int row, uint32_t message) {
+                const auto area = menu.transform_.Map(menu.panels_[level].Row(row));
+                return menu.Pointer(message, area.x + 4, area.y + 4, 100);
+            };
+            const auto click = [&](int level, int row) {
+                point(level, row, WM_LBUTTONDOWN);
+                return point(level, row, WM_LBUTTONUP);
+            };
+            point(0, 0, WM_MOUSEMOVE);
+            menu.UpdateHover(300);
+            Check(menu.depth_ == 1, "hover opens filter categories");
+            point(1, 1, WM_MOUSEMOVE);
+            menu.UpdateHover(300);
+            Check(menu.depth_ == 2 && menu.panels_[2].items.size() == 4, "conversations opens its own flyout");
+            for (const auto& panel : menu.panels_)
+            {
+                const auto bounds = menu.transform_.Map(panel.bounds);
+                Check(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= view.Width &&
+                    bounds.y + bounds.height <= view.Height, "scaled flyouts stay inside the viewport");
+            }
+            const auto original = chat.custom_tabs_[1].topics;
+            Check(click(2, 3) == result::changed && chat.custom_tabs_[1].topics == (original ^ TopicBit(chat_topic::ls2)) &&
+                menu.depth_ == 2 && chat.CurrentScroll() == 6, "LS2 toggles in place without changing the reader");
+            point(2, 1, WM_LBUTTONDOWN);
+            Check(point(2, 2, WM_LBUTTONUP) == result::none && !chat.TabOption(chat.conversations).button_toggles[2],
+                "dragged pointer release does not toggle another channel");
+            menu.Navigate(action::cancel, false);
+            menu.Navigate(action::left, false);
+            click(0, 1);
+            menu.name_.Insert("Raid");
+            Check(menu.Key(VK_RETURN, 0, nullptr) == result::changed && chat.custom_tabs_[1].name == "Raid" &&
+                chat.editor_.Text() == "Draft", "rename commits in the flyout and preserves the draft");
+            click(0, 1);
+            menu.name_.Insert("Ignored");
+            menu.Key(VK_ESCAPE, 0, nullptr);
+            Check(chat.custom_tabs_[1].name == "Raid", "escape cancels an inline rename");
+            click(0, static_cast<int>(menu.panels_[0].items.size()) - 1);
+            menu.Navigate(action::confirm, false);
+            Check(menu.depth_ == 0 && chat.CustomTabCount() == 2, "remove starts on cancel");
+            Check(std::none_of(menu.panels_[0].items.begin(), menu.panels_[0].items.end(),
+                [](const auto& row) { return row.action == chat_tab_menu::command::presets; }), "tab creation is separate from the right-click list");
+            const auto add = chat.Layout(runtime->design_system_).add_button;
+            menu.Open(chat, chat.EditedTab(), add.x, add.y, view, 1, runtime->ui_sounds_);
+            menu.ShowPresets(add);
+            Check(menu.depth_ == 0 && menu.panels_[0].items.front().action == chat_tab_menu::command::add &&
+                menu.Pointer(WM_LBUTTONUP, add.x, add.y, 0) == result::none && chat.CustomTabCount() == 2,
+                "plus opens presets without selecting one on release");
+            Check(menu.Navigate(action::confirm, true) == result::none && menu.Navigate(action::confirm, false) == result::changed &&
+                chat.CustomTabCount() == 3 && chat.EditedTab() == 2 && menu.Valid(), "preset flyout creates a tab once and exposes its editor");
+            Check(menu.NeedsTabAnchor(), "creation requests a fresh anchor after chat has resized");
+            menu.AnchorNewTab(runtime->design_system_);
+            const auto created = chat.Layout(runtime->design_system_).tabs.back();
+            const auto editor = menu.transform_.Map(menu.panels_[0].bounds);
+            Check(!menu.NeedsTabAnchor() && std::abs(editor.y + editor.height + 2 - created.y) < .01f,
+                "the shorter editor sits directly above the new tab near the bottom of the screen");
+
+            chat.State().bounds = {20, 60, 260, 160};
+            chat.State().transform = {1.25f, 1.25f, 15, 10};
+            const auto plus = chat.State().transform.Map(chat.Layout(runtime->design_system_).add_button);
+            menu.Open(chat, chat.EditedTab(), plus.x, plus.y, view, 1.1f, runtime->ui_sounds_);
+            menu.ShowPresets(plus);
+            Check(click(0, static_cast<int>(menu.panels_[0].items.size()) - 1) == result::changed && menu.NeedsTabAnchor(),
+                "pointer creation also requests the new tab position");
+            chat.State().bounds.y += 18;
+            menu.AnchorNewTab(runtime->design_system_);
+            const auto updated = chat.Layout(runtime->design_system_);
+            const auto target = chat.State().transform.Map(updated.tabs.back());
+            const auto below = menu.transform_.Map(menu.panels_[0].bounds);
+            Check(updated.prev_tab.width > 0 && target.width > 0 && std::abs(below.x - target.x) < .01f &&
+                std::abs(below.y - target.y - target.height - 2 * menu.transform_.y) < .01f,
+                "after paging or resizing the editor follows the new tab below it at independent chat and menu scales");
+            runtime->SuspendWindowInput();
+            Check(!menu.Owner() && !runtime->KeyboardFocused(), "focus loss releases the menu and keyboard");
+        }
+
         static auto FeedbackControls(void) -> void
         {
             const auto item = ItemPhraseToken(0x100, false);
@@ -345,18 +448,55 @@ namespace xiui
 
             chat_module chat; chat.ApplyTextDefaults(theme);
             chat.state_.bounds = {20, 140, 380, 250}; chat.timestamp_display_ = 3;
-            chat.extra_tabs_ = {4, 3}; chat.visible_tabs_ = {true, true};
+            const auto oldTabs = settings_store::FromIniText("[chat]\nlayout_version=3\nextra_tab_1=4\nextra_tab_2=3\ntab_window1=1\ntab_window2=1\n");
+            TabFlyouts(oldTabs);
+            chat.LoadTabs(oldTabs);
+            chat.visible_tabs_ = {true, true};
             chat.sender_color_enabled_ = true; chat.sender_color_ = 0xFFFF9911;
             const auto layout = chat.Layout(design);
-            const auto& extra = layout.tabs[static_cast<size_t>(chat_tab::linkshell)];
-            const auto& party = layout.tabs[static_cast<size_t>(chat_tab::party)];
+            const auto& extra = layout.tabs[chat.builtin_tabs];
+            const auto& party = layout.tabs[chat.builtin_tabs + 1];
             Check(extra.width > 0 && party.x > extra.x && party.x + party.width <= 400, "four compact tabs fit one row");
+            {
+                ui::design_system xiv; xiv.SetAppearanceTheme(ui::xiv1_appearance);
+                const auto label = ChatTabProfile(xiv, chat.chrome_).style;
+                Check(label.font == ui::xiv1_italic_font && label.stroke.enabled && label.shadow.enabled,
+                    "XIV tabs use the outlined italic face before layout");
+                auto custom = chat.chrome_; custom.style.font = 2;
+                Check(ChatTabProfile(xiv, custom).style.font == 2, "custom fonts override the XIV tab face");
+                const auto styled = chat.Layout(xiv);
+                const auto& last = styled.tabs[chat.builtin_tabs + 1];
+                Check(last.height > 0 && std::abs(last.y + last.height - chat.FrameBounds(xiv).y) < .01f &&
+                    chat.TabEditorAt(xiv, last.x + 6, last.y + 5) == 1 && styled.add_button.x == last.x + last.width + 1 &&
+                    chat.AddTabButtonAt(xiv, styled.add_button.x + 8, last.y + 5).has_value(),
+                    "XIV tabs touch the frame and keep the adjacent plus separate from the tab menu");
+                chat.SetHistoryViewport(viewport);
+                const auto history = chat.HistoryLayout(xiv);
+                const auto& bottom = history.tabs.back();
+                Check(bottom.y > history.tabs.front().y && bottom.height == last.height &&
+                    std::abs(bottom.y + bottom.height - history.frame.y) < .01f,
+                    "wrapped XIV tabs match compact height and the final row touches the log");
+            }
+            const auto add = layout.add_button;
+            Check(add.x == party.x + party.width + 2 && add.y == party.y && add.x + add.width <= 400 &&
+                chat.HitTest(design, add.x + 2, add.y + 2) && !chat.TabEditorAt(design, add.x + 2, add.y + 2),
+                "plus sits beside the last tab and is not a selectable conversation");
+            const auto native = layout.tabs[static_cast<size_t>(chat_tab::window1)];
+            Check(chat.TabEditorAt(design, native.x + 2, native.y + 2) == chat_module::tab_overview &&
+                chat.TabEditorAt(design, party.x + 2, party.y + 2) == 1 &&
+                !chat.TabEditorAt(design, party.x, party.y + party.height), "right-click identifies native, custom and empty regions");
+            chat.state_.transform = {1.25f, 1.25f, 15, 10};
+            const auto scaled = chat.state_.transform.Map(extra);
+            const auto plus = chat.state_.transform.Map(add);
+            Check(chat.AddTabButtonAt(design, plus.x + 10, plus.y + 10).has_value(), "plus follows HUD scale and offsets");
+            Check(chat.TabEditorAt(design, scaled.x + 4, scaled.y + 4) == 0, "tab settings use scaled HUD coordinates");
+            chat.state_.transform = {};
             bool save{};
             Check(chat.HandleMouse(WM_LBUTTONDOWN, MK_LBUTTON, extra.x + 2, extra.y + 2, false, design, viewport, save) &&
-                chat.active_tab_ == static_cast<int>(chat_tab::linkshell) && save, "click selects a filtered tab");
+                chat.active_tab_ == static_cast<int>(chat.builtin_tabs) && save, "click selects a filtered tab");
             chat.Save(saved);
             chat_module loaded; loaded.Load(saved);
-            Check(loaded.extra_tabs_ == chat.extra_tabs_ && loaded.active_tab_ == chat.active_tab_ &&
+            Check(loaded.custom_tabs_ == chat.custom_tabs_ && loaded.active_tab_ == chat.active_tab_ &&
                 loaded.sender_color_enabled_ && loaded.sender_color_ == chat.sender_color_, "active channel, tab and color choices persist");
             chat_event event{}; event.sequence = 1; event.windows = 1; event.mode = 5;
             strcpy_s(event.text, "(Friend) Party"); chat.Receive(nullptr, event, false);
@@ -368,6 +508,113 @@ namespace xiui
             const auto speaker = std::find_if(row.spans.begin(), row.spans.end(), [](const auto& span) { return span.name; });
             Check(speaker != row.spans.end() && chat.SpanColor(row, *speaker, {}) == chat.sender_color_ &&
                 chat.SpanColor(row, row.spans.back(), {}) != chat.sender_color_, "the name alone uses the custom tint");
+
+            const auto start = chat.ExtraTabsStart();
+            const auto change = [&](size_t option) { chat.OnOptionChanged(start + option); };
+            Check(chat.ConfigSectionContains(9, start + chat.add_tab) && chat.Option(start + chat.remove_tab).confirmation,
+                "tab editor has a dedicated page and confirms removal");
+            chat.new_preset_ = 0;
+            change(chat.add_tab);
+            Check(chat.custom_tabs_.size() == 3 && chat.active_tab_ == chat.builtin_tabs + 2, "append beyond the two legacy slots");
+            *chat.Option(start + chat.tab_name).text = "Group + LS2";
+            change(chat.tab_name);
+            auto social = chat.Option(start + chat.conversations);
+            Check(social.ToggleButton(0) && social.ToggleButton(3), "party and LS2 can be selected together");
+            change(chat.conversations);
+            chat.RebuildRows(design, 500);
+            Check(chat.rows_.size() == 1 && chat.rows_.front().sequence == 1, "exclude LS1 while keeping Party");
+            event.sequence = 3; event.mode = 214; event.windows = 2;
+            strcpy_s(event.text, "<LS2> Hello"); chat.Receive(nullptr, event, false);
+            event.windows = 1; chat.Receive(nullptr, event, false);
+            chat.RebuildRows(design, 500);
+            Check(chat.rows_.size() == 2 && chat.rows_.back().sequence == 3 && chat.tabs_[chat.builtin_tabs].unread == 1,
+                "merge duplicate log destinations once per matching tab");
+            chat.tabs_[chat.active_tab_].scroll = 2;
+            change(chat.move_left);
+            Check(chat.tabs_[chat.active_tab_].scroll == 2 && chat.edit_tab_ == 1 && std::string_view(chat.ViewName()) == "Group + LS2",
+                "reordering preserves the tab name and scroll position");
+            chat_module second{true}; chat.AttachSecondWindow(second); second.EnsureWindowDefaults();
+            second.EditTab(1);
+            second.TabOption(second.conversations).ToggleButton(3); second.ChangeTabOption(second.conversations);
+            Check(second.custom_tabs_[1].topics != chat.custom_tabs_[1].topics, "each window owns its tab filters");
+            chat.Save(saved);
+            loaded.Load(saved);
+            Check(loaded.custom_tabs_ == chat.custom_tabs_ && loaded.active_tab_ == chat.active_tab_, "named combinations and order survive reload");
+            loaded.EditTab(0);
+            loaded.ChangeTabOption(loaded.remove_tab);
+            Check(std::string_view(loaded.ViewName()) == "Group + LS2" && loaded.EditedTab() == 0,
+                "removing a preceding tab keeps the active conversation");
+            Check(loaded.custom_tabs_.size() == 2 && loaded.tabs_.size() == loaded.builtin_tabs + 2, "remove a tab and its view state");
+            {
+                auto runtime = std::make_unique<hud_runtime>();
+                runtime->editing_ = true;
+                auto& window = runtime->chat_second_;
+                runtime->chat_.LoadTabs(oldTabs);
+                window.EnsureWindowDefaults();
+                Check(window.CustomTabCount() == 2, "second window starts with the primary tab definitions");
+                window.SelectTab(window.builtin_tabs);
+                window.tabs_[window.active_tab_].scroll = 7;
+                window.tabs_[window.builtin_tabs + 1].unread = 4;
+                Check(runtime->OpenChatTabSettings(window, 1) && runtime->config_.module == &window && window.EditedTab() == 1 &&
+                    !window.TabOption(window.add_tab).visible && window.TabOption(window.tab_name).visible,
+                    "open the second window's tab editor");
+                Check(window.CurrentScroll() == 7 && window.tabs_[window.builtin_tabs + 1].unread == 4,
+                    "opening settings leaves the reader and unread messages alone");
+                *window.TabOption(window.tab_name).text = "Window";
+                auto rows = runtime->ConfigTopicRows();
+                Check(rows.back().selected && rows.back().verbatim && std::string_view(rows.back().label) == "Window",
+                    "child row shows an unmodified custom name");
+                runtime->SelectConfigTopicRow(rows.size() - 2);
+                Check(window.EditedTab() == 0 && runtime->chat_.EditedTab() == chat_module::tab_overview, "choose a tab from subnavigation");
+                window.EditTab(1);
+                window.ChangeTabOption(window.move_left);
+                Check(window.EditedTab() == 0 && window.CurrentScroll() == 7 && window.tabs_[window.builtin_tabs].unread == 4,
+                    "moving a background tab retains the reader and its own unread marker");
+                runtime->SelectConfigTopicRow(rows.size() - 3);
+                Check(window.TabOption(window.add_tab).visible && !window.TabOption(window.tab_name).visible &&
+                    window.ConfigSectionContains(window.tabs_section, 8), "manage tabs includes creation and native window tabs");
+                runtime->config_.bounds.height = 350;
+                for (int i = 0; i < 12; ++i) window.ChangeTabOption(window.add_tab);
+                rows = runtime->ConfigTopicRows();
+                Check(rows.back().selected && rows.back().subview == 13 && rows.size() <= 12, "new tabs stay in view on short settings pages");
+                const auto previous = std::find_if(rows.begin(), rows.end(), [](const auto& row) { return row.id == "tabs/previous"; });
+                runtime->SelectConfigTopicRow(previous - rows.begin());
+                Check(window.EditedTab() < 13 && runtime->ConfigTopicRows().back().id == "tabs/next", "previous and next pages reach overflow tabs");
+            }
+            chat.state_.bounds.width = 190;
+            const auto narrow = chat.Layout(design);
+            Check(narrow.add_button.x + narrow.add_button.width <= narrow.next_tab.x &&
+                narrow.add_button.x > narrow.tabs[chat.active_tab_].x, "plus stays inside overflow arrows");
+            Check(narrow.prev_tab.width > 0 && narrow.next_tab.width > 0 && narrow.tabs[chat.active_tab_].width > 0,
+                "overflow keeps the selected tab accessible");
+            chat.BeginControllerHistory(false);
+            const auto oldIndex = chat.active_tab_;
+            Check(chat.HandleControllerAction(controller_action::next_tab, false, design) && chat.active_tab_ != oldIndex &&
+                chat.TakeTabChange() && chat.HandleControllerAction(controller_action::previous_tab, false, design) &&
+                chat.active_tab_ == oldIndex && chat.CurrentScroll() == 2, "controller cycles compact views without losing scroll");
+            chat.Clear();
+            Check(chat.tabs_.size() == chat.builtin_tabs + 3 && chat.CurrentScroll() == 0 && chat.tabs_[chat.builtin_tabs].unread == 0,
+                "clearing chat keeps the tab definitions");
+            chat.new_preset_ = 9; change(chat.add_tab);
+            event.sequence = 4; event.mode = 5; strcpy_s(event.text, "You obtain 500 gil."); chat.Receive(nullptr, event, false);
+            event.sequence = 5; event.mode = 121; chat.Receive(nullptr, event, false);
+            chat.RebuildRows(design, 500);
+            Check(chat.rows_.size() == 1 && chat.rows_[0].sequence == 5, "loot matches system results, never player chat");
+            chat.new_preset_ = 10; change(chat.add_tab);
+            event.sequence = 6; strcpy_s(event.text, "Synthesis failed."); chat.Receive(nullptr, event, false);
+            chat.RebuildRows(design, 500);
+            Check(chat.rows_.size() == 1 && chat.rows_[0].sequence == 6, "crafting preset matches synthesis");
+            while (!chat.custom_tabs_.empty()) change(chat.remove_tab);
+            chat.Save(saved);
+            loaded.Load(saved);
+            Check(loaded.custom_tabs_.empty() && loaded.active_tab_ < loaded.builtin_tabs, "removed tabs stay removed even with legacy settings");
+            chat.visible_tabs_ = {};
+            Check(chat.Layout(design).add_button.width == 0, "a tabless window is unchanged at rest");
+            chat.SetHovered(true);
+            const auto firstAdd = chat.Layout(design).add_button;
+            Check(firstAdd.width > 0 && chat.AddTabButtonAt(design, firstAdd.x + 3, firstAdd.y + 3).has_value(),
+                "hover allows creation of the first tab");
+
         }
 
         static auto Bubbles(void) -> void

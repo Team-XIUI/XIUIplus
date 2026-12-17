@@ -29,13 +29,33 @@ namespace xiui
 
     auto hud_runtime::TryOpenModuleMenu(const D3DVIEWPORT8& viewport) -> bool
     {
-        if (!this->editing_ || this->mouse_buttons_ != 0 || this->interaction_ != interaction::none || this->ChatResizing() ||
-            this->config_.choice_input.Opened() || this->ProfileSurface(viewport) || this->config_.header_menu_open || this->config_.search_open) return false;
+        if (this->mouse_buttons_ != 0 || this->interaction_ != interaction::none || this->ChatResizing()) return false;
         const auto x = static_cast<float>(this->mouse_x_), y = static_cast<float>(this->mouse_y_);
-        if (Contains(this->ConfigVisibleBounds(), x, y) ||
-            (this->config_.active_color != nullptr && Contains(this->ConfigColorBounds(viewport), x, y))) return false;
-        if (const auto toolbar = this->MovementToolbar(viewport); toolbar && Contains(toolbar->bounds, x, y)) return false;
-        if (this->actionbars_.DialogOpen() && this->ActionBarsPointerOwns(x, y)) return false;
+        if (this->editing_)
+        {
+            if (this->config_.choice_input.Opened() || this->ProfileSurface(viewport) || this->config_.header_menu_open ||
+                this->config_.search_open || Contains(this->ConfigVisibleBounds(), x, y) ||
+                (this->config_.active_color != nullptr && Contains(this->ConfigColorBounds(viewport), x, y))) return false;
+            if (const auto toolbar = this->MovementToolbar(viewport); toolbar && Contains(toolbar->bounds, x, y)) return false;
+            if (this->actionbars_.DialogOpen() && this->ActionBarsPointerOwns(x, y)) return false;
+        }
+        if (!this->editing_ || !this->config_.edit_mode)
+        {
+            if (this->chat_pointer_ || this->HudPointerHeld() || this->HudPointerHovered(x, y) ||
+                this->controller_surface_ == controller_surface::picker || this->chat_.ChannelPickerOpen()) return false;
+            if (auto* chat = this->ChatAt(x, y))
+            {
+                const auto appearance = this->ModuleAppearance(*chat);
+                if (const auto tab = chat->TabEditorAt(this->design_system_, x, y))
+                {
+                    if (this->ControllerNativeBusy()) return false;
+                    if (this->editing_) this->FinishConfigInput(true, false);
+                    this->tab_menu_.Open(*chat, *tab, x, y, viewport, this->ConfigScale(), this->ui_sounds_);
+                    return this->tab_menu_.Owner() != nullptr;
+                }
+            }
+            if (!this->editing_) return false;
+        }
         if (this->NativeEditMode())
         {
             auto* window = this->NativeWindowAt(x, y);
@@ -46,6 +66,45 @@ namespace xiui
             if (this->ModuleMenuAvailable(**at) && Contains(this->MovementBounds(**at), x, y))
                 return this->OpenModuleMenu(**at, {x, y, 176, 0});
         return false;
+    }
+
+    auto hud_runtime::OpenCurrentTabMenu(chat_module& chat) -> bool
+    {
+        if (this->editing_ || this->ControllerNativeBusy() || !chat.WindowVisible() || !this->ContextVisible(chat) ||
+            this->chat_.Focused() || chat.HistoryExpanded() || this->ChatResizing()) return false;
+        const auto appearance = this->ModuleAppearance(chat);
+        this->tab_menu_.OpenCurrent(chat, this->design_system_, this->hud_viewport_, this->ConfigScale(), this->ui_sounds_);
+        return this->tab_menu_.Owner() != nullptr;
+    }
+
+    auto hud_runtime::ApplyTabMenuResult(chat_tab_menu::result action) -> void
+    {
+        using enum chat_tab_menu::result;
+        if (action == none) return;
+        auto* chat = this->tab_menu_.Owner();
+        if (action != changed) this->tab_menu_.Close();
+        if (action == changed || action == changed_close) this->SaveSettingsSoon();
+        if (action == settings && chat) this->OpenChatTabSettings(*chat, chat->EditedTab());
+    }
+
+    auto hud_runtime::HandleTabMenuMouse(uint32_t message, bool blocked, HWND window) -> bool
+    {
+        const uint32_t release = message == WM_LBUTTONUP ? MK_LBUTTON : message == WM_RBUTTONUP ? MK_RBUTTON : 0;
+        const bool owned = (this->tab_menu_buttons_ & release) != 0;
+        if (!owned && (!this->tab_menu_.Owner() || blocked || release)) return false;
+        if (message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK) this->tab_menu_buttons_ |= MK_LBUTTON;
+        if (message == WM_RBUTTONDOWN || message == WM_RBUTTONDBLCLK) this->tab_menu_buttons_ |= MK_RBUTTON;
+        if (this->tab_menu_buttons_ && !release && ::GetCapture() != window)
+        {
+            ::SetCapture(window);
+            if (::GetCapture() == window) this->mouse_capture_window_ = window;
+        }
+        if (this->tab_menu_.Valid() && !blocked)
+            this->ApplyTabMenuResult(this->tab_menu_.Pointer(message, static_cast<float>(this->mouse_x_),
+                static_cast<float>(this->mouse_y_), ::GetTickCount64()));
+        this->tab_menu_buttons_ &= ~release;
+        if (release && !this->tab_menu_buttons_) this->ReleasePointerCapture();
+        return true;
     }
 
     auto hud_runtime::ResetModule(hud_module& module, const bool settings) -> bool

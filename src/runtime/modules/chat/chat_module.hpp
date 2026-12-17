@@ -4,6 +4,7 @@
 #include "chat/chat_editor.hpp"
 #include "chat/macro_phrases.hpp"
 #include "chat/chat_model.hpp"
+#include "chat/chat_topics.hpp"
 #include "chat/chat_history.hpp"
 #include "chat/chat_alerts.hpp"
 #include "chat/chat_colors.hpp"
@@ -42,7 +43,7 @@ namespace xiui
         { const auto scope = design.Transform(this->state_.transform); return this->state_.transform.Map(this->Grip(design)); }
         auto OnBoundsResized(const ui::rect& original) -> void override;
         auto Save(const settings_store& store) const -> void override;
-        auto ContentOptionCount(void) const -> size_t override { return this->ExtraTabsStart() + this->extra_tabs_.size(); }
+        auto ContentOptionCount(void) const -> size_t override { return this->ExtraTabsStart() + tab_option_count; }
         auto ContentOption(size_t index) -> module_option override;
         auto ConfigSections(void) const -> std::span<const module_config_section> override;
         auto ContentConfigSectionContains(size_t section, size_t index) -> bool override;
@@ -103,8 +104,17 @@ namespace xiui
         auto WindowLayout(void) const -> std::optional<chat_window_layout>;
         auto SetWindowLayout(chat_window_layout layout, std::optional<unsigned> nativeCount) -> void;
         auto EnsureWindowDefaults(void) -> void;
-        auto ViewName(void) const -> const char* { return chat_tab_names[this->active_tab_]; }
-        auto TabsVisible(void) const -> bool { return this->visible_tabs_[0] || this->visible_tabs_[1] || this->extra_tabs_[0] || this->extra_tabs_[1]; }
+        auto ViewName(void) const -> const char* { return this->TabTitle(this->active_tab_); }
+        auto TabsVisible(void) const -> bool { return this->visible_tabs_[0] || this->visible_tabs_[1] || !this->custom_tabs_.empty(); }
+        static constexpr size_t tabs_section = 9;
+        static constexpr int tab_overview = -1;
+        auto CustomTabCount() const -> int { return static_cast<int>(this->custom_tabs_.size()); }
+        auto CustomTabTitle(int index) const -> const char* { return this->TabTitle(builtin_tabs + index); }
+        auto EditedTab() const -> int { return this->edit_tab_; }
+        auto EditTab(int index) -> void;
+        auto AddTabButtonAt(const ui::design_system& design, float x, float y) const -> std::optional<ui::rect>;
+        auto TabEditorAt(const ui::design_system& design, float x, float y) const -> std::optional<int>;
+        auto TakeTabChange(void) -> bool { return std::exchange(this->tab_changed_, false); }
         auto Clear(void) -> void;
         auto Grip(const ui::design_system& design) const -> ui::rect;
         auto CompactBounds(const ui::design_system& design) const -> ui::rect;
@@ -166,7 +176,7 @@ namespace xiui
         struct rendered_row { uint64_t sequence{}; uint32_t mode{}, color{}; std::vector<rendered_span> spans; };
         struct message_entrance { uint64_t sequence{}, started{}; };
         struct message_motion { float opacity{1}, x{}; };
-        struct layout { ui::rect content, log, input, input_text, scrollbar, completion, counter, destination; size_t completion_rows{}; float completion_row_height{}; std::array<ui::rect, static_cast<size_t>(chat_tab::count)> tabs; std::array<ui::rect, 3> controller_actions; };
+        struct layout { ui::rect content, log, input, input_text, scrollbar, completion, counter, destination; size_t completion_rows{}; float completion_row_height{}; std::vector<ui::rect> tabs; ui::rect prev_tab{}, next_tab{}, add_button{}; std::array<ui::rect, 3> controller_actions; };
         struct history_layout { ui::rect frame, log, scrollbar, footer; std::array<ui::rect, std::size(chat_history_tabs)> tabs; };
         struct channel_picker_layout { ui::rect bounds; std::array<ui::rect, 10> rows; };
         struct window_settings
@@ -203,11 +213,43 @@ namespace xiui
         auto ReceiveRouted(IAshitaCore* core, const chat_event& event, bool audible) -> void;
         chat_alerts alerts_{};
         chat_color_overrides colors_{};
-        std::array<tab_state, static_cast<size_t>(chat_tab::count)> tabs_{};
+        friend class chat_tab_menu;
+        auto WindowTabStart() const -> size_t { return this->secondary_ ? 8 : 9; }
+        static constexpr size_t builtin_tabs = static_cast<size_t>(chat_tab::count);
+        enum tab_option : size_t
+        {
+            new_preset, add_tab, tab_name, move_left, move_right,
+            public_chat, conversations, community, general_logs, battle_messages,
+            loot_messages, craft_messages, remove_tab, tab_option_count
+        };
+        struct custom_tab
+        {
+            std::string name;
+            int preset{};
+            uint32_t topics{};
+            auto operator==(const custom_tab&) const -> bool = default;
+        };
+        std::vector<custom_tab> custom_tabs_;
+        std::vector<tab_state> tabs_ = std::vector<tab_state>(builtin_tabs);
+        std::array<bool, static_cast<size_t>(chat_topic::count)> selected_topics_{};
+        int edit_tab_{tab_overview}, new_preset_{};
+        bool tab_changed_{};
+        auto LoadTabs(const settings_store& store) -> void;
+        auto SaveTabs(const settings_store& store) const -> void;
+        auto TabOption(size_t index) -> module_option;
+        auto ChangeTabOption(size_t index) -> void;
+        auto SyncTabEditor(void) -> void;
+        auto TabTitle(size_t index) const -> const char*;
+        auto MatchesTab(size_t index, uint32_t mode, uint32_t windows, uint32_t topics) const -> bool;
+        auto Admits(size_t index, const chat_event& event, uint32_t previous) const -> bool;
+        auto SelectTab(size_t index) -> void;
+        auto CycleTab(int direction) -> bool;
+        auto VisibleTabCount(void) const -> size_t;
+        auto VisibleTab(size_t position) const -> size_t;
+        auto LayoutTabs(layout& result, float frameTop, const ui::design_system& design) const -> void;
         int active_tab_{static_cast<int>(chat_tab::window1)};
         int source_{};
         std::array<bool, 2> visible_tabs_{};
-        std::array<int, 2> extra_tabs_{};
         bool secondary_{};
         chat_module* second_window_{};
         const chat_model* shared_model_{};
@@ -344,7 +386,7 @@ namespace xiui
         auto RowFilter(void) const -> int
         {
             if (!this->HistoryExpanded()) return this->active_tab_;
-            return this->history_view_.tab == 0 && this->CombinedHistory() ? 200 : static_cast<int>(100 + this->history_view_.tab);
+            return this->history_view_.tab == 0 && this->CombinedHistory() ? -2 : -3 - static_cast<int>(this->history_view_.tab);
         }
         // Rows at or below coveredFrom are hidden behind an open completion list.
         static auto LogClip(ui::rect log, std::optional<float> coveredFrom = {}) -> ui::rect;

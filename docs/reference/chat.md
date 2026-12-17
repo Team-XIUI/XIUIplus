@@ -80,7 +80,19 @@ Window 2 can match Window 1's size, appearance and timing through General. Filte
 
 ## Chat window behavior
 
-In **Messages**, choose one game window, both together, or a message category. **Extra tab 1** and **Extra tab 2** add filtered tabs alongside the optional Window 1 and Window 2 tabs. Party, Linkshell, Tell, Chat, Combat and System include matching messages received in either game window. Duplicate tabs appear once. Each keeps its own scroll position. Native filters still determine what arrives. Expanded history keeps its own tabs.
+The XIV 1.0 theme uses slanted, translucent tabs in both compact chat and expanded history. The selected tab has a brighter label and a highlight along the top. A custom tab font takes precedence over the theme's default italic lettering.
+
+Right-click a custom tab to open its menu beside the chat window. **Filters → Conversations** lets you toggle Party, Tell, LS1 and LS2 without closing the menu. The other filter groups work the same way. You can rename, move or remove the tab here. Removing a tab asks for confirmation and keeps the chat history. Click outside to close the menu or press Escape to go back one level.
+
+Select **+** after the last visible tab to choose a preset or **Blank**. If there are no tabs, hover over the chat window to reveal **+**. The right-click menu's **Window tabs** flyout shows or hides the Window 1 and Window 2 tabs.
+
+While browsing compact chat, the Menu key or Shift+F10 opens the current tab's menu. On a controller, highlight a chat window in the focus picker and press Actions. In the menu, press **+** or Actions to add a tab. Use the directions, Confirm and Cancel to navigate. Rename uses a keyboard for text entry.
+
+**Tab settings** opens the full editor. It is also available under **Chat → Window 1 → Tabs** or **Chat → Window 2 → Tabs**. Choose a tab by name, or select **Manage tabs** to add one. Each window has its own tabs. Existing extra tabs carry over. **Messages** controls the default source and timestamps.
+
+A message appears if it matches any selected filter. For example, turn on **Party** and **LS2** to see party, alliance and second linkshell messages together. Tabs can draw from either game window. Native filters still determine what arrives, and changing tabs leaves the outgoing channel alone. Battle details, loot and crafting use English and Japanese message text, so different server wording can affect matches.
+
+Each tab keeps its own unread indicator and scroll position. Use the arrows when the tabs don't fit, or cycle with Tab and Shift+Tab or the controller's previous and next actions while browsing compact chat. Expanded history keeps its own tabs.
 
 Under **Colors**, enable **Separate sender color** to choose the name color for chat. Messages keep their channel or inline colors. Window 2 can use its own color or match Window 1. The focused test is `xiui_chat_smoke --feedback-only`.
 
