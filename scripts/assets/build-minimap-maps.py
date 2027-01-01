@@ -13,6 +13,9 @@ from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 
+# Remapster files whose floor number does not match the native floor: Arrapago Reef 7 and 8 are swapped.
+ENHANCED_FLOORS = {(54, 7): 8, (54, 8): 7}
+
 
 def restore_edge_alpha(image):
     red, green, blue, _ = image.split()
@@ -115,6 +118,8 @@ def main():
                 if opaque:
                     image = restore_edge_alpha(image)
                 image.save(target, format="WEBP", quality=90, method=4)
+        if style == 1:
+            floor = ENHANCED_FLOORS.get((zone, floor), floor)
         return zone, floor, style, target.read_bytes()
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
